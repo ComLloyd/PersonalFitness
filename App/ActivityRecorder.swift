@@ -23,6 +23,7 @@ enum ActivityUnits {
     }
 }
 
+@MainActor
 final class ActivityLocationRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
     @Published private(set) var points: [RouteFix] = []
@@ -30,6 +31,10 @@ final class ActivityLocationRecorder: NSObject, ObservableObject, CLLocationMana
     @Published private(set) var start: Date?
     @Published private(set) var end: Date?
     @Published private(set) var message: String?
+    static var backgroundAvailable: Bool {
+        (Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String])?.contains("location") == true
+    }
+    @Published var continueWhenLocked = false
     private var waiting = false
     private var previousIdleTimer = false
     override init() {
@@ -48,7 +53,12 @@ final class ActivityLocationRecorder: NSObject, ObservableObject, CLLocationMana
             points = []; meters = 0; end = nil; start = .now
             message = "Waiting for an accurate location…"
             previousIdleTimer = UIApplication.shared.isIdleTimerDisabled
-            UIApplication.shared.isIdleTimerDisabled = true
+            if continueWhenLocked && Self.backgroundAvailable {
+                manager.allowsBackgroundLocationUpdates = true
+                manager.showsBackgroundLocationIndicator = true
+            } else {
+                UIApplication.shared.isIdleTimerDisabled = true
+            }
             manager.startUpdatingLocation()
         default: message = "Location access is unavailable. Allow While Using the App in Settings or log your activity manually."
         }
@@ -57,6 +67,7 @@ final class ActivityLocationRecorder: NSObject, ObservableObject, CLLocationMana
         waiting = false
         guard start != nil, end == nil else { return }
         manager.stopUpdatingLocation()
+        manager.allowsBackgroundLocationUpdates = false
         UIApplication.shared.isIdleTimerDisabled = previousIdleTimer
         end = .now
     }
@@ -95,7 +106,8 @@ struct ActivityLogView: View {
     @State private var kind = ActivityKind.walk
     @State private var name = ""
     @State private var finish = Date()
-    @State private var minutes = "", distance = ""
+    @State private var minutes = ""
+    @State private var distance = ""
     @State private var effort: Int?
     @State private var route = false
     @State private var error = ""
@@ -120,9 +132,14 @@ struct ActivityLogView: View {
                         LabeledContent("GPS distance", value: ActivityUnits.distance(gps.meters, metric: metric))
                         if gps.points.count >= 2 { ActivityRoutePlot(points: gps.points).frame(height: 170) }
                         if gps.end == nil { Button("Finish recording", systemImage: "stop.circle", action: gps.finish) }
-                    } else { Button("Start recording", systemImage: "location.circle", action: gps.begin) }
+                    } else {
+                        if ActivityLocationRecorder.backgroundAvailable {
+                            Toggle("Continue when locked", isOn: $gps.continueWhenLocked)
+                        }
+                        Button("Start recording", systemImage: "location.circle", action: gps.begin)
+                    }
                     if let message = gps.message { Text(message).font(.footnote).foregroundStyle(.secondary) }
-                } footer: { Text("Keep this screen open while recording. Locking your phone or leaving the app ends foreground recording.") }
+                } footer: { Text(gps.continueWhenLocked ? "GPS continues through screen lock until you finish recording. iOS shows a location indicator while recording in the background." : "Keep this screen open while recording. Locking your phone or leaving the app ends foreground recording.") }
             } else {
                 Section("Completed activity") {
                     DatePicker("Finished", selection: $finish, in: ...Date())
@@ -146,7 +163,7 @@ struct ActivityLogView: View {
         }.confirmationDialog("Discard this recording?", isPresented: $discard) {
             Button("Discard recording", role: .destructive) { gps.finish(); dismiss() }
         }
-        .onChange(of: scenePhase) { _, phase in if phase == .background { gps.finish() } }
+        .onChange(of: scenePhase) { _, phase in if phase == .background && !gps.continueWhenLocked { gps.finish() } }
         .onDisappear { gps.finish() }
     }
     private func save() {
@@ -198,4 +215,3 @@ struct ActivityRoutePlot: View {
         .accessibilityLabel("GPS route plot, \(points.count) location fixes")
     }
 }
-

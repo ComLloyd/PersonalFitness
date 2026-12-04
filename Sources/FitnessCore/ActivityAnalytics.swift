@@ -143,28 +143,49 @@ public struct ActivityIndex {
 }
 
 extension ActivityState {
+    private func recentHealth(on date: Date, calendar: Calendar) -> [Date: HealthDay] {
+        let end = calendar.startOfDay(for: date)
+        guard let start = calendar.date(byAdding: .day, value: -28, to: end),
+              let tomorrow = calendar.date(byAdding: .day, value: 1, to: end) else { return [:] }
+        let grouped = Dictionary(grouping: days.filter { $0.date >= start && $0.date < tomorrow }) {
+            calendar.startOfDay(for: $0.date)
+        }
+        return grouped.mapValues { samples in
+            var merged = HealthDay(samples[0].date)
+            for source in [ActivitySource.motion, .export, .healthKit, .manual] {
+                if let match = samples.first(where: { $0.source == source }) { merged.overlay(match) }
+            }
+            return merged
+        }
+    }
     public func trainingContext(on date: Date, training: TrainingState, calendar: Calendar = .current) -> TrainingContext {
-        let prior = (1...28).compactMap { calendar.date(byAdding: .day, value: -$0, to: date) }
-            .compactMap { health(on: $0, calendar: calendar).sleepHours }.sorted()
+        let recent = recentHealth(on: date, calendar: calendar)
+        let today = calendar.startOfDay(for: date)
+        let prior = recent.filter { $0.key < today }.compactMap { $0.value.sleepHours }.sorted()
+        let index = ActivityIndex(training: training, activity: self, calendar: calendar)
         let since = date.addingTimeInterval(-86_400)
         let minutes = records.reduce(0.0) { total, record in
             let end = min(date, record.start.addingTimeInterval(record.duration))
             return total + max(0, end.timeIntervalSince(max(record.start, since))) / 60
         }
-        return TrainingContext(sleepHours: health(on: date, calendar: calendar).sleepHours,
+        return TrainingContext(sleepHours: recent[today]?.sleepHours,
                                baselineSleepHours: prior.count >= 5 ? prior[prior.count / 2] : nil,
                                activityMinutesLast24h: minutes,
-                               readiness: readiness(on: date, training: training, calendar: calendar).score.map { Double($0) / 100 })
+                               readiness: readiness(on: date, index: index, recent: recent).score.map { Double($0) / 100 })
     }
     public func readiness(on date: Date, training: TrainingState, calendar: Calendar = .current) -> ReadinessEstimate {
         let index = ActivityIndex(training: training, activity: self, calendar: calendar)
         return readiness(on: date, index: index)
     }
     public func readiness(on date: Date, index: ActivityIndex) -> ReadinessEstimate {
+        readiness(on: date, index: index, recent: recentHealth(on: date, calendar: index.calendar))
+    }
+    private func readiness(on date: Date, index: ActivityIndex, recent: [Date: HealthDay]) -> ReadinessEstimate {
         let calendar = index.calendar
-        let current = health(on: date, calendar: calendar)
+        let today = calendar.startOfDay(for: date)
+        let current = recent[today] ?? HealthDay(date)
         let dates = (1...28).compactMap { calendar.date(byAdding: .day, value: -$0, to: date) }
-        let previous = dates.map { health(on: $0, calendar: calendar) }
+        let previous = recent.filter { $0.key < today }.map(\.value)
         var components: [(Double, Double)] = []
         var reasons: [String] = []
         func compare(_ value: Double?, past: [Double], scale: Double, higherIsBetter: Bool, name: String) {
@@ -266,4 +287,3 @@ public enum BodyAnalytics {
         return result
     }
 }
-

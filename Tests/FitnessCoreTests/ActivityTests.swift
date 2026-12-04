@@ -105,6 +105,8 @@ final class ActivityTests: XCTestCase {
         <Record type="HKQuantityTypeIdentifierStepCount" sourceName="iPhone" unit="count" endDate="2026-02-01 12:00:00 +0000" value="800" />
         <Record type="HKCategoryTypeIdentifierSleepAnalysis" value="HKCategoryValueSleepAnalysisAsleepCore" startDate="2026-01-31 22:00:00 +0000" endDate="2026-02-01 06:00:00 +0000" />
         <Record type="HKCategoryTypeIdentifierSleepAnalysis" value="HKCategoryValueSleepAnalysisAsleepDeep" startDate="2026-02-01 02:00:00 +0000" endDate="2026-02-01 04:00:00 +0000" />
+        <Record type="HKQuantityTypeIdentifierHeartRate" unit="count/min" startDate="2026-02-01 12:08:00 +0000" endDate="2026-02-01 12:08:00 +0000" value="151" />
+        <Record type="HKQuantityTypeIdentifierHeartRate" unit="count/min" startDate="2026-02-01 19:08:00 +0000" endDate="2026-02-01 19:08:00 +0000" value="72" />
         <Workout workoutActivityType="HKWorkoutActivityTypeRunning" startDate="2026-02-01 12:00:00 +0000" endDate="2026-02-01 12:30:00 +0000" duration="30" durationUnit="min">
           <WorkoutStatistics type="HKQuantityTypeIdentifierDistanceWalkingRunning" sum="5" unit="km" />
         </Workout></HealthData>
@@ -115,10 +117,26 @@ final class ActivityTests: XCTestCase {
         XCTAssertEqual(incoming.apply(to: &activity, training: TrainingState(), calendar: calendar), 0)
         XCTAssertEqual(activity.records.first?.meters, 5000)
         XCTAssertEqual(activity.records.first?.duration, 1800)
+        XCTAssertEqual(activity.records.first?.heart.map(\.bpm), [151])
+        XCTAssertEqual(activity.days.first?.meanPulse, 111.5)
         XCTAssertEqual(activity.days.count, 1)
         XCTAssertEqual(activity.days.first?.sleepHours, 8)
         XCTAssertEqual(activity.days.first?.steps, 1000)
         XCTAssertThrowsError(try ActivityHealthXML.read(data: Data("<Else/>".utf8)))
+    }
+
+    func testLaterLocalRouteWinsMetadataAndPreservesImportedPulse() {
+        var state = ActivityState()
+        let imported = ActivityRecord(kind: .walk, start: day(3), duration: 600, source: .healthKit, externalID: "abc",
+                                      heart: [.init(time: day(3), bpm: 90)])
+        state.insert(imported)
+        let start = RouteFix(latitude: 40, longitude: 10, altitude: nil, time: day(3))
+        state.insert(.init(kind: .walk, name: "Walk home", start: day(3), duration: 604, meters: 740, effort: 3, source: .gps, route: [start]))
+        XCTAssertEqual(state.records.count, 1)
+        XCTAssertEqual(state.records.first?.name, "Walk home")
+        XCTAssertEqual(state.records.first?.heart.first?.bpm, 90)
+        XCTAssertEqual(state.records.first?.route.count, 1)
+        XCTAssertEqual(state.records.first?.id, imported.id)
     }
 
     func testZonesRequireExplicitBoundariesAndMeasuredSamples() {

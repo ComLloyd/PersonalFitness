@@ -28,6 +28,14 @@ jobs:
           python3 Build/generate.py --enhanced
           DEVICE=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=[v for k,a in json.load(sys.stdin)["devices"].items() if ".iOS-" in k for v in a if v["name"].startswith("iPhone")]; print(next((v for v in d if v["name"]=="iPhone 15 Pro"),d[0])["udid"])')
           xcodebuild test -project PersonalFitness.xcodeproj -scheme PersonalFitness -destination "platform=iOS Simulator,id=$DEVICE" -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/fitness-tests" -resultBundlePath "$RUNNER_TEMP/FitnessTests.xcresult" CODE_SIGNING_ALLOWED=NO
+      - name: Export simulator screenshots
+        run: |
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/FitnessTests.xcresult" --output-path "$RUNNER_TEMP/fitness-screens"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Simulator-screens
+          path: ${{ runner.temp }}/fitness-screens/
+          retention-days: 1
       - name: Package both device builds for SideStore
         run: |
           bash Build/package.sh Core

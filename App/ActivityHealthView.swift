@@ -100,7 +100,10 @@ struct ActivityCheckIn: View {
     @Environment(\.dismiss) var dismiss
     let date: Date
     @State private var energy: Int?
-    @State private var sleep = "", steps = "", pulse = "", variability = ""
+    @State private var sleep = ""
+    @State private var steps = ""
+    @State private var pulse = ""
+    @State private var variability = ""
     @State private var error = ""
     @State private var loaded = false
     var body: some View {
@@ -177,4 +180,3 @@ private struct ActivityZones: View {
         }.navigationTitle("Heart rate zones").onAppear { if let boundaries = store.data.activity.zoneBoundaries, boundaries.count == 4 { cut = boundaries.map(String.init) } }
     }
 }
-

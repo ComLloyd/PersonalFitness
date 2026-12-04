@@ -12,14 +12,30 @@ public struct ActivityImport {
     }
     @discardableResult
     public func apply(to state: inout ActivityState, training: TrainingState, calendar: Calendar = .current) -> Int {
-        let sessionWindows = training.history.map { ($0.startedAt, $0.durationSeconds) }
+        let sessionWindows = training.history.map { session in
+            let kinds = Set(session.sets.compactMap { set -> ActivityKind? in
+                guard let movement = training.exercise(id: set.exerciseID)?.movement else { return nil }
+                switch movement {
+                case .run: return .run
+                case .walk: return .walk
+                case .cycle: return .cycle
+                case .mobility: return .mobility
+                case .sport: return .sport
+                default: return .other
+                }
+            })
+            return (session.startedAt, session.durationSeconds, kinds)
+        }
         let keys = Set(days.map { calendar.startOfDay(for: $0.date) })
         if let source = days.first?.source {
             state.days.removeAll { $0.source == source && keys.contains(calendar.startOfDay(for: $0.date)) }
         }
         state.days.append(contentsOf: days)
         var inserted = 0
-        for record in records where state.insert(record, confirmedSessions: sessionWindows) { inserted += 1 }
+        for record in records {
+            let matching = sessionWindows.filter { $0.2.contains(record.kind) }.map { ($0.0, $0.1) }
+            if state.insert(record, confirmedSessions: matching) { inserted += 1 }
+        }
         return inserted
     }
 }
@@ -51,7 +67,12 @@ public final class ActivityHealthXML: NSObject, XMLParserDelegate {
     private var samples: [Date: Samples] = [:]
     private var records: [ActivityRecord] = []
     private var workout: ActivityRecord?
+    private var workoutEnd: Date?
+    private var workoutEnds: [Date] = []
     private var sawRoot = false
+    private var firstElement = true
+    private var pulsePass = false
+    private var workoutDays: [Date: [Int]] = [:]
     private init(calendar: Calendar, cutoff: Date) {
         self.calendar = calendar
         self.cutoff = cutoff
@@ -60,17 +81,39 @@ public final class ActivityHealthXML: NSObject, XMLParserDelegate {
         dates.dateFormat = "yyyy-MM-dd HH:mm:ss Z"
     }
     public static func read(url: URL, calendar: Calendar = .current, asOf: Date = Date()) throws -> ActivityImport {
-        guard let stream = InputStream(url: url) else { throw HealthImportError.unreadable }
-        return try read(parser: XMLParser(stream: stream), calendar: calendar, asOf: asOf)
+        try read(calendar: calendar, asOf: asOf) {
+            guard let stream = InputStream(url: url) else { throw HealthImportError.unreadable }
+            return XMLParser(stream: stream)
+        }
     }
     public static func read(data: Data, calendar: Calendar = .current, asOf: Date = Date()) throws -> ActivityImport {
-        try read(parser: XMLParser(data: data), calendar: calendar, asOf: asOf)
+        try read(calendar: calendar, asOf: asOf) { XMLParser(data: data) }
     }
-    private static func read(parser: XMLParser, calendar: Calendar, asOf: Date) throws -> ActivityImport {
+    private static func read(calendar: Calendar, asOf: Date, parserFactory: () throws -> XMLParser) throws -> ActivityImport {
         let reader = ActivityHealthXML(calendar: calendar, cutoff: asOf)
-        parser.shouldResolveExternalEntities = false
-        parser.delegate = reader
-        guard parser.parse(), reader.sawRoot else { throw HealthImportError.invalidFile }
+        func pass() throws {
+            let parser = try parserFactory()
+            parser.shouldResolveExternalEntities = false
+            parser.delegate = reader
+            guard parser.parse(), reader.sawRoot else { throw HealthImportError.invalidFile }
+        }
+        try pass()
+        if !reader.records.isEmpty && reader.samples.values.contains(where: { $0.pulse.count > 0 }) {
+            // Index imported workouts before looking up pulse samples. A second streaming
+            // pass avoids retaining years of unrelated raw heart measurements in RAM.
+            for (index, record) in reader.records.enumerated() {
+                var cursor = calendar.startOfDay(for: record.start)
+                let end = reader.workoutEnds[index]
+                while cursor <= end {
+                    reader.workoutDays[cursor, default: []].append(index)
+                    guard let next = calendar.date(byAdding: .day, value: 1, to: cursor) else { break }
+                    cursor = next
+                }
+            }
+            reader.pulsePass = true
+            reader.firstElement = true
+            try pass()
+        }
         let days: [HealthDay] = reader.samples.compactMap { date, values in
             var day = HealthDay(date, source: .export)
             // XML lacks Health's source-priority merge. Select one source total per day.
@@ -79,7 +122,7 @@ public final class ActivityHealthXML: NSObject, XMLParserDelegate {
             day.variabilityMS = values.variability.value
             day.meanPulse = values.pulse.value
             let hours = Self.sleepHours(values.sleep)
-            day.sleepHours = hours > 0 ? hours : nil
+            day.sleepHours = hours > 0 && hours <= 24 ? hours : nil
             return day.hasValues ? day : nil
         }
         return ActivityImport(days: days, records: reader.records)
@@ -94,8 +137,24 @@ public final class ActivityHealthXML: NSObject, XMLParserDelegate {
     }
     public func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
                        qualifiedName qName: String?, attributes a: [String: String] = [:]) {
-        if elementName == "HealthData" { sawRoot = true; return }
+        if firstElement {
+            firstElement = false
+            sawRoot = elementName == "HealthData"
+            if !sawRoot { parser.abortParsing() }
+            return
+        }
         guard sawRoot else { return }
+        if pulsePass {
+            guard elementName == "Record", a["type"] == "HKQuantityTypeIdentifierHeartRate",
+                  a["unit"] == "count/min", let n = a["value"].flatMap(Double.init), (1...350).contains(n),
+                  let time = (a["startDate"] ?? a["endDate"]).flatMap(dates.date(from:)) else { return }
+            for i in workoutDays[calendar.startOfDay(for: time)] ?? [] {
+                if time >= records[i].start && time <= workoutEnds[i] {
+                    records[i].heart.append(.init(time: time, bpm: n))
+                }
+            }
+            return
+        }
         if elementName == "WorkoutStatistics", workout != nil, workout?.meters == nil,
            a["type"]?.hasPrefix("HKQuantityTypeIdentifierDistance") == true {
             workout?.meters = Self.distance(a["sum"], unit: a["unit"])
@@ -103,7 +162,8 @@ public final class ActivityHealthXML: NSObject, XMLParserDelegate {
         }
         if elementName == "Workout" {
             guard let start = a["startDate"].flatMap(dates.date(from:)), let end = a["endDate"].flatMap(dates.date(from:)),
-                  end > start, end <= cutoff else { workout = nil; return }
+                  end > start, end <= cutoff, end.timeIntervalSince(start) <= 7 * 86_400 else { workout = nil; workoutEnd = nil; return }
+            workoutEnd = end
             let raw = (a["workoutActivityType"] ?? "Other").replacingOccurrences(of: "HKWorkoutActivityType", with: "")
             let kind = Self.kind(raw)
             let value = a["duration"].flatMap(Double.init)
@@ -144,9 +204,10 @@ public final class ActivityHealthXML: NSObject, XMLParserDelegate {
         }
     }
     public func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
-        if elementName == "Workout", let item = workout {
-            if item.isValid { records.append(item) }
+        if !pulsePass, elementName == "Workout", let item = workout, let end = workoutEnd {
+            if item.isValid { records.append(item); workoutEnds.append(end) }
             workout = nil
+            workoutEnd = nil
         }
     }
     public static func sleepDay(for end: Date, calendar: Calendar) -> Date {
@@ -174,4 +235,3 @@ public final class ActivityHealthXML: NSObject, XMLParserDelegate {
         }
     }
 }
-

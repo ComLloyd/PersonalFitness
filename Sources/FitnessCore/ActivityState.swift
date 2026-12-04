@@ -97,7 +97,7 @@ public struct ActivityRecord: Identifiable, Codable {
     public var load: Double? { effort.map { duration / 60 * Double($0) } }
     public var isValid: Bool {
         duration.isFinite && duration > 0 && duration <= 7 * 86_400
-            && (meters.map { $0.isFinite && $0 >= 0 } ?? true)
+            && (meters.map { $0.isFinite && $0 >= 0 && $0 < 100_000_000 } ?? true)
             && (effort.map { (1...10).contains($0) } ?? true)
     }
 }
@@ -168,9 +168,14 @@ public struct ActivityState: Codable {
                 && Self.sameWindow(row.start, row.duration, value.start, value.duration)
         }) {
             // Keep the user's local route and exertion. Supplement it with measured values.
-            if records[index].heart.isEmpty { records[index].heart = value.heart }
-            if records[index].meters == nil { records[index].meters = value.meters }
-            if records[index].effort == nil { records[index].effort = value.effort }
+            var preferred = imported ? records[index] : value
+            let supplement = imported ? value : records[index]
+            preferred.id = records[index].id
+            if preferred.heart.count < supplement.heart.count { preferred.heart = supplement.heart }
+            preferred.meters = preferred.meters ?? supplement.meters
+            preferred.effort = preferred.effort ?? supplement.effort
+            preferred.externalID = preferred.externalID ?? supplement.externalID
+            records[index] = preferred
             return false
         }
         records.append(value)
@@ -186,4 +191,3 @@ public struct ActivityState: Codable {
         return counts
     }
 }
-

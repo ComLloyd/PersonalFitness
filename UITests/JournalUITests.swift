@@ -12,6 +12,10 @@ final class JournalUITests: XCTestCase {
             let tab = tabs.buttons[title]
             XCTAssertTrue(tab.exists, title)
             tab.tap()
+            let screen = XCTAttachment(screenshot: app.screenshot())
+            screen.name = title + "-simulator"
+            screen.lifetime = .keepAlways
+            add(screen)
         }
         app.buttons["Open coach"].tap()
         let prompt = app.buttons["Explain my next workout"]

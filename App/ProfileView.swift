@@ -58,7 +58,10 @@ struct ProfileView: View {
                 NavigationLink("Reminders and live workout") { ReminderSettings() }
                 NavigationLink("Coach and privacy") { CoachSettings() }
             }
-            Section("Journal") { NavigationLink("Back up or restore") { BackupView() } }
+            Section("Journal") {
+                NavigationLink("Back up or restore") { BackupView() }
+                NavigationLink("Transfer to another phone") { NearbyTransferView() }
+            }
         }
         .navigationTitle("Profile").navigationBarTitleDisplayMode(.inline)
     }
