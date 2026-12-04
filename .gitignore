@@ -1,0 +1,16 @@
+.build/
+.swiftpm/
+DerivedData/
+output/
+*.xcodeproj/
+.DS_Store
+xcuserdata/
+*.ipa
+*.mobileprovision
+*.p12
+*.pem
+.env*
+*.sqlite*
+*.fitnessbackup
+export.xml
+*.xcuserstate
