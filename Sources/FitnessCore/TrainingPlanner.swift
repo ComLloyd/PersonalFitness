@@ -1,0 +1,174 @@
+import Foundation
+
+public extension TrainingState {
+    func eligible(_ e: TrainingExercise) -> Bool {
+        e.equipment.isSubset(of: profile.gear) && !profile.restricted.contains(e.movement) &&
+        !profile.excluded.contains(e.id) && e.difficulty.rank <= profile.experience.rank
+    }
+
+    func substitutions(for id: String) -> [TrainingExercise] {
+        guard let original = exercise(id: id) else { return [] }
+        return exercises.filter { $0.id != id && eligible($0) && $0.movement == original.movement }.sorted {
+            let a = $0.primaryMuscles.intersection(original.primaryMuscles).count
+            let b = $1.primaryMuscles.intersection(original.primaryMuscles).count
+            return a == b ? $0.name < $1.name : a > b
+        }
+    }
+
+    mutating func refreshPlan(now: Date = Date(), calendar: Calendar = .current, context newContext: TrainingContext? = nil) {
+        if let newContext { context = newContext }
+        let start = calendar.startOfDay(for: now)
+        overrides = overrides.filter { $0.key >= start }
+        let available = exercises.filter(eligible)
+        let goals = goalSequence
+        var next: [TrainingPlanDay] = []
+        for offset in 0..<7 {
+            guard let day = calendar.date(byAdding: .day, value: offset, to: start),
+                  profile.weekdays.contains(calendar.component(.weekday, from: day)),
+                  !history.contains(where: { calendar.isDate($0.planDate ?? $0.startedAt, inSameDayAs: day) })
+            else { continue }
+            let slot = sessionOrdinal(on: day, calendar: calendar)
+            let goal = goals[slot % goals.count]
+            let recentHard = history.contains { session in
+                let hours = day.timeIntervalSince(session.startedAt) / 3600
+                guard hours > -24, hours <= 30, !session.sets.isEmpty else { return false }
+                return session.sets.contains { $0.effort >= 8 } || session.sets.count > 12
+            }
+            let adjacent = next.last.map { prior in
+                calendar.date(byAdding: .day, value: 1, to: prior.date) == day &&
+                prior.items.contains { exercise(id: $0.exerciseID)?.movement.isStrength == true }
+            } ?? false
+            let sleepDeficit: Bool
+            if let sleep = context.sleepHours, let usual = context.baselineSleepHours, usual > 0 {
+                sleepDeficit = sleep < usual * 0.8
+            } else { sleepDeficit = false }
+            let todayStrain = offset == 0 && (sleepDeficit || (context.readiness ?? 1) < 0.45 ||
+                                              context.activityMinutesLast24h >= 75)
+            let easy = recentHard || adjacent || todayStrain
+            let reason: String
+            if todayStrain { reason = "A lighter session accounts for your recent activity or recovery check-in." }
+            else if recentHard { reason = "Recent logged effort calls for less volume today." }
+            else if adjacent { reason = "A lower-load day separates closely scheduled strength sessions." }
+            else { reason = "Selected from your goals, equipment, available time and recent sets." }
+            let cap = min(120, max(5, profile.maxMinutes))
+            var budget = easy ? max(5, cap * 55 / 100) : cap
+            if todayStrain {
+                // Anchor a recovery adjustment to the workout this person would
+                // actually receive, even if their usual plan already fits well below the time cap.
+                var reference = self
+                reference.refreshPlan(now: now, calendar: calendar, context: TrainingContext())
+                if let usual = reference.plan.first(where: { $0.date == day }) {
+                    budget = min(budget, max(5, usual.minutes * 3 / 4))
+                }
+            }
+            let patterns = patterns(for: goal, slot: slot, easy: easy)
+            let scores = candidateScores(for: available, goal: goal, day: day, calendar: calendar)
+            var chosen: [TrainingExercise] = []
+            for group in patterns {
+                let choices = available.filter { e in
+                    group.contains(e.movement) && !chosen.contains(where: { $0.id == e.id }) &&
+                    (goal != .bodyweight || e.equipment.isEmpty)
+                }
+                if let best = choices.max(by: { scores[$0.id, default: 0] < scores[$1.id, default: 0] }) {
+                    chosen.append(best)
+                }
+            }
+            if chosen.isEmpty, let alternative = available.first(where: { $0.movement == .walk || $0.movement == .mobility }) {
+                chosen = [alternative]
+            }
+            var items: [TrainingPrescription] = []
+            let fixed = min(300, max(60, budget * 12))
+            var room = budget * 60 - fixed
+            for original in chosen {
+                var e = original
+                if let swap = overrides[day]?.replacements[original.id],
+                   let replacement = substitutions(for: original.id).first(where: { $0.id == swap }),
+                   !chosen.contains(where: { $0.id == swap }), !items.contains(where: { $0.exerciseID == swap }) {
+                    e = replacement
+                }
+                var p = prescription(for: e, goal: goal, easy: easy, minutes: budget, now: now)
+                if e.movement.isEndurance { p.seconds = min(p.seconds, max(0, room - 10)) }
+                while p.sets > 1 && estimatedSeconds(p) > room { p.sets -= 1 }
+                guard room >= 30, estimatedSeconds(p) <= room else { continue }
+                items.append(p)
+                room -= estimatedSeconds(p)
+            }
+            guard !items.isEmpty else { continue }
+            let total = min(budget, (budget * 60 - room + 59) / 60)
+            let actual = items.compactMap { exercise(id: $0.exerciseID)?.movement }
+            let title: String
+            if actual.allSatisfy({ $0 == .mobility }) { title = "Mobility practice" }
+            else if let first = actual.first, first.isEndurance { title = first.rawValue + (easy ? " · easy" : " session") }
+            else if easy { title = "Light training" }
+            else if goal == .muscle { title = "Muscle development" }
+            else { title = "Full-body strength" }
+            var generated = TrainingPlanDay(date: day, title: title, minutes: total, items: items, reason: reason)
+            if let limit = overrides[day]?.minuteCap { generated = capped(generated, minutes: min(limit, budget)) }
+            next.append(generated)
+        }
+        plan = next
+    }
+
+    @discardableResult
+    mutating func shortenNextSession(to minutes: Int, now: Date = Date(), calendar: Calendar = .current) -> Bool {
+        let today = calendar.startOfDay(for: now)
+        guard (5...120).contains(minutes), let i = plan.firstIndex(where: { $0.date >= today }),
+              minutes < plan[i].minutes, active?.planDate != plan[i].date else { return false }
+        let day = plan[i].date
+        plan[i] = capped(plan[i], minutes: minutes)
+        var edit = overrides[day] ?? TrainingOverride()
+        edit.minuteCap = minutes
+        overrides[day] = edit
+        return true
+    }
+
+    @discardableResult
+    mutating func substitute(planDate: Date, exerciseID: String, with replacementID: String) -> Bool {
+        guard let d = plan.firstIndex(where: { $0.date == planDate }), active?.planDate != planDate,
+              let i = plan[d].items.firstIndex(where: { $0.exerciseID == exerciseID }),
+              !plan[d].items.contains(where: { $0.exerciseID == replacementID }),
+              let e = substitutions(for: exerciseID).first(where: { $0.id == replacementID }) else { return false }
+        let old = plan[d].items[i]
+        var p = prescription(for: e, goal: .general, easy: false, minutes: plan[d].minutes, now: Date())
+        p.sets = min(p.sets, old.sets)
+        plan[d].items[i] = p
+        var edit = overrides[planDate] ?? TrainingOverride()
+        let original = edit.replacements.first(where: { $0.value == exerciseID })?.key ?? exerciseID
+        edit.replacements[original] = replacementID
+        overrides[planDate] = edit
+        return true
+    }
+}
+
+struct TrainingOverride: Codable, Equatable {
+    var minuteCap: Int?
+    var replacements: [String: String] = [:]
+}
+
+private extension TrainingState {
+    func candidateScores(for available: [TrainingExercise], goal: TrainingGoal, day: Date, calendar: Calendar) -> [String: Double] {
+        var load: [String: Double] = [:]
+        var familiar = Set<String>()
+        for session in history {
+            let age = day.timeIntervalSince(session.startedAt) / 86400
+            guard age >= 0, age < 14 else { continue }
+            for set in session.sets {
+                familiar.insert(set.exerciseID)
+                for (muscle, part) in exercise(id: set.exerciseID)?.muscles ?? [:] {
+                    load[muscle, default: 0] += part * Double(set.effort) * exp(-age / 2)
+                }
+            }
+        }
+        let ordinal = calendar.ordinality(of: .day, in: .era, for: day) ?? 0
+        var scores: [String: Double] = [:]
+        for e in available {
+            let fatigue = e.muscles.reduce(0.0) { $0 + $1.value * (load[$1.key] ?? 0) }
+            let prefer = profile.preferred.contains(e.id) ? 25.0 : 0.0
+            let continuity = familiar.contains(e.id) ? 2.0 : 0.0
+            let rotation = e.id.utf8.reduce(ordinal / 7 % 997) { ($0 * 31 + Int($1)) % 997 }
+            let strength = goal == .strength && e.tracking == .loadReps ? 4.0 : 0.0
+            scores[e.id] = prefer + continuity + strength - fatigue + Double(rotation) / 997
+        }
+        return scores
+    }
+}

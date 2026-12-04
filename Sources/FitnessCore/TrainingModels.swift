@@ -1,0 +1,198 @@
+import Foundation
+
+public enum TrainingGoal: String, CaseIterable, Codable {
+    case strength = "Strength", muscle = "Muscle development", endurance = "Endurance"
+    case running = "Running", walking = "Walking", cycling = "Cycling", mobility = "Mobility"
+    case bodyweight = "Bodyweight training", general = "General fitness"
+}
+
+public enum TrainingMovement: String, CaseIterable, Codable {
+    case squat = "Squat", hinge = "Hip hinge", lunge = "Lunge", push = "Press", pull = "Pull"
+    case overhead = "Overhead press", core = "Trunk control", isolation = "Single-joint strength"
+    case walk = "Walking", run = "Running", cycle = "Cycling", mobility = "Mobility"
+    case sport = "Sport"
+    public var isEndurance: Bool { [.walk, .run, .cycle, .sport].contains(self) }
+    public var isStrength: Bool { !isEndurance && self != .mobility }
+}
+
+public enum TrainingGear: String, CaseIterable, Codable {
+    case chair = "Stable chair", bench = "Workout bench", dumbbells = "Dumbbells"
+    case kettlebell = "Kettlebell", barbell = "Barbell", rack = "Barbell rack", band = "Resistance band"
+    case cable = "Cable machine", pullupBar = "Pull-up bar", bike = "Bicycle", step = "Stable step"
+}
+
+public enum TrainingExperience: String, CaseIterable, Codable {
+    case beginner = "Starting out", intermediate = "Regular training", advanced = "Experienced"
+    public var rank: Int { Self.allCases.firstIndex(of: self) ?? 0 }
+}
+
+public enum TrainingTracking: String, CaseIterable, Codable {
+    case reps = "Repetitions", loadReps = "Weight and repetitions", time = "Duration", distanceTime = "Distance and duration"
+}
+
+public struct TrainingExercise: Identifiable, Codable, Equatable {
+    public var id: String
+    public var name: String
+    public var aliases: [String]
+    public var movement: TrainingMovement
+    public var equipment: Set<TrainingGear>
+    public var primaryMuscles: Set<String>
+    public var muscles: [String: Double]
+    public var difficulty: TrainingExperience
+    public var instructions: String
+    public var mistake: String
+    public var tracking: TrainingTracking
+    public init(id: String, name: String, aliases: [String] = [], movement: TrainingMovement,
+                equipment: Set<TrainingGear> = [], primaryMuscles: Set<String>, muscles: [String: Double],
+                difficulty: TrainingExperience = .beginner, instructions: String, mistake: String, tracking: TrainingTracking) {
+        self.id = id
+        self.name = name
+        self.aliases = aliases
+        self.movement = movement
+        self.equipment = equipment
+        self.primaryMuscles = primaryMuscles
+        self.muscles = muscles
+        self.difficulty = difficulty
+        self.instructions = instructions
+        self.mistake = mistake
+        self.tracking = tracking
+    }
+}
+
+public struct TrainingLocation: Identifiable, Codable, Equatable {
+    public var id: String
+    public var name: String
+    public var equipment: Set<TrainingGear>
+    public init(id: String = UUID().uuidString, name: String, equipment: Set<TrainingGear> = []) {
+        self.id = id
+        self.name = name
+        self.equipment = equipment
+    }
+}
+
+public struct TrainingProfile: Codable, Equatable {
+    public var goals: [TrainingGoal: Int] = [.general: 3]
+    public var experience: TrainingExperience = .beginner
+    public var weekdays: Set<Int> = [2, 4, 6]
+    public var maxMinutes = 35
+    public var preferred: Set<String> = []
+    public var excluded: Set<String> = []
+    public var restricted: Set<TrainingMovement> = []
+    public var baselineSquats: Int?
+    public var comfortableWalkMinutes: Int?
+    public var locations = [
+        TrainingLocation(id: "bodyweight", name: "Bodyweight"),
+        TrainingLocation(id: "home", name: "Home", equipment: [.chair, .band]),
+        TrainingLocation(id: "limited", name: "Limited gym", equipment: [.bench, .dumbbells, .band, .step]),
+        TrainingLocation(id: "gym", name: "Full gym", equipment: Set(TrainingGear.allCases))
+    ]
+    public var locationID = "bodyweight"
+    public var gear: Set<TrainingGear> { locations.first { $0.id == locationID }?.equipment ?? [] }
+    public init() {}
+}
+
+public struct TrainingContext: Codable, Equatable {
+    public var sleepHours: Double?
+    public var baselineSleepHours: Double?
+    public var activityMinutesLast24h: Double
+    public var readiness: Double?
+    public init(sleepHours: Double? = nil, baselineSleepHours: Double? = nil,
+                activityMinutesLast24h: Double = 0, readiness: Double? = nil) {
+        self.sleepHours = sleepHours
+        self.baselineSleepHours = baselineSleepHours
+        self.activityMinutesLast24h = activityMinutesLast24h
+        self.readiness = readiness
+    }
+}
+
+public struct TrainingPrescription: Identifiable, Codable, Equatable {
+    public var id: String { exerciseID }
+    public var exerciseID: String
+    public var sets: Int
+    public var reps: Int
+    public var kg: Double
+    public var seconds: Int
+    public var rest: Int
+    public var note: String
+}
+
+public struct TrainingPlanDay: Identifiable, Codable, Equatable {
+    public var id: Date { date }
+    public var date: Date
+    public var title: String
+    public var minutes: Int
+    public var items: [TrainingPrescription]
+    public var reason: String
+}
+
+public struct TrainingSet: Identifiable, Codable, Equatable {
+    public var id = UUID()
+    public var exerciseID: String
+    public var reps: Int
+    public var kg: Double
+    public var seconds: Int
+    public var meters: Double
+    public var effort: Int
+    public var completedAt: Date
+    public init(exerciseID: String, reps: Int = 0, kg: Double = 0, seconds: Int = 0,
+                meters: Double = 0, effort: Int = 6, completedAt: Date = Date()) {
+        self.exerciseID = exerciseID
+        self.reps = reps
+        self.kg = kg
+        self.seconds = seconds
+        self.meters = meters
+        self.effort = effort
+        self.completedAt = completedAt
+    }
+}
+
+public struct TrainingSession: Identifiable, Codable, Equatable {
+    public var id: UUID
+    public var title: String
+    public var startedAt: Date
+    public var durationSeconds: Double
+    public var sets: [TrainingSet]
+    public var planDate: Date?
+    public init(id: UUID = UUID(), title: String, startedAt: Date, durationSeconds: Double,
+                sets: [TrainingSet], planDate: Date? = nil) {
+        self.id = id
+        self.title = title
+        self.startedAt = startedAt
+        self.durationSeconds = durationSeconds
+        self.sets = sets
+        self.planDate = planDate
+    }
+}
+
+public struct TrainingWorkout: Identifiable, Codable, Equatable {
+    public var id = UUID()
+    public var title: String
+    public var startedAt: Date
+    public var planDate: Date?
+    public var items: [TrainingPrescription]
+    public var sets: [TrainingSet] = []
+    public var restUntil: Date?
+    public var pausedAt: Date?
+    public var pausedSeconds: Double = 0
+    public var completedCount: Int { sets.count }
+    public var targetCount: Int { items.map(\.sets).reduce(0,+) }
+    public func elapsed(at now: Date) -> Double {
+        max(0, (pausedAt ?? now).timeIntervalSince(startedAt) - pausedSeconds)
+    }
+}
+
+public struct TrainingState: Codable, Equatable {
+    public var profile = TrainingProfile()
+    public var history: [TrainingSession] = []
+    public var plan: [TrainingPlanDay] = []
+    public var active: TrainingWorkout?
+    public var customExercises: [TrainingExercise] = []
+    public var context = TrainingContext()
+    var overrides: [Date: TrainingOverride] = [:]
+    public var exercises: [TrainingExercise] { TrainingLibrary.exercises + customExercises }
+    public func exercise(id: String) -> TrainingExercise? {
+        TrainingLibrary.byID[id] ?? customExercises.first { $0.id == id }
+    }
+    public init() {}
+}
+

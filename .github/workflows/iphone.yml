@@ -1,0 +1,44 @@
+name: iPhone build and tests
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify-and-package:
+    if: github.event.repository.private == false
+    runs-on: macos-15
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode 26 and project generator
+        run: |
+          DEVELOPER_DIR=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)
+          test -n "$DEVELOPER_DIR"
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR/Contents/Developer" >> "$GITHUB_ENV"
+          command -v xcodegen || brew install xcodegen
+      - name: Test offline algorithms
+        run: swift test
+      - name: Compile and test enhanced app on iPhone simulator
+        run: |
+          python3 Build/generate.py --enhanced
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=[v for k,a in json.load(sys.stdin)["devices"].items() if ".iOS-" in k for v in a if v["name"].startswith("iPhone")]; print(next((v for v in d if v["name"]=="iPhone 15 Pro"),d[0])["udid"])')
+          xcodebuild test -project PersonalFitness.xcodeproj -scheme PersonalFitness -destination "platform=iOS Simulator,id=$DEVICE" -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/fitness-tests" -resultBundlePath "$RUNNER_TEMP/FitnessTests.xcresult" CODE_SIGNING_ALLOWED=NO
+      - name: Package both device builds for SideStore
+        run: |
+          bash Build/package.sh Core
+          bash Build/package.sh Enhanced
+          cd output
+          shasum -a 256 *.ipa > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PersonalFitness-SideStore
+          path: |
+            output/*.ipa
+            output/SHA256SUMS
+          retention-days: 5
+          if-no-files-found: error
