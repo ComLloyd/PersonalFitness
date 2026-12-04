@@ -9,6 +9,7 @@ enum CoachingFrequency: String, Codable, CaseIterable, Equatable {
 }
 
 struct AudioCoachPreferences: Codable, Equatable {
+    var masterEnabled = true
     var enabled = true
     var voiceIdentifier: String? = nil
     var speakingRate: Double = 0.50
@@ -16,12 +17,16 @@ struct AudioCoachPreferences: Codable, Equatable {
     var sfxVolume: Double = 0.65
     var frequency: CoachingFrequency = .standard
     var guidedRepPacing = true
+    var countdownSounds = true
+    var repCueSounds = true
+    var hapticsEnabled = true
     var motionRepAssist = false
 
     init() {}
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        masterEnabled = try c.decodeIfPresent(Bool.self, forKey: .masterEnabled) ?? true
         enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
         voiceIdentifier = try c.decodeIfPresent(String.self, forKey: .voiceIdentifier)
         speakingRate = try c.decodeIfPresent(Double.self, forKey: .speakingRate) ?? 0.50
@@ -29,12 +34,19 @@ struct AudioCoachPreferences: Codable, Equatable {
         sfxVolume = try c.decodeIfPresent(Double.self, forKey: .sfxVolume) ?? 0.65
         frequency = try c.decodeIfPresent(CoachingFrequency.self, forKey: .frequency) ?? .standard
         guidedRepPacing = try c.decodeIfPresent(Bool.self, forKey: .guidedRepPacing) ?? true
+        countdownSounds = try c.decodeIfPresent(Bool.self, forKey: .countdownSounds) ?? true
+        repCueSounds = try c.decodeIfPresent(Bool.self, forKey: .repCueSounds) ?? true
+        hapticsEnabled = try c.decodeIfPresent(Bool.self, forKey: .hapticsEnabled) ?? true
         motionRepAssist = try c.decodeIfPresent(Bool.self, forKey: .motionRepAssist) ?? false
     }
 }
 
 struct Preferences: Codable {
     var onboarded = false
+    var displayName = ""
+    var avatarSymbol = "figure.run"
+    var onboardingStep = 0
+    var onboardingGoalNote = ""
     var metric = Locale.current.measurementSystem != .us
     var showLevels = false
     var liveWorkout = true
@@ -52,6 +64,10 @@ struct Preferences: Codable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         onboarded = try c.decodeIfPresent(Bool.self, forKey: .onboarded) ?? false
+        displayName = try c.decodeIfPresent(String.self, forKey: .displayName) ?? ""
+        avatarSymbol = try c.decodeIfPresent(String.self, forKey: .avatarSymbol) ?? "figure.run"
+        onboardingStep = try c.decodeIfPresent(Int.self, forKey: .onboardingStep) ?? 0
+        onboardingGoalNote = try c.decodeIfPresent(String.self, forKey: .onboardingGoalNote) ?? ""
         metric = try c.decodeIfPresent(Bool.self, forKey: .metric) ?? (Locale.current.measurementSystem != .us)
         showLevels = try c.decodeIfPresent(Bool.self, forKey: .showLevels) ?? false
         liveWorkout = try c.decodeIfPresent(Bool.self, forKey: .liveWorkout) ?? true

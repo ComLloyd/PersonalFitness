@@ -26,16 +26,20 @@ struct TodayView: View {
         let today = calendar.startOfDay(for: now)
         let todayPlan = training.plan.first { calendar.isDate($0.date, inSameDayAs: now) && !$0.items.isEmpty }
         let finishedToday = training.history.filter { calendar.isDate($0.startedAt, inSameDayAs: now) }
-        let upcoming = training.plan
+        let thisWeekUpcoming = training.plan
             .filter { !$0.items.isEmpty && $0.date > today && !calendar.isDate($0.date, inSameDayAs: now) }
             .sorted { $0.date < $1.date }
+        let nextWeekStart = calendar.date(byAdding: .day, value: 7, to: today) ?? today
+        let projectedExtra = training.projectedPlan(forWeekStarting: nextWeekStart, calendar: calendar)
+            .filter { p in !p.items.isEmpty && !thisWeekUpcoming.contains(where: { calendar.isDate($0.date, inSameDayAs: p.date) }) }
+        let upcoming = (thisWeekUpcoming + projectedExtra).sorted { $0.date < $1.date }
         let heroDay: TrainingPlanDay? = {
             if let todayPlan, !finishedToday.contains(where: { $0.planDate.map { calendar.isDate($0, inSameDayAs: now) } ?? false }) {
                 return todayPlan
             }
             return nil
         }()
-        let deckItems = heroDay != nil ? upcoming : Array(upcoming.dropFirst())
+        let deckItems = Array((heroDay != nil ? upcoming : Array(upcoming.dropFirst())).prefix(6))
         let promotedHero = heroDay ?? (finishedToday.isEmpty ? upcoming.first : nil)
 
         ZStack(alignment: .top) {
@@ -491,6 +495,8 @@ private struct UpcomingWorkoutDeck: View {
     let onSelect: (TrainingPlanDay) -> Void
 
     private let calendar = Calendar.current
+    private let cardHeight: CGFloat = 72
+    private let stepY: CGFloat = 56
 
     private var ordered: [TrainingPlanDay] {
         guard !items.isEmpty else { return [] }
@@ -500,24 +506,49 @@ private struct UpcomingWorkoutDeck: View {
 
     var body: some View {
         let visible = Array(ordered.prefix(4))
-        VStack(spacing: -10) {
+        let dragProgress = max(-1.0, min(1.0, Double(-dragTranslation / 64.0)))
+        let totalHeight = cardHeight + CGFloat(max(0, visible.count - 1)) * stepY + (visible.count >= 3 ? 16 : 6)
+
+        ZStack(alignment: .top) {
+            // Subtle bottom depth plate matching the layered deck mockup
+            if visible.count >= 3 {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(Color(red: 0.032, green: 0.044, blue: 0.041).opacity(0.62))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.04), lineWidth: 1)
+                    )
+                    .frame(height: 36)
+                    .scaleEffect(x: 0.84, y: 1.0)
+                    .offset(y: CGFloat(visible.count) * stepY - 12)
+                    .allowsHitTesting(false)
+            }
+
             ForEach(Array(visible.enumerated()), id: \.element.id) { idx, day in
-                let depth = CGFloat(idx)
-                let horizontalInset = depth * 7.5
-                let opacity = max(0.45, 1.0 - depth * 0.16)
+                let rawDepth = Double(idx) - (dragProgress > 0 ? dragProgress * 0.65 : dragProgress * 0.45)
+                let depth = max(0.0, rawDepth)
+                let scale = max(0.84, 1.0 - depth * 0.042)
+                let opacity = max(0.42, 1.0 - depth * 0.17)
+                let yOffset: CGFloat = {
+                    let base = CGFloat(idx) * stepY
+                    if idx == 0 {
+                        return base + dragTranslation * 0.42
+                    }
+                    return base + dragTranslation * max(0.12, 0.30 - CGFloat(idx) * 0.06)
+                }()
                 let intensity = training.estimatedIntensity(for: day)
 
                 Button {
                     if idx == 0 {
                         onSelect(day)
                     } else {
-                        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                        withAnimation(.interactiveSpring(response: 0.34, dampingFraction: 0.82)) {
                             deckOffset = (deckOffset + idx) % items.count
                         }
                     }
                 } label: {
                     HStack(spacing: 13) {
-                        WorkoutIconTile(symbol: WorkoutVisuals.icon(for: day, in: training), size: 40)
+                        WorkoutIconTile(symbol: WorkoutVisuals.icon(for: day, in: training), size: 42)
 
                         VStack(alignment: .leading, spacing: 4) {
                             Text(day.title)
@@ -538,20 +569,20 @@ private struct UpcomingWorkoutDeck: View {
                         HStack(spacing: 4) {
                             Text(dayLabel(day.date))
                                 .font(.caption.weight(.medium))
-                                .foregroundStyle(Theme.textSecondary)
+                                .foregroundStyle(idx == 0 ? Theme.mint.opacity(0.92) : Theme.textSecondary)
                             Image(systemName: "chevron.right")
                                 .font(.caption2.weight(.semibold))
                                 .foregroundStyle(Theme.textTertiary)
                         }
                     }
-                    .padding(.horizontal, 15)
-                    .padding(.vertical, 14)
+                    .padding(.horizontal, 16)
+                    .frame(height: cardHeight)
                     .background(
                         RoundedRectangle(cornerRadius: 20, style: .continuous)
                             .fill(
                                 LinearGradient(
                                     colors: [
-                                        Color(red: 0.068 - Double(depth) * 0.008, green: 0.094 - Double(depth) * 0.010, blue: 0.088 - Double(depth) * 0.009),
+                                        Color(red: 0.072 - depth * 0.009, green: 0.100 - depth * 0.011, blue: 0.094 - depth * 0.010),
                                         Color(red: 0.036, green: 0.048, blue: 0.045)
                                     ],
                                     startPoint: .topLeading,
@@ -560,28 +591,30 @@ private struct UpcomingWorkoutDeck: View {
                             )
                             .overlay(
                                 RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                    .strokeBorder(Color.white.opacity(max(0.04, 0.11 - Double(depth) * 0.022)), lineWidth: 1)
+                                    .strokeBorder(Color.white.opacity(max(0.04, 0.12 - depth * 0.025)), lineWidth: 1)
                             )
-                            .shadow(color: Color.black.opacity(0.45), radius: 10, y: 5)
+                            .shadow(color: Color.black.opacity(0.48), radius: 12, y: 6)
                     )
-                    .opacity(opacity)
-                    .padding(.horizontal, horizontalInset)
-                    .offset(y: idx == 0 ? dragTranslation * 0.18 : dragTranslation * 0.08)
                 }
                 .buttonStyle(.plain)
-                .zIndex(Double(visible.count - idx))
+                .scaleEffect(scale)
+                .opacity(opacity)
+                .offset(y: yOffset)
+                .zIndex(Double(visible.count - idx) + (idx == 0 && dragTranslation < -18 ? -0.5 : 0))
             }
         }
-        .gesture(
-            DragGesture(minimumDistance: 16)
+        .frame(maxWidth: .infinity)
+        .frame(height: totalHeight, alignment: .top)
+        .contentShape(Rectangle())
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 12)
                 .onChanged { value in
-                    if abs(value.translation.height) > abs(value.translation.width) {
-                        dragTranslation = max(-36, min(36, value.translation.height))
-                    }
+                    guard items.count > 1, abs(value.translation.height) > abs(value.translation.width) else { return }
+                    dragTranslation = max(-58, min(58, value.translation.height))
                 }
                 .onEnded { value in
-                    let threshold: CGFloat = 28
-                    withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) {
+                    let threshold: CGFloat = 24
+                    withAnimation(.interactiveSpring(response: 0.34, dampingFraction: 0.80)) {
                         if value.translation.height < -threshold && items.count > 1 {
                             deckOffset = (deckOffset + 1) % items.count
                         } else if value.translation.height > threshold && items.count > 1 {

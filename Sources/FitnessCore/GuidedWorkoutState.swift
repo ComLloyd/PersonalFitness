@@ -37,7 +37,9 @@ public struct GuidedWorkoutMachine: Equatable {
     public var phase: GuidedPhase = .prepare(secondsLeft: 5, total: 5)
     public var isPaused: Bool = false
     public var repPacingEnabled: Bool = true
+    public var selfPacedMode: Bool = false
     public var repCadenceSeconds: Double = 3.0
+    public var setupEquipmentNote: String? = nil
 
     private var fractionalAccumulator: Double = 0
     private var announcedTenSeconds = false
@@ -177,7 +179,7 @@ public struct GuidedWorkoutMachine: Equatable {
         case .activeReps(let target, let paced, let elapsed, let cadence):
             let newElapsed = elapsed + deltaSeconds
             var newPaced = paced
-            if repPacingEnabled && target > 0 && newPaced < target {
+            if repPacingEnabled && !selfPacedMode && target > 0 && newPaced < target {
                 let expected = min(target, Int(floor(newElapsed / cadence)))
                 if expected > newPaced {
                     newPaced = expected
@@ -255,6 +257,12 @@ public struct GuidedWorkoutMachine: Equatable {
         resetTickFlags()
 
         if rest > 0 {
+            if target.isNewExercise, let nextExercise, !nextExercise.equipment.isEmpty,
+               training.exercise(id: current.exerciseID)?.equipment != nextExercise.equipment {
+                setupEquipmentNote = "Set up: " + nextExercise.equipment.map(\.rawValue).sorted().joined(separator: ", ")
+            } else {
+                setupEquipmentNote = nil
+            }
             phase = .recovery(secondsLeft: rest, total: rest, nextExerciseIndex: target.exIdx, nextSetNumber: target.setNum)
             return [.recovery(seconds: rest, nextExerciseName: target.isNewExercise ? nextExercise?.name : nil)]
         } else {
@@ -322,11 +330,14 @@ public struct GuidedWorkoutMachine: Equatable {
 
     private mutating func enterActivePhase(for item: TrainingPrescription, exercise: TrainingExercise) {
         resetTickFlags()
+        setupEquipmentNote = nil
         if exercise.tracking == .time || exercise.tracking == .distanceTime || item.seconds > 0 {
             let duration = max(10, item.seconds)
             phase = .activeTimed(secondsLeft: duration, total: duration)
         } else {
             let reps = max(1, item.reps)
+            // Heavy loaded strength lifts default to self-paced mode; bodyweight/conditioning defaults to guided pacing.
+            selfPacedMode = exercise.tracking == .loadReps && !repPacingEnabled
             phase = .activeReps(targetReps: reps, pacedRep: 0, elapsedSeconds: 0, cadenceSeconds: repCadenceSeconds)
         }
     }

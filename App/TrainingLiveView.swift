@@ -418,7 +418,7 @@ struct TrainingLiveView: View {
                 .accessibilityLabel("Decrease repetitions")
 
                 VStack(spacing: 2) {
-                    if machine.repPacingEnabled && paced > 0 {
+                    if machine.repPacingEnabled && !machine.selfPacedMode && paced > 0 {
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
                             Text("\(paced)")
                                 .font(.system(size: 56, weight: .bold, design: .rounded))
@@ -435,10 +435,15 @@ struct TrainingLiveView: View {
                             .foregroundStyle(Theme.textPrimary)
                             .monospacedDigit()
                     }
-                    Text(machine.repPacingEnabled ? "REPS · GUIDED PACE" : "TARGET REPS")
-                        .font(.caption2.weight(.semibold))
-                        .tracking(0.8)
-                        .foregroundStyle(Theme.textSecondary)
+                    Button {
+                        machine.selfPacedMode.toggle()
+                    } label: {
+                        Text((machine.repPacingEnabled && !machine.selfPacedMode) ? "GUIDED PACE · TAP FOR SELF-PACED" : "SELF-PACED · TAP FOR GUIDED")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .tracking(0.6)
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+                    .buttonStyle(.plain)
                 }
 
                 Button {
@@ -531,6 +536,20 @@ struct TrainingLiveView: View {
             // Upcoming exercise preview
             if let nextExercise, let nextItem {
                 VStack(spacing: 10) {
+                    if let setup = machine.setupEquipmentNote {
+                        HStack(spacing: 6) {
+                            Image(systemName: "dumbbell.fill")
+                                .font(.caption2)
+                                .foregroundStyle(Theme.mint)
+                            Text(setup)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Theme.mint)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Capsule().fill(Theme.mintTint))
+                    }
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("UP NEXT · SET \(nextSet) OF \(nextItem.sets)")
@@ -836,15 +855,18 @@ private struct WorkoutCompletionView: View {
     let training: TrainingState
     let onDone: () -> Void
 
+    @State private var feedbackChoice: String? = nil
+
     var body: some View {
         let exerciseIDs = session.sets.reduce(into: [String]()) { if !$0.contains($1.exerciseID) { $0.append($1.exerciseID) } }
         let muscles = Array(Set(session.sets.compactMap { training.exercise(id: $0.exerciseID) }.flatMap(\.primaryMuscles))).sorted()
         let prCount = session.sets.filter { training.isRecord($0) }.count
+        let avgEffort: Double? = session.sets.isEmpty ? nil : Double(session.sets.map(\.effort).reduce(0, +)) / Double(session.sets.count)
 
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 18) {
                 VStack(spacing: 8) {
-                    Image(systemName: "checkmark.circle.fill")
+                    Image(systemName: prCount > 0 ? "medal.fill" : "checkmark.circle.fill")
                         .font(.system(size: 54))
                         .foregroundStyle(Theme.mint)
                     Text("Workout Complete")
@@ -860,8 +882,49 @@ private struct WorkoutCompletionView: View {
                 HStack(spacing: 10) {
                     summaryStat("Duration", TrainingFormat.duration(Int(session.durationSeconds)))
                     summaryStat("Sets", "\(session.sets.count)")
-                    summaryStat("Records", prCount > 0 ? "\(prCount) PR" : "\(exerciseIDs.count) ex.")
+                    summaryStat(prCount > 0 ? "New PRs" : "Exercises", prCount > 0 ? "\(prCount)" : "\(exerciseIDs.count)")
                 }
+
+                // Coach summary
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "sparkles")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.mint)
+                        .padding(.top, 2)
+                    Text(coachSummary(avgEffort: avgEffort, prCount: prCount))
+                        .font(.footnote)
+                        .foregroundStyle(Theme.textSecondary)
+                        .lineSpacing(3)
+                }
+                .padding(14)
+                .glassCard(cornerRadius: 16, highlighted: true)
+
+                // Optional session difficulty reflection
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("HOW DID THIS SESSION FEEL?")
+                        .font(.caption2.weight(.semibold))
+                        .tracking(0.8)
+                        .foregroundStyle(Theme.textSecondary)
+                    HStack(spacing: 8) {
+                        ForEach(["Too Easy", "Just Right", "Very Hard"], id: \.self) { label in
+                            let selected = feedbackChoice == label
+                            Button {
+                                feedbackChoice = label
+                                AppSoundEngine.shared.play(.confirm, prefs: store.data.preferences.audioCoach)
+                            } label: {
+                                Text(label)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(selected ? Color.black : Theme.textSecondary)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 10)
+                                    .background(Capsule().fill(selected ? Theme.mint : Color.white.opacity(0.06)))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .padding(14)
+                .glassCard(cornerRadius: 18)
 
                 if !muscles.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
@@ -937,6 +1000,16 @@ private struct WorkoutCompletionView: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 14)
         .glassCard(cornerRadius: 16)
+    }
+
+    private func coachSummary(avgEffort: Double?, prCount: Int) -> String {
+        if prCount > 0 {
+            return "You set \(prCount) new personal \(prCount == 1 ? "record" : "records") today. Body recovery estimates and your next week's targets have updated automatically."
+        }
+        if let e = avgEffort, e >= 8.2 {
+            return "High-effort session logged. Your planner will automatically account for this fatigue on your next scheduled day."
+        }
+        return "Logged cleanly to your consistency streak, Body muscle map, and adaptive progression engine."
     }
 }
 

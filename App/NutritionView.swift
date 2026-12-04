@@ -9,6 +9,11 @@ public struct NutritionView: View {
     @State private var editing: NutritionEntry?
     @State private var savingMeal: NutritionRecipe?
     @State private var expandedMeals: Set<NutritionMeal> = []
+    @State private var showHistory = false
+    @State private var showTrends = false
+    @State private var showLibrary = false
+    @State private var showPreferences = false
+    @State private var copyToast: String? = nil
 
     public init() {}
 
@@ -82,15 +87,51 @@ public struct NutritionView: View {
                             .accessibilityLabel("Next day")
                         }
 
-                        NavigationLink { NutritionSettingsView() } label: {
-                            Image(systemName: "slider.horizontal.3")
+                        Menu {
+                            Button("Copy yesterday's meals", systemImage: "doc.on.doc") {
+                                if let yesterday = calendar.date(byAdding: .day, value: -1, to: date) {
+                                    var count = 0
+                                    store.update { count = $0.nutrition.copyDay(from: yesterday, to: logTime, calendar: calendar) }
+                                    if count > 0 {
+                                        AppSoundEngine.shared.play(.foodLogged, prefs: store.data.preferences.audioCoach)
+                                        copyToast = "Copied \(count) \(count == 1 ? "item" : "items") from yesterday"
+                                    } else {
+                                        copyToast = "No meals logged yesterday"
+                                    }
+                                }
+                            }
+                            Divider()
+                            Button("Meal history", systemImage: "calendar") { showHistory = true }
+                            Button("Nutrition trends", systemImage: "chart.bar") { showTrends = true }
+                            Button("Food library & recipes", systemImage: "books.vertical") { showLibrary = true }
+                            Button("Dietary preferences", systemImage: "slider.horizontal.3") { showPreferences = true }
+                        } label: {
+                            Image(systemName: "ellipsis")
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(Theme.textSecondary)
                                 .frame(width: 32, height: 32)
                                 .background(Circle().fill(Color.white.opacity(0.06)))
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Dietary preferences")
+                        .accessibilityLabel("Nutrition options")
+                    }
+
+                    if let toast = copyToast {
+                        HStack(spacing: 8) {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.caption)
+                                .foregroundStyle(Theme.mint)
+                            Text(toast)
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(Theme.textPrimary)
+                            Spacer()
+                            Button { copyToast = nil } label: {
+                                Image(systemName: "xmark").font(.caption2).foregroundStyle(Theme.textTertiary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .glassCard(cornerRadius: 14, highlighted: true)
                     }
 
                     // Prominent Calorie + Macro Summary Card
@@ -160,6 +201,7 @@ public struct NutritionView: View {
                     }
                     if saved {
                         expandedMeals.insert(meal)
+                        AppSoundEngine.shared.play(.foodLogged, prefs: store.data.preferences.audioCoach)
                         loggerPresentation = nil
                     }
                     return saved
@@ -168,6 +210,21 @@ public struct NutritionView: View {
             }
             .preferredColorScheme(.dark)
             .tint(Theme.mint)
+        }
+        .navigationDestination(isPresented: $showHistory) {
+            NutritionHistoryView { pickedDate in
+                date = pickedDate
+                showHistory = false
+            }
+        }
+        .navigationDestination(isPresented: $showTrends) {
+            NutritionTrends(date: date)
+        }
+        .navigationDestination(isPresented: $showLibrary) {
+            NutritionLibrary(date: logTime)
+        }
+        .navigationDestination(isPresented: $showPreferences) {
+            NutritionSettingsView()
         }
         .sheet(isPresented: $loggingWater) {
             NavigationStack { NutritionWaterEditor(date: logTime, metric: metric) }
@@ -183,6 +240,11 @@ public struct NutritionView: View {
             NavigationStack { NutritionRecipeEditor(recipe: recipe) }
                 .preferredColorScheme(.dark)
                 .tint(Theme.mint)
+        }
+        .onChange(of: store.data.nutrition.entries.count) { _, _ in
+            for entry in entryList {
+                expandedMeals.insert(entry.meal)
+            }
         }
     }
 
@@ -287,6 +349,7 @@ public struct NutritionView: View {
 
             Button {
                 store.update { $0.nutrition.addWater(milliliters: quickAddML, at: logTime) }
+                AppSoundEngine.shared.play(.confirm, prefs: store.data.preferences.audioCoach)
             } label: {
                 Text(quickAddLabel)
                     .font(.caption.weight(.semibold))
@@ -370,15 +433,28 @@ public struct NutritionView: View {
                             }
                             .buttonStyle(.plain)
 
-                            Button {
-                                store.update { $0.nutrition.removeEntry(id: entry.id) }
+                            Menu {
+                                ForEach(NutritionMeal.allCases.filter { $0 != entry.meal }) { other in
+                                    Button("Move to \(other.rawValue)") {
+                                        store.update { _ = $0.nutrition.moveEntry(id: entry.id, to: other) }
+                                        expandedMeals.insert(other)
+                                    }
+                                }
+                                Button("Duplicate") {
+                                    store.update { _ = $0.nutrition.log(food: entry.portion.food, amount: entry.portion.amount, meal: entry.meal, at: logTime) }
+                                    AppSoundEngine.shared.play(.foodLogged, prefs: store.data.preferences.audioCoach)
+                                }
+                                Divider()
+                                Button("Delete", role: .destructive) {
+                                    store.update { $0.nutrition.removeEntry(id: entry.id) }
+                                }
                             } label: {
-                                Image(systemName: "minus.circle.fill")
-                                    .font(.subheadline)
+                                Image(systemName: "ellipsis")
+                                    .font(.caption.weight(.bold))
                                     .foregroundStyle(Theme.textTertiary)
+                                    .frame(width: 28, height: 28)
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Delete \(entry.portion.food.name)")
+                            .accessibilityLabel("Options for \(entry.portion.food.name)")
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
@@ -389,6 +465,16 @@ public struct NutritionView: View {
                     }
 
                     HStack {
+                        if let yesterday = calendar.date(byAdding: .day, value: -1, to: date),
+                           state.entries.contains(where: { calendar.isDate($0.date, inSameDayAs: yesterday) && $0.meal == meal }) {
+                            Button("Copy yesterday") {
+                                store.update { _ = $0.nutrition.copyMeal(from: yesterday, meal: meal, to: logTime, calendar: calendar) }
+                                AppSoundEngine.shared.play(.foodLogged, prefs: store.data.preferences.audioCoach)
+                            }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.textSecondary)
+                            .buttonStyle(.plain)
+                        }
                         Spacer()
                         Button("Save as meal") {
                             savingMeal = NutritionRecipe(name: "", yield: 1, ingredients: items.map {
@@ -492,5 +578,78 @@ private struct NutritionWaterEditor: View {
         .navigationTitle("Log water")
         .navigationBarTitleDisplayMode(.inline)
         .nutritionCancel { dismiss() }
+    }
+}
+
+struct NutritionHistoryView: View {
+    @EnvironmentObject private var store: AppStore
+    let onSelectDate: (Date) -> Void
+
+    var body: some View {
+        let days = store.data.nutrition.loggedDays(limit: 60)
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 10) {
+                if days.isEmpty {
+                    VStack(spacing: 8) {
+                        Image(systemName: "fork.knife.circle")
+                            .font(.system(size: 40))
+                            .foregroundStyle(Theme.textTertiary)
+                        Text("No meal history yet")
+                            .font(.headline)
+                            .foregroundStyle(Theme.textPrimary)
+                        Text("Logged meals and hydration will appear here day by day.")
+                            .font(.caption)
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(28)
+                    .glassCard(cornerRadius: 20)
+                } else {
+                    ForEach(days) { day in
+                        Button { onSelectDate(day.date) } label: {
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(day.date.formatted(date: .abbreviated, time: .omitted))
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(Theme.textPrimary)
+                                    let p = day.nutrients.proteinGrams.map { "P \(Int($0.rounded()))g" }
+                                    let c = day.nutrients.carbohydrateGrams.map { "C \(Int($0.rounded()))g" }
+                                    let f = day.nutrients.fatGrams.map { "F \(Int($0.rounded()))g" }
+                                    let macroLine = [p, c, f].compactMap { $0 }.joined(separator: " · ")
+                                    Text(macroLine.isEmpty ? "\(day.foodCount) foods" : macroLine)
+                                        .font(.caption)
+                                        .foregroundStyle(Theme.textSecondary)
+                                }
+                                Spacer()
+                                VStack(alignment: .trailing, spacing: 2) {
+                                    if let kcal = day.nutrients.energyKcal {
+                                        Text("\(Int(kcal.rounded())) kcal")
+                                            .font(.subheadline.weight(.bold).monospacedDigit())
+                                            .foregroundStyle(Theme.mint)
+                                    }
+                                    if day.waterML > 0 {
+                                        Text(NutritionView.waterText(day.waterML, metric: store.data.preferences.metric))
+                                            .font(.caption2)
+                                            .foregroundStyle(Theme.textTertiary)
+                                    }
+                                }
+                                Image(systemName: "chevron.right")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(Theme.textTertiary)
+                            }
+                            .padding(14)
+                            .glassCard(cornerRadius: 16)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 12)
+            .padding(.bottom, Theme.tabBarClearance)
+        }
+        .darkScreenBackground()
+        .navigationTitle("Meal history")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

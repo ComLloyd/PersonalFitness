@@ -65,7 +65,25 @@ struct NutritionFoodEditor: View {
     }
 
     var body: some View {
+        let livePortion: NutritionPortion? = {
+            guard let f = processed, let q = Self.number(purpose == .library ? reference : amount), q > 0 else { return nil }
+            let p = NutritionPortion(food: f, amount: q)
+            return p.isValid ? p : nil
+        }()
+
         Form {
+            if let portion = livePortion {
+                Section {
+                    HStack(spacing: 12) {
+                        liveMacroBadge("Calories", portion.value(.energy).map { "\(Int($0.rounded()))" } ?? "—", unit: "kcal", highlight: true)
+                        liveMacroBadge("Protein", portion.value(.protein).map { Self.string(($0 * 10).rounded() / 10) } ?? "—", unit: "g", highlight: false)
+                        liveMacroBadge("Carbs", portion.value(.carbohydrate).map { Self.string(($0 * 10).rounded() / 10) } ?? "—", unit: "g", highlight: false)
+                        liveMacroBadge("Fat", portion.value(.fat).map { Self.string(($0 * 10).rounded() / 10) } ?? "—", unit: "g", highlight: false)
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+
             Section("Food identity") {
                 TextField("Food name", text: $food.name, axis: .vertical)
                 TextField("Ingredients, if known", text: $food.ingredients, axis: .vertical)
@@ -91,6 +109,22 @@ struct NutritionFoodEditor: View {
                 }
                 if purpose != .library {
                     quantityField(purpose == .ingredient ? "Amount in whole recipe" : "Amount eaten", text: $amount)
+                    if let basis = Self.number(reference), basis > 0 {
+                        HStack(spacing: 8) {
+                            ForEach([0.5, 1.0, 1.5, 2.0], id: \.self) { mult in
+                                Button("\(mult == 1.0 ? "1" : (mult == 2.0 ? "2" : String(mult)))×") {
+                                    amount = Self.string((basis * mult * 10).rounded() / 10)
+                                }
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Theme.mint)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(Capsule().fill(Theme.mintTint))
+                                .buttonStyle(.plain)
+                            }
+                            Spacer()
+                        }
+                    }
                 }
                 if purpose == .log || purpose == .edit {
                     Picker("Meal", selection: $meal) {
@@ -137,5 +171,22 @@ struct NutritionFoodEditor: View {
                 Text(food.unit.rawValue).foregroundStyle(.secondary)
             }
         }
+    }
+
+    private func liveMacroBadge(_ label: String, _ value: String, unit: String, highlight: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.caption2)
+                .foregroundStyle(Theme.textTertiary)
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                Text(value)
+                    .font(.subheadline.weight(.bold).monospacedDigit())
+                    .foregroundStyle(highlight ? Theme.mint : Theme.textPrimary)
+                Text(unit)
+                    .font(.caption2)
+                    .foregroundStyle(Theme.textSecondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

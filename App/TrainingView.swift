@@ -132,7 +132,7 @@ struct TrainingView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("ADAPTIVE PROGRAM")
+                    Text("\(program.phase.rawValue.uppercased()) PHASE")
                         .font(.caption2.weight(.semibold))
                         .tracking(0.8)
                         .foregroundStyle(Theme.mint)
@@ -148,6 +148,10 @@ struct TrainingView: View {
                     .padding(.vertical, 5)
                     .background(Capsule().fill(Theme.mintTint))
             }
+
+            Text(program.phaseDescription)
+                .font(.caption)
+                .foregroundStyle(Theme.textSecondary)
 
             HStack(spacing: 8) {
                 ForEach(program.objectives.prefix(3), id: \.self) { goal in
@@ -309,26 +313,28 @@ struct TrainingView: View {
             .buttonStyle(.plain)
         } else {
             let isFutureScheduled = day > now && isScheduledWeekday
-            HStack(spacing: 12) {
-                dayBadge(day: day, isToday: isToday, active: false)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(isFutureScheduled ? "Adaptive session" : "Planned recovery")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Theme.textPrimary.opacity(0.76))
-                    Text(isFutureScheduled ? "Generated as this week progresses" : "Rest day · preserves consistency")
-                        .font(.caption)
-                        .foregroundStyle(Theme.textTertiary)
-                }
+            HStack(spacing: 10) {
+                Text(day.formatted(.dateTime.weekday(.abbreviated)).uppercased())
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(isToday ? Theme.mint : Theme.textTertiary)
+                    .frame(width: 34, alignment: .leading)
+                Text(day.formatted(.dateTime.day()))
+                    .font(.caption.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(isToday ? Theme.textPrimary : Theme.textTertiary)
+                    .frame(width: 22, alignment: .leading)
+                Text(isFutureScheduled ? "Adaptive session" : "Recovery")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Theme.textSecondary)
                 Spacer()
                 Image(systemName: isFutureScheduled ? "sparkles" : "leaf")
-                    .font(.caption)
+                    .font(.caption2)
                     .foregroundStyle(Theme.textTertiary)
             }
-            .padding(14)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
             .background(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(Color.white.opacity(0.03))
-                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.borderSubtle, lineWidth: 1))
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color.white.opacity(isToday ? 0.05 : 0.025))
             )
         }
     }
@@ -416,12 +422,38 @@ struct TrainingPlanView: View {
                         .font(.caption.weight(.medium))
                         .foregroundStyle(Theme.textSecondary)
 
+                        let targetedMuscles = Array(Set(current.items.compactMap { state.exercise(id: $0.exerciseID) }.flatMap(\.primaryMuscles))).sorted()
+                        if !targetedMuscles.isEmpty {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 6) {
+                                    ForEach(targetedMuscles.prefix(6), id: \.self) { m in
+                                        Text(ActivityAnatomy.names[m] ?? TrainingFormat.muscle(m))
+                                            .font(.caption2.weight(.semibold))
+                                            .foregroundStyle(Theme.mint)
+                                            .padding(.horizontal, 9)
+                                            .padding(.vertical, 4)
+                                            .background(Capsule().fill(Theme.mintTint))
+                                    }
+                                }
+                            }
+                        }
+
                         if !current.reason.isEmpty {
                             Text(current.reason)
                                 .font(.footnote)
                                 .foregroundStyle(Theme.textSecondary)
                                 .padding(.top, 2)
                         }
+
+                        HStack(spacing: 8) {
+                            Image(systemName: "flame")
+                                .font(.caption)
+                                .foregroundStyle(Theme.emberMid)
+                            Text("Warm-up: 2–3 min easy joint circles & light range-of-motion reps before your first set.")
+                                .font(.caption2)
+                                .foregroundStyle(Theme.textTertiary)
+                        }
+                        .padding(.top, 2)
 
                         if isEditablePlanDay, Calendar.current.isDateInToday(current.date), state.active == nil {
                             Button {

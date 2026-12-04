@@ -1,52 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 import UserNotifications
-
-struct OnboardingView: View {
-    @EnvironmentObject var store: AppStore
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Label("Your training journal", systemImage: "figure.strengthtraining.traditional")
-                        .font(.title2.weight(.semibold))
-                        .foregroundStyle(Theme.mint)
-                        .padding(.vertical, 8)
-                    Text("Choose when, where and how you want to train. Your first week is built from these choices.").foregroundStyle(.secondary)
-                }
-                Section("Personalize your week") {
-                    NavigationLink("Goals, schedule and equipment") { TrainingSettingsView() }
-                    NavigationLink("Food preferences and allergies") { NutritionSettingsView() }
-                    NavigationLink("Health data and check-in") { ActivityHealthView() }
-                }
-                Section {
-                    PreferenceSwitch(title: "Use metric units", key: \.metric)
-                    NavigationLink("Audio coaching") { AudioCoachSettingsView() }
-                    NavigationLink("Reminders") { ReminderSettings() }
-                }
-                Section {
-                    Button {
-                        store.update {
-                            $0.preferences.onboarded = true
-                            $0.refreshPlan(now: Date())
-                        }
-                    } label: {
-                        Text("Build my week")
-                            .font(.headline)
-                            .foregroundStyle(Color.black)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
-                            .background(Capsule().fill(Theme.mint))
-                    }
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
-                } footer: { Text("You can change every choice in Profile.") }
-            }
-            .darkListStyle()
-            .navigationTitle("Getting started").navigationBarTitleDisplayMode(.inline)
-        }
-    }
-}
+import FitnessCore
 
 struct PreferenceSwitch: View {
     @EnvironmentObject var store: AppStore
@@ -58,27 +13,312 @@ struct PreferenceSwitch: View {
 }
 
 struct ProfileView: View {
+    @EnvironmentObject var store: AppStore
+    @State private var editingIdentity = false
+    @State private var revisingProgram = false
+
+    private let avatarChoices = [
+        "figure.run", "figure.strengthtraining.traditional", "figure.hiking",
+        "figure.yoga", "bicycle", "bolt.fill", "flame.fill", "heart.fill"
+    ]
+
+    var body: some View {
+        let prefs = store.data.preferences
+        let training = store.data.training
+        let program = training.programSummary(now: Date())
+        let index = ActivityIndex(training: training, activity: store.data.activity)
+        let streak = index.streak(asOf: Date(), recoveryDays: store.data.activity.recoveryDays)
+        let displayName = prefs.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 18) {
+                // Personal Profile Hero Card
+                VStack(spacing: 16) {
+                    HStack(spacing: 14) {
+                        Button { editingIdentity = true } label: {
+                            ZStack {
+                                Circle()
+                                    .fill(Theme.mintTint)
+                                    .frame(width: 60, height: 60)
+                                    .overlay(Circle().strokeBorder(Theme.mint.opacity(0.45), lineWidth: 1.5))
+                                if !displayName.isEmpty {
+                                    Text(String(displayName.prefix(1)).uppercased())
+                                        .font(.title2.weight(.bold))
+                                        .foregroundStyle(Theme.mint)
+                                } else {
+                                    Image(systemName: prefs.avatarSymbol)
+                                        .font(.title2.weight(.semibold))
+                                        .foregroundStyle(Theme.mint)
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Edit profile name and avatar")
+
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(displayName.isEmpty ? "Personal Athlete" : displayName)
+                                .font(.title3.weight(.bold))
+                                .foregroundStyle(Theme.textPrimary)
+                            Text("\(training.profile.experience.rawValue) · \(training.profile.locations.first { $0.id == training.profile.locationID }?.name ?? "Bodyweight")")
+                                .font(.caption)
+                                .foregroundStyle(Theme.textSecondary)
+                        }
+                        Spacer()
+                        Button { editingIdentity = true } label: {
+                            Text("Edit")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Theme.mint)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(Capsule().fill(Theme.mintTint))
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    HStack(spacing: 8) {
+                        profileStat("Workouts", "\(training.history.count)")
+                        profileStat("Streak", "\(streak.current)d")
+                        profileStat("Records", "\(index.records.count)")
+                        profileStat("Active", "\(streak.activeDays)d")
+                    }
+                }
+                .padding(16)
+                .glassCard(cornerRadius: 22, highlighted: true)
+
+                // Active Program Summary + Regenerate
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(program.phase.rawValue.uppercased()) PHASE · WEEK \(program.currentWeek)/\(program.totalWeeks)")
+                                .font(.caption2.weight(.bold))
+                                .tracking(0.8)
+                                .foregroundStyle(Theme.mint)
+                            Text(program.name)
+                                .font(.headline)
+                                .foregroundStyle(Theme.textPrimary)
+                        }
+                        Spacer()
+                        Text("\(program.daysPerWeek)d/wk")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+
+                    Button {
+                        revisingProgram = true
+                    } label: {
+                        HStack {
+                            Image(systemName: "sparkles")
+                            Text("Revise goals or regenerate program")
+                                .font(.subheadline.weight(.semibold))
+                            Spacer()
+                            Image(systemName: "arrow.right")
+                                .font(.caption.weight(.bold))
+                        }
+                        .foregroundStyle(Color.black)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 11)
+                        .background(Capsule().fill(Theme.mint))
+                    }
+                    .buttonStyle(.plain)
+
+                    Text("Rebuilding your program never deletes workout, nutrition, or health history.")
+                        .font(.caption2)
+                        .foregroundStyle(Theme.textTertiary)
+                }
+                .padding(16)
+                .glassCard(cornerRadius: 20)
+
+                // Training & Experience Settings
+                profileSection("TRAINING & EXPERIENCE") {
+                    NavigationLink { TrainingSettingsView() } label: {
+                        profileRow(icon: "dumbbell.fill", title: "Training profile", subtitle: "Goals, schedule, equipment & restrictions")
+                    }
+                    dividerLine
+                    NavigationLink { AudioCoachSettingsView() } label: {
+                        profileRow(icon: "speaker.wave.2.fill", title: "Audio & sound design", subtitle: prefs.audioCoach.masterEnabled ? "\(prefs.audioCoach.frequency.rawValue) coaching · SFX active" : "Muted")
+                    }
+                    dividerLine
+                    NavigationLink { ReminderSettings() } label: {
+                        profileRow(icon: "bell.badge.fill", title: "Reminders & Live Activity", subtitle: "Workout alerts, rest timers & Lock Screen")
+                    }
+                }
+
+                // Health, Fuel & Display
+                profileSection("HEALTH, FUEL & UNITS") {
+                    NavigationLink { ActivityHealthView() } label: {
+                        profileRow(icon: "heart.text.square.fill", title: "Apple Health & check-ins", subtitle: "Sync sleep, steps, XML import & HR zones")
+                    }
+                    dividerLine
+                    NavigationLink { NutritionSettingsView() } label: {
+                        profileRow(icon: "fork.knife", title: "Dietary preferences & tools", subtitle: store.data.nutrition.preferences.diet.rawValue)
+                    }
+                    dividerLine
+                    HStack {
+                        Label("Use metric units (kg, km, mL)", systemImage: "ruler")
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.textPrimary)
+                        Spacer()
+                        Toggle("", isOn: Binding(get: { prefs.metric }, set: { v in store.update { $0.preferences.metric = v } }))
+                            .labelsHidden()
+                    }
+                    .padding(.vertical, 4)
+                    dividerLine
+                    HStack {
+                        Label("Show levels & milestones", systemImage: "medal.fill")
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.textPrimary)
+                        Spacer()
+                        Toggle("", isOn: Binding(get: { prefs.showLevels }, set: { v in store.update { $0.preferences.showLevels = v } }))
+                            .labelsHidden()
+                    }
+                    .padding(.vertical, 4)
+                }
+
+                // AI Coach, Privacy & Local Data
+                profileSection("AI COACH & LOCAL DATA") {
+                    NavigationLink { CoachSettings() } label: {
+                        profileRow(icon: "sparkles", title: "AI Coach & privacy", subtitle: CoachModels.available ? "Apple Intelligence on-device available" : "Offline deterministic engine + optional free key")
+                    }
+                    dividerLine
+                    NavigationLink { BackupView() } label: {
+                        profileRow(icon: "externaldrive.fill", title: "Backup & restore", subtitle: "Export JSON snapshot or roll back safely")
+                    }
+                    dividerLine
+                    NavigationLink { NearbyTransferView() } label: {
+                        profileRow(icon: "iphone.and.arrow.forward", title: "Transfer to another iPhone", subtitle: "Local peer-to-peer journal snapshot")
+                    }
+                }
+
+                Text("Local-first profile stored privately on this iPhone. Preserved across SideStore updates and 7-day refreshes.")
+                    .font(.caption2)
+                    .foregroundStyle(Theme.textTertiary)
+                    .padding(.horizontal, 4)
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 12)
+            .padding(.bottom, 32)
+        }
+        .darkScreenBackground()
+        .navigationTitle("Profile")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $editingIdentity) {
+            NavigationStack {
+                ProfileIdentityEditor(avatarChoices: avatarChoices)
+            }
+            .preferredColorScheme(.dark)
+            .tint(Theme.mint)
+        }
+        .fullScreenCover(isPresented: $revisingProgram) {
+            OnboardingView(isRevising: true) {
+                revisingProgram = false
+            }
+        }
+    }
+
+    private var dividerLine: some View {
+        Divider().overlay(Color.white.opacity(0.06))
+    }
+
+    private func profileSection<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.caption2.weight(.semibold))
+                .tracking(0.8)
+                .foregroundStyle(Theme.textSecondary)
+                .padding(.leading, 4)
+            VStack(spacing: 10) {
+                content()
+            }
+            .padding(14)
+            .glassCard(cornerRadius: 20)
+        }
+    }
+
+    private func profileStat(_ label: String, _ value: String) -> some View {
+        VStack(spacing: 2) {
+            Text(value)
+                .font(.subheadline.weight(.bold).monospacedDigit())
+                .foregroundStyle(Theme.textPrimary)
+            Text(label)
+                .font(.caption2)
+                .foregroundStyle(Theme.textTertiary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 9)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.05)))
+    }
+
+    private func profileRow(icon: String, title: String, subtitle: String) -> some View {
+        HStack(spacing: 12) {
+            WorkoutIconTile(symbol: icon, size: 36)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.textPrimary)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(1)
+            }
+            Spacer()
+            Image(systemName: "chevron.right")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(Theme.textTertiary)
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+private struct ProfileIdentityEditor: View {
+    @EnvironmentObject var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    let avatarChoices: [String]
+    @State private var name = ""
+    @State private var symbol = "figure.run"
+
     var body: some View {
         Form {
-            Section("Personalization") {
-                NavigationLink("Training profile") { TrainingSettingsView() }
-                NavigationLink("Diet and allergies") { NutritionSettingsView() }
-                NavigationLink("Health data and check-in") { ActivityHealthView() }
-                PreferenceSwitch(title: "Use metric units", key: \.metric)
-                PreferenceSwitch(title: "Show levels and milestones", key: \.showLevels)
+            Section("Display name") {
+                TextField("Your first name", text: $name)
             }
-            Section("Preferences") {
-                NavigationLink("Audio coaching") { AudioCoachSettingsView() }
-                NavigationLink("Reminders and live workout") { ReminderSettings() }
-                NavigationLink("Coach and privacy") { CoachSettings() }
-            }
-            Section("Journal") {
-                NavigationLink("Back up or restore") { BackupView() }
-                NavigationLink("Transfer to another phone") { NearbyTransferView() }
+            Section("Avatar symbol") {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 12) {
+                    ForEach(avatarChoices, id: \.self) { icon in
+                        let selected = symbol == icon
+                        Button {
+                            symbol = icon
+                        } label: {
+                            Image(systemName: icon)
+                                .font(.title3.weight(.semibold))
+                                .foregroundStyle(selected ? Color.black : Theme.mint)
+                                .frame(width: 52, height: 52)
+                                .background(Circle().fill(selected ? Theme.mint : Theme.mintTint))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.vertical, 6)
             }
         }
         .darkListStyle()
-        .navigationTitle("Profile").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Edit profile")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Save") {
+                    store.update {
+                        $0.preferences.displayName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                        $0.preferences.avatarSymbol = symbol
+                    }
+                    dismiss()
+                }
+            }
+        }
+        .onAppear {
+            name = store.data.preferences.displayName
+            symbol = store.data.preferences.avatarSymbol
+        }
     }
 }
 
@@ -114,7 +354,7 @@ struct ReminderSettings: View {
             #if WORKOUT_LIVE
             Section { PreferenceSwitch(title: "Show active workout on Lock Screen", key: \.liveWorkout) }
             #endif
-        }.darkListStyle().navigationTitle("Reminders").task { await checkPermission() }
+        }.darkListStyle().navigationTitle("Reminders").navigationBarTitleDisplayMode(.inline).task { await checkPermission() }
     }
     private func checkPermission() async { permission = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus }
 }
@@ -147,7 +387,7 @@ struct BackupView: View {
                 Button("Import a backup") { importing = true }
                 Button("Recover the journal from before a restore") { undo = true }
             } footer: { Text("A backup includes workouts, meals, health readings and routes. Choose a private location in Files. Coach credentials stay in Keychain.") }
-        }.darkListStyle().navigationTitle("Backups")
+        }.darkListStyle().navigationTitle("Backups").navigationBarTitleDisplayMode(.inline)
         .fileExporter(isPresented: $export, document: document, contentType: .json, defaultFilename: "Fitness journal backup") { result in
             if case .failure(let error) = result { store.issue = error.localizedDescription }
         }

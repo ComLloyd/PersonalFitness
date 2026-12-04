@@ -215,7 +215,10 @@ struct ActivityLogView: View {
                          meters: value.map { $0 * (metric ? 1000 : 1609.344) }, effort: effort)
         }
         guard item.isValid else { error = "The recording is too short to save."; return }
-        if store.update({ _ = $0.activity.insert(item) }) { dismiss() }
+        if store.update({ _ = $0.activity.insert(item) }) {
+            AppSoundEngine.shared.play(.activityLogged, prefs: store.data.preferences.audioCoach)
+            dismiss()
+        }
     }
 }
 

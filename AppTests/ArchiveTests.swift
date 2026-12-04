@@ -122,4 +122,15 @@ final class ArchiveTests: XCTestCase {
         XCTAssertEqual(pres.id, model.training.active?.id)
         XCTAssertEqual(pres.state.restUntil, restTarget)
     }
+
+    func testOnboardingInterpreterExtractsGoalsEquipmentDurationAndRestrictions() {
+        let parsed = OnboardingInterpreter.parse("I want to build strength and run a 5K, 4 days a week, 35 min with dumbbells at home, protect my knees")
+        XCTAssertEqual(parsed.goals[.strength], 3)
+        XCTAssertEqual(parsed.goals[.running], 3)
+        XCTAssertEqual(parsed.locationID, "limited")
+        XCTAssertEqual(parsed.maxMinutes, 35)
+        XCTAssertEqual(parsed.daysPerWeek, 4)
+        XCTAssertTrue(parsed.restrictions.contains(.squat))
+        XCTAssertTrue(parsed.restrictions.contains(.lunge))
+    }
 }

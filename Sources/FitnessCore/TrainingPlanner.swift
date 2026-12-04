@@ -22,6 +22,8 @@ public extension TrainingState {
         let available = exercises.filter(eligible)
         let goals = goalSequence
         var next: [TrainingPlanDay] = []
+        let programMeta = programSummary(now: now, calendar: calendar)
+        let isDeloadWeek = programMeta.phase == .deload
         for offset in 0..<7 {
             guard let day = calendar.date(byAdding: .day, value: offset, to: start),
                   profile.weekdays.contains(calendar.component(.weekday, from: day)),
@@ -44,12 +46,13 @@ public extension TrainingState {
             } else { sleepDeficit = false }
             let todayStrain = offset == 0 && (sleepDeficit || (context.readiness ?? 1) < 0.45 ||
                                               context.activityMinutesLast24h >= 75)
-            let easy = recentHard || adjacent || todayStrain
+            let easy = recentHard || adjacent || todayStrain || isDeloadWeek
             let reason: String
             if todayStrain { reason = "A lighter session accounts for your recent activity or recovery check-in." }
+            else if isDeloadWeek { reason = "Planned deload week trims volume so you shed fatigue and lock in progress." }
             else if recentHard { reason = "Recent logged effort calls for less volume today." }
             else if adjacent { reason = "A lower-load day separates closely scheduled strength sessions." }
-            else { reason = "Selected from your goals, equipment, available time and recent sets." }
+            else { reason = "\(programMeta.phase.rawValue) phase · selected from your goals, equipment, time and recent sets." }
             let cap = min(120, max(5, profile.maxMinutes))
             var budget = easy ? max(5, cap * 55 / 100) : cap
             if todayStrain {
@@ -97,11 +100,25 @@ public extension TrainingState {
             let total = min(budget, (budget * 60 - room + 59) / 60)
             let actual = items.compactMap { exercise(id: $0.exerciseID)?.movement }
             let title: String
-            if actual.allSatisfy({ $0 == .mobility }) { title = "Mobility practice" }
-            else if let first = actual.first, first.isEndurance { title = first.rawValue + (easy ? " · easy" : " session") }
-            else if easy { title = "Light training" }
-            else if goal == .muscle { title = "Muscle development" }
-            else { title = "Full-body strength" }
+            if actual.allSatisfy({ $0 == .mobility }) { title = "Mobility & Flexibility" }
+            else if let first = actual.first, first.isEndurance {
+                if first == .sport { title = easy ? "Light Conditioning" : "Athletic Conditioning" }
+                else { title = first.rawValue + (easy ? " · Easy" : " Session") }
+            }
+            else if isDeloadWeek { title = "Deload Full-Body" }
+            else if easy { title = "Light Recovery Session" }
+            else if goal == .muscle {
+                title = slot.isMultiple(of: 2) ? "Upper Hypertrophy" : "Lower & Posterior Focus"
+            }
+            else if goal == .strength {
+                title = slot.isMultiple(of: 2) ? "Full-Body Strength" : "Power & Hinge Strength"
+            }
+            else if goal == .bodyweight {
+                title = slot.isMultiple(of: 2) ? "Bodyweight Strength" : "Calisthenics & Core"
+            }
+            else {
+                title = slot.isMultiple(of: 2) ? "Full-Body Strength" : "Balanced Conditioning"
+            }
             var generated = TrainingPlanDay(date: day, title: title, minutes: total, items: items, reason: reason)
             if let limit = overrides[day]?.minuteCap { generated = capped(generated, minutes: min(limit, budget)) }
             next.append(generated)
@@ -169,10 +186,43 @@ public extension TrainingState {
         case .bodyweight: name = "Bodyweight Mastery"
         case .general: name = "Adaptive Fitness Block"
         }
-        let totalWeeks = 4
+        let totalWeeks = profile.experience == .beginner ? 6 : 8
         let earliest = history.map(\.startedAt).min() ?? now
         let weekDelta = max(0, (calendar.dateComponents([.day], from: calendar.startOfDay(for: earliest), to: calendar.startOfDay(for: now)).day ?? 0) / 7)
         let currentWeek = (weekDelta % totalWeeks) + 1
+        let phase: TrainingPhase = {
+            if currentWeek == totalWeeks { return .deload }
+            if currentWeek <= 2 { return .foundation }
+            if currentWeek == totalWeeks - 1 { return .peak }
+            return .build
+        }()
+        let progressionStrategy: String = {
+            switch primary {
+            case .strength: return "Double-progression loading: add reps cleanly, then increase load by ~2.5% with automatic fatigue back-off."
+            case .muscle: return "Controlled hypertrophy volume: build across 8–12 rep sets with balanced push, pull, and lower-body rotation."
+            case .running, .walking, .cycling, .endurance: return "Gradual aerobic base build: extend comfortable duration ~5% after easy sessions and back off after high strain."
+            case .mobility: return "Consistent low-strain joint range practice with daily recovery preservation."
+            case .bodyweight: return "Leverage and repetition mastery across full-body calisthenics patterns."
+            case .general: return "Balanced strength, conditioning, and mobility rotation adapting to daily readiness."
+            }
+        }()
+        let outcomes: [String] = {
+            var list: [String] = []
+            for g in objectives.prefix(3) {
+                switch g {
+                case .strength: list.append("Build measurable multi-joint strength")
+                case .muscle: list.append("Increase balanced muscular volume")
+                case .running: list.append("Improve comfortable running stamina")
+                case .walking: list.append("Strengthen daily aerobic walking base")
+                case .cycling: list.append("Build steady cycling endurance")
+                case .endurance: list.append("Raise overall cardiovascular conditioning")
+                case .mobility: list.append("Expand pain-free joint mobility")
+                case .bodyweight: list.append("Master controlled bodyweight strength")
+                case .general: list.append("Stay consistent across strength & cardio")
+                }
+            }
+            return list
+        }()
         let weekInterval = calendar.dateInterval(of: .weekOfYear, for: now) ?? DateInterval(start: now, duration: 7 * 86_400)
         let completedThisWeek = Set(
             history.filter { $0.startedAt >= weekInterval.start && $0.startedAt < weekInterval.end }
@@ -184,6 +234,10 @@ public extension TrainingState {
             objectives: objectives,
             totalWeeks: totalWeeks,
             currentWeek: currentWeek,
+            phase: phase,
+            phaseDescription: phase.summary,
+            progressionStrategy: progressionStrategy,
+            outcomes: outcomes,
             daysPerWeek: daysPerWeek,
             completedThisWeek: completedThisWeek,
             targetThisWeek: daysPerWeek

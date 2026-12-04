@@ -7,6 +7,8 @@ import FitnessCore
 private enum FoodPickerTab: String, CaseIterable {
     case search = "Search"
     case recent = "Recent"
+    case frequent = "Frequent"
+    case favorites = "Favorites"
     case meals = "Meals"
 }
 
@@ -33,6 +35,8 @@ struct NutritionFoodPicker: View {
     @State private var servingRecipe: NutritionRecipe?
     @State private var creatingRecipe: NutritionRecipe?
     @State private var didAutoScan = false
+    @State private var quickLoggedCount = 0
+    @State private var lastQuickLoggedName = ""
 
     var body: some View {
         VStack(spacing: 12) {
@@ -91,8 +95,42 @@ struct NutritionFoodPicker: View {
             .padding(.top, 8)
 
             if purpose == .log {
-                SegmentedGlassControl(selection: $activeTab) { $0.rawValue }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(FoodPickerTab.allCases, id: \.self) { tab in
+                            let selected = activeTab == tab
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.18)) { activeTab = tab }
+                            } label: {
+                                Text(tab.rawValue)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(selected ? Color.black : Theme.textSecondary)
+                                    .padding(.horizontal, 13)
+                                    .padding(.vertical, 7)
+                                    .background(Capsule().fill(selected ? Theme.mint : Color.white.opacity(0.06)))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
                     .padding(.horizontal, 16)
+                }
+
+                if quickLoggedCount > 0 {
+                    HStack(spacing: 8) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.caption)
+                            .foregroundStyle(Theme.mint)
+                        Text("Logged \(lastQuickLoggedName) (\(quickLoggedCount) added to \(defaultMeal.rawValue))")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(Theme.textPrimary)
+                            .lineLimit(1)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(Capsule().fill(Theme.mintTint))
+                    .padding(.horizontal, 16)
+                }
             }
 
             List {
@@ -113,6 +151,10 @@ struct NutritionFoodPicker: View {
                     searchSections
                 case .recent:
                     recentSections
+                case .frequent:
+                    frequentSections
+                case .favorites:
+                    favoritesSections
                 case .meals:
                     mealsSections
                 }
@@ -132,6 +174,7 @@ struct NutritionFoodPicker: View {
             NavigationStack {
                 NutritionScanner { code in
                     scanning = false
+                    AppSoundEngine.shared.play(.barcodeScanned, prefs: store.data.preferences.audioCoach)
                     query = code
                     activeTab = .search
                     lookup(code)
@@ -210,6 +253,14 @@ struct NutritionFoodPicker: View {
             Section("Saved & cached") { ForEach(local.prefix(40)) { row($0) } }
         }
 
+        let localIDs = Set(local.map(\.id)).union(remoteIDs)
+        let staples = NutritionCatalog.matching(query).filter { !localIDs.contains($0.id) }
+        if !staples.isEmpty {
+            Section("Common foods · generic reference") {
+                ForEach(staples.prefix(query.isEmpty ? 16 : 36)) { row($0) }
+            }
+        }
+
         if let idea = store.data.nutrition.mealIdea(on: date), query.isEmpty {
             Section("Meal idea · \(idea.meal.rawValue)") {
                 NavigationLink {
@@ -231,6 +282,28 @@ struct NutritionFoodPicker: View {
         } else {
             Section("Recently logged") {
                 ForEach(recents) { row($0) }
+            }
+        }
+    }
+
+    @ViewBuilder private var frequentSections: some View {
+        let frequent = store.data.nutrition.frequentFoods(limit: 25)
+        if frequent.isEmpty {
+            ContentUnavailableView("No frequent foods yet", systemImage: "chart.bar.doc.horizontal", description: Text("Foods you log regularly will rise to the top here."))
+        } else {
+            Section("Most logged") {
+                ForEach(frequent) { row($0) }
+            }
+        }
+    }
+
+    @ViewBuilder private var favoritesSections: some View {
+        let favs = store.data.nutrition.favoriteFoods()
+        if favs.isEmpty {
+            ContentUnavailableView("No favorites yet", systemImage: "star", description: Text("Star any food while searching or editing for 1-tap logging."))
+        } else {
+            Section("Favorites") {
+                ForEach(favs) { row($0) }
             }
         }
     }
@@ -263,22 +336,59 @@ struct NutritionFoodPicker: View {
     }
 
     private func row(_ food: NutritionFood) -> some View {
-        NavigationLink {
-            editor(for: food)
-        } label: {
-            HStack {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(food.name).foregroundStyle(Theme.textPrimary)
-                    if let brand = food.brand, !brand.isEmpty {
-                        Text(brand).font(.caption).foregroundStyle(.secondary)
+        let isFav = store.data.nutrition.isFavorite(foodID: food.id)
+        return HStack(spacing: 10) {
+            NavigationLink {
+                editor(for: food)
+            } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(food.name)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Theme.textPrimary)
+                        let basis = "\(NutritionFoodEditor.string(food.referenceAmount)) \(food.unit.rawValue)"
+                        Text(food.brand.map { "\(basis) · \($0)" } ?? basis)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer()
+                    if let kcal = food.facts.energyKcal {
+                        Text("\(Int(kcal.rounded())) kcal")
+                            .font(.caption.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(Theme.mint)
                     }
                 }
-                Spacer()
-                if let kcal = food.facts.energyKcal {
-                    Text("\(Int(kcal.rounded())) kcal")
-                        .font(.caption.weight(.semibold))
+            }
+
+            if purpose == .log {
+                Button {
+                    store.update { $0.nutrition.toggleFavorite(food: food) }
+                } label: {
+                    Image(systemName: isFav ? "star.fill" : "star")
+                        .font(.caption)
+                        .foregroundStyle(isFav ? Color.yellow : Theme.textTertiary)
+                        .frame(width: 26, height: 26)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isFav ? "Remove \(food.name) from favorites" : "Favorite \(food.name)")
+
+                Button {
+                    let ok = store.update {
+                        _ = $0.nutrition.log(food: food, amount: food.referenceAmount, meal: defaultMeal, at: date)
+                    }
+                    if ok {
+                        quickLoggedCount += 1
+                        lastQuickLoggedName = food.name
+                        AppSoundEngine.shared.play(.foodLogged, prefs: store.data.preferences.audioCoach)
+                    }
+                } label: {
+                    Image(systemName: "plus.circle.fill")
+                        .font(.title3)
                         .foregroundStyle(Theme.mint)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Quick add \(food.name)")
             }
         }
     }

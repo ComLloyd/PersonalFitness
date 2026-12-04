@@ -48,14 +48,15 @@ final class WorkoutAudioCoach: NSObject, ObservableObject, AVSpeechSynthesizerDe
     }
 
     func testSample() {
+        AppSoundEngine.shared.play(.exerciseStart, prefs: preferences)
         speak("Next up, push-ups. Ten repetitions. Three, two, one, begin.", urgent: true)
-        playTone(frequency: 880, duration: 0.14)
     }
 
     func stopAll() {
         if synthesizer.isSpeaking || synthesizer.isPaused {
             synthesizer.stopSpeaking(at: .immediate)
         }
+        AppSoundEngine.shared.stop()
         playerNode?.stop()
         isSpeaking = false
         deactivateAudioSession()
@@ -64,12 +65,13 @@ final class WorkoutAudioCoach: NSObject, ObservableObject, AVSpeechSynthesizerDe
     private func deliver(_ cue: GuidedCue) {
         switch cue {
         case .workoutIntro(let title, let count):
-            guard preferences.enabled, preferences.frequency != .minimal else { return }
+            AppSoundEngine.shared.play(.workoutStart, prefs: preferences)
+            guard preferences.masterEnabled, preferences.enabled, preferences.frequency != .minimal else { return }
             speak("Starting \(title). \(count) \(count == 1 ? "exercise" : "exercises") today.", urgent: false)
 
         case .prepare(let name, let target, let reminder, let isNew):
-            lightImpact.impactOccurred()
-            guard preferences.enabled else { return }
+            AppSoundEngine.shared.play(.confirm, prefs: preferences)
+            guard preferences.masterEnabled, preferences.enabled else { return }
             var parts = [isNew ? "Next up, \(name). \(target)." : "\(name), next set. \(target)."]
             if let reminder, !reminder.isEmpty, preferences.frequency == .detailed || (preferences.frequency == .standard && isNew) {
                 parts.append(reminder)
@@ -80,37 +82,34 @@ final class WorkoutAudioCoach: NSObject, ObservableObject, AVSpeechSynthesizerDe
             speak(parts.joined(separator: " "), urgent: true)
 
         case .countdown(let number):
-            lightImpact.impactOccurred()
-            playTone(frequency: 660, duration: 0.08)
-            guard preferences.enabled else { return }
+            AppSoundEngine.shared.play(.countdownTick, prefs: preferences)
+            guard preferences.masterEnabled, preferences.enabled else { return }
             let word = number == 3 ? "Three" : (number == 2 ? "Two" : "One")
             speak(word, urgent: true)
 
         case .begin:
-            mediumImpact.impactOccurred()
-            playTone(frequency: 988, duration: 0.16)
-            guard preferences.enabled else { return }
+            AppSoundEngine.shared.play(.exerciseStart, prefs: preferences)
+            guard preferences.masterEnabled, preferences.enabled else { return }
             speak("Begin.", urgent: true)
 
         case .repCount(let rep):
-            guard preferences.enabled, preferences.guidedRepPacing, preferences.frequency != .minimal else { return }
+            AppSoundEngine.shared.play(.repPace, prefs: preferences)
+            guard preferences.masterEnabled, preferences.enabled, preferences.guidedRepPacing, preferences.frequency != .minimal else { return }
             if !synthesizer.isSpeaking {
                 speak("\(rep)", urgent: false)
             }
 
         case .timeRemaining(let seconds):
-            lightImpact.impactOccurred()
-            guard preferences.enabled, preferences.frequency != .minimal else { return }
+            AppSoundEngine.shared.play(.countdownTick, prefs: preferences)
+            guard preferences.masterEnabled, preferences.enabled, preferences.frequency != .minimal else { return }
             speak("\(seconds) seconds remaining.", urgent: false)
 
         case .setComplete:
-            notifyHaptic.notificationOccurred(.success)
-            playTone(frequency: 784, duration: 0.13)
+            AppSoundEngine.shared.play(.exerciseFinish, prefs: preferences)
 
         case .recovery(let seconds, let nextName):
-            notifyHaptic.notificationOccurred(.success)
-            playTone(frequency: 587, duration: 0.14)
-            guard preferences.enabled else { return }
+            AppSoundEngine.shared.play(.recoveryStart, prefs: preferences)
+            guard preferences.masterEnabled, preferences.enabled else { return }
             if let nextName {
                 speak("Rest for \(seconds) seconds. Next exercise, \(nextName).", urgent: true)
             } else {
@@ -118,15 +117,14 @@ final class WorkoutAudioCoach: NSObject, ObservableObject, AVSpeechSynthesizerDe
             }
 
         case .workoutComplete:
-            notifyHaptic.notificationOccurred(.success)
-            playTone(frequency: 1046, duration: 0.24)
-            guard preferences.enabled else { return }
+            AppSoundEngine.shared.play(.workoutComplete, prefs: preferences)
+            guard preferences.masterEnabled, preferences.enabled else { return }
             speak("Workout complete. Strong work today.", urgent: true)
         }
     }
 
     private func speak(_ text: String, urgent: Bool) {
-        guard preferences.enabled, preferences.speechVolume > 0.02 else { return }
+        guard preferences.masterEnabled, preferences.enabled, preferences.speechVolume > 0.02 else { return }
         if urgent && synthesizer.isSpeaking {
             synthesizer.stopSpeaking(at: .immediate)
         }
@@ -314,7 +312,8 @@ struct AudioCoachSettingsView: View {
     var body: some View {
         let voices = WorkoutAudioCoach.availableVoices()
         Form {
-            Section {
+            Section("Master & voice") {
+                Toggle("Master audio", isOn: Binding(get: { prefs.masterEnabled }, set: { v in updateAudio { $0.masterEnabled = v } }))
                 Toggle("Voice coaching", isOn: Binding(get: { prefs.enabled }, set: { v in updateAudio { $0.enabled = v } }))
                 Toggle("Guided repetition counting", isOn: Binding(get: { prefs.guidedRepPacing }, set: { v in updateAudio { $0.guidedRepPacing = v } }))
                 Toggle("Motion sensor rep assist", isOn: Binding(get: { prefs.motionRepAssist }, set: { v in updateAudio { $0.motionRepAssist = v } }))
@@ -323,6 +322,12 @@ struct AudioCoachSettingsView: View {
                 }
             } footer: {
                 Text("Spoken cues duck music briefly and play over Bluetooth headphones completely offline. Optional motion rep assist estimates repetitions from iPhone movement and always requires your confirmation before saving.")
+            }
+
+            Section("Sound effects & haptics") {
+                Toggle("Countdown chimes", isOn: Binding(get: { prefs.countdownSounds }, set: { v in updateAudio { $0.countdownSounds = v } }))
+                Toggle("Repetition pacing cues", isOn: Binding(get: { prefs.repCueSounds }, set: { v in updateAudio { $0.repCueSounds = v } }))
+                Toggle("Haptic feedback", isOn: Binding(get: { prefs.hapticsEnabled }, set: { v in updateAudio { $0.hapticsEnabled = v } }))
             }
 
             Section("Voice & pacing") {

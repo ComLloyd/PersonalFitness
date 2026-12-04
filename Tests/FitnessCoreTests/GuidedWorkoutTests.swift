@@ -146,4 +146,41 @@ final class GuidedWorkoutTests: XCTestCase {
         detector.reset()
         XCTAssertEqual(detector.detectedReps, 0)
     }
+
+    func testPhasedProgramAndExpandedCatalogAreValid() {
+        XCTAssertGreaterThanOrEqual(TrainingLibrary.exercises.count, 75)
+        var state = TrainingState()
+        state.profile.experience = .intermediate
+        state.profile.goals = [.strength: 3, .running: 2]
+        state.profile.weekdays = [2, 4, 6]
+        state.refreshPlan(now: today, calendar: cal)
+        let summary = state.programSummary(now: today, calendar: cal)
+        XCTAssertEqual(summary.totalWeeks, 8)
+        XCTAssertEqual(summary.phase, .foundation)
+        XCTAssertFalse(summary.outcomes.isEmpty)
+        XCTAssertFalse(summary.progressionStrategy.isEmpty)
+    }
+
+    func testNutritionFavoritesFrequentCopyMealAndCatalogStaples() {
+        XCTAssertGreaterThanOrEqual(NutritionCatalog.staples.count, 30)
+        XCTAssertTrue(NutritionCatalog.staples.allSatisfy(\.isValid))
+
+        var nutrition = NutritionState()
+        let oats = NutritionCatalog.staples[0]
+        let eggs = NutritionCatalog.staples[2]
+        let yesterday = cal.date(byAdding: .day, value: -1, to: today)!
+
+        XCTAssertTrue(nutrition.log(food: oats, amount: 80, meal: .breakfast, at: yesterday))
+        XCTAssertTrue(nutrition.log(food: eggs, amount: 2, meal: .breakfast, at: yesterday))
+        XCTAssertTrue(nutrition.log(food: oats, amount: 40, meal: .snack, at: yesterday))
+
+        nutrition.toggleFavorite(food: oats)
+        XCTAssertTrue(nutrition.isFavorite(foodID: oats.id))
+        XCTAssertEqual(nutrition.favoriteFoods().map(\.id), [oats.id])
+        XCTAssertEqual(nutrition.frequentFoods().first?.id, oats.id)
+
+        let copied = nutrition.copyMeal(from: yesterday, meal: .breakfast, to: today, calendar: cal)
+        XCTAssertEqual(copied, 2)
+        XCTAssertEqual(nutrition.summary(on: today, calendar: cal).foodCount, 2)
+    }
 }

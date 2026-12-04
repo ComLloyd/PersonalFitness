@@ -41,11 +41,31 @@ public enum TrainingIntensity: String, CaseIterable, Codable, Equatable {
     }
 }
 
+public enum TrainingPhase: String, CaseIterable, Codable, Equatable {
+    case foundation = "Foundation"
+    case build = "Build"
+    case peak = "Peak"
+    case deload = "Deload"
+
+    public var summary: String {
+        switch self {
+        case .foundation: return "Establish crisp mechanics, steady pacing, and baseline capacity."
+        case .build: return "Progress volume and working load across your priority patterns."
+        case .peak: return "Consolidate top-end strength and conditioning with crisp recovery."
+        case .deload: return "Planned lower-load week to shed fatigue and lock in adaptations."
+        }
+    }
+}
+
 public struct TrainingProgramSummary: Equatable {
     public var name: String
     public var objectives: [TrainingGoal]
     public var totalWeeks: Int
     public var currentWeek: Int
+    public var phase: TrainingPhase
+    public var phaseDescription: String
+    public var progressionStrategy: String
+    public var outcomes: [String]
     public var daysPerWeek: Int
     public var completedThisWeek: Int
     public var targetThisWeek: Int

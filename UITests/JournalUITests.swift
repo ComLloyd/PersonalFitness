@@ -4,11 +4,58 @@ final class JournalUITests: XCTestCase {
     func testCompleteDailyDriverJourney() {
         let app = XCUIApplication()
         app.launch()
-        let build = app.buttons["Build my week"]
-        if build.waitForExistence(timeout: 10) { build.tap() }
+
+        // 0. Complete AI-powered conversational onboarding & capture Onboarding + Program Review screenshots!
+        let continueBtn = app.buttons["Continue"].firstMatch
+        if continueBtn.waitForExistence(timeout: 8) {
+            usleep(300_000)
+            let onboardIntro = XCTAttachment(screenshot: app.screenshot())
+            onboardIntro.name = "OnboardingIntro-simulator"
+            onboardIntro.lifetime = .keepAlways
+            add(onboardIntro)
+
+            // Tap a starter goal chip and skip cleanly to generated Program Review
+            let sampleChip = app.buttons.containing(NSPredicate(format: "label CONTAINS[c] %@", "strength")).firstMatch
+            if sampleChip.waitForExistence(timeout: 3) { sampleChip.tap() }
+
+            let skipBtn = app.buttons["Skip"].firstMatch
+            if skipBtn.waitForExistence(timeout: 3) {
+                skipBtn.tap()
+            } else {
+                for _ in 0..<5 where continueBtn.exists {
+                    continueBtn.tap()
+                    usleep(200_000)
+                }
+            }
+
+            let acceptBtn = app.buttons["Accept & Start Program"].firstMatch
+            XCTAssertTrue(acceptBtn.waitForExistence(timeout: 6))
+            usleep(300_000)
+            let reviewShot = XCTAttachment(screenshot: app.screenshot())
+            reviewShot.name = "OnboardingReview-simulator"
+            reviewShot.lifetime = .keepAlways
+            add(reviewShot)
+            acceptBtn.tap()
+        } else {
+            let build = app.buttons["Build my week"]
+            if build.waitForExistence(timeout: 3) { build.tap() }
+        }
 
         let todayTab = app.buttons["Today"].firstMatch
         XCTAssertTrue(todayTab.waitForExistence(timeout: 10))
+
+        // Open Profile from Today and capture the redesigned Personal Profile screen!
+        let profileBtn = app.buttons["Profile and settings"].firstMatch
+        if profileBtn.waitForExistence(timeout: 4) {
+            profileBtn.tap()
+            usleep(350_000)
+            let profileShot = XCTAttachment(screenshot: app.screenshot())
+            profileShot.name = "Profile-simulator"
+            profileShot.lifetime = .keepAlways
+            add(profileShot)
+            let closeBtn = app.buttons["Close"].firstMatch
+            if closeBtn.waitForExistence(timeout: 3) { closeBtn.tap() }
+        }
 
         // 1. Capture all 5 redesigned tabs in exact order
         for title in ["Today", "Body", "Plan", "Nutrient", "Activity"] {
@@ -49,39 +96,21 @@ final class JournalUITests: XCTestCase {
         foodShot.lifetime = .keepAlways
         add(foodShot)
 
-        let manualFood = app.buttons["Enter food manually"].firstMatch
-        if manualFood.waitForExistence(timeout: 4) {
-            manualFood.tap()
-            let nameField = app.textViews["Food name"].firstMatch
-            let altNameField = app.textFields["Food name"].firstMatch
-            if nameField.waitForExistence(timeout: 3) {
-                nameField.tap()
-                nameField.typeText("Greek Yogurt Bowl")
-            } else if altNameField.waitForExistence(timeout: 2) {
-                altNameField.tap()
-                altNameField.typeText("Greek Yogurt Bowl")
+        let quickOats = app.buttons["Quick add Rolled oats (dry)"].firstMatch
+        let quickYogurt = app.buttons["Quick add Greek yogurt (plain, 2%)"].firstMatch
+        if quickOats.waitForExistence(timeout: 4) {
+            quickOats.tap()
+            usleep(200_000)
+            if quickYogurt.waitForExistence(timeout: 2) {
+                quickYogurt.tap()
+                usleep(200_000)
             }
-            let energyField = app.textFields["Energy per label amount, kcal"].firstMatch
-            if energyField.waitForExistence(timeout: 2) {
-                energyField.tap()
-                energyField.typeText("340")
-            }
-            let proteinField = app.textFields["Protein per label amount, g"].firstMatch
-            if proteinField.waitForExistence(timeout: 2) {
-                proteinField.tap()
-                proteinField.typeText("26")
-            }
-            let commitFood = app.buttons["Log food"].firstMatch
-            if commitFood.waitForExistence(timeout: 3) && commitFood.isEnabled {
-                commitFood.tap()
-                usleep(450_000)
-                let loggedShot = XCTAttachment(screenshot: app.screenshot())
-                loggedShot.name = "NutrientLogged-simulator"
-                loggedShot.lifetime = .keepAlways
-                add(loggedShot)
-            } else {
-                app.buttons["Cancel"].firstMatch.tap()
-            }
+            app.buttons["Cancel"].firstMatch.tap()
+            usleep(450_000)
+            let loggedShot = XCTAttachment(screenshot: app.screenshot())
+            loggedShot.name = "NutrientLogged-simulator"
+            loggedShot.lifetime = .keepAlways
+            add(loggedShot)
         } else {
             app.buttons["Cancel"].firstMatch.tap()
         }

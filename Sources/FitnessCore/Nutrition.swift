@@ -188,6 +188,7 @@ public struct NutritionState: Codable {
     public private(set) var recipes: [NutritionRecipe] = []
     public private(set) var customFoods: [NutritionFood] = []
     public private(set) var cachedFoods: [NutritionFood] = []
+    public private(set) var favoriteFoodIDs: Set<String> = []
     public var preferences = NutritionPreferences()
     public init() {}
 
@@ -198,6 +199,7 @@ public struct NutritionState: Codable {
         recipes = try box.decode([NutritionRecipe].self, forKey: .recipes)
         customFoods = try box.decode([NutritionFood].self, forKey: .customFoods)
         cachedFoods = try box.decode([NutritionFood].self, forKey: .cachedFoods)
+        favoriteFoodIDs = try box.decodeIfPresent(Set<String>.self, forKey: .favoriteFoodIDs) ?? []
         preferences = try box.decode(NutritionPreferences.self, forKey: .preferences)
         func unique<T: Identifiable>(_ items: [T]) -> Bool { Set(items.map(\.id)).count == items.count }
         guard entries.allSatisfy({ $0.portion.isValid }), unique(entries),
@@ -295,6 +297,80 @@ public struct NutritionState: Codable {
             }
         }
         return results
+    }
+
+    public func frequentFoods(limit: Int = 20) -> [NutritionFood] {
+        var counts: [String: Int] = [:]
+        var latest: [String: NutritionFood] = [:]
+        for entry in entries.sorted(by: { $0.date < $1.date }) {
+            let key = entry.portion.food.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            counts[key, default: 0] += 1
+            latest[key] = entry.portion.food
+        }
+        return counts.sorted { a, b in
+            a.value == b.value ? a.key < b.key : a.value > b.value
+        }.prefix(limit).compactMap { latest[$0.key] }
+    }
+
+    public mutating func toggleFavorite(food: NutritionFood) {
+        if favoriteFoodIDs.contains(food.id) {
+            favoriteFoodIDs.remove(food.id)
+        } else {
+            favoriteFoodIDs.insert(food.id)
+            if !customFoods.contains(where: { $0.id == food.id }) && !cachedFoods.contains(where: { $0.id == food.id }) && !NutritionCatalog.staples.contains(where: { $0.id == food.id }) {
+                _ = save(food: food)
+            }
+        }
+    }
+
+    public func isFavorite(foodID: String) -> Bool {
+        favoriteFoodIDs.contains(foodID)
+    }
+
+    public func favoriteFoods() -> [NutritionFood] {
+        var byID: [String: NutritionFood] = [:]
+        for f in NutritionCatalog.staples + cachedFoods + customFoods { byID[f.id] = f }
+        for e in entries { byID[e.portion.food.id] = e.portion.food }
+        return favoriteFoodIDs.compactMap { byID[$0] }.sorted { $0.name < $1.name }
+    }
+
+    @discardableResult
+    public mutating func moveEntry(id: UUID, to meal: NutritionMeal) -> Bool {
+        guard let idx = entries.firstIndex(where: { $0.id == id }) else { return false }
+        entries[idx].meal = meal
+        return true
+    }
+
+    @discardableResult
+    public mutating func copyMeal(from sourceDate: Date, meal: NutritionMeal, to targetDate: Date, targetMeal: NutritionMeal? = nil, calendar: Calendar = .current) -> Int {
+        let sourceItems = entries.filter { calendar.isDate($0.date, inSameDayAs: sourceDate) && $0.meal == meal }
+        guard !sourceItems.isEmpty else { return 0 }
+        let destMeal = targetMeal ?? meal
+        var added = 0
+        for item in sourceItems where item.portion.isValid {
+            entries.append(NutritionEntry(id: UUID(), portion: NutritionPortion(food: item.portion.food, amount: item.portion.amount), meal: destMeal, date: targetDate, recipeName: item.recipeName))
+            added += 1
+        }
+        return added
+    }
+
+    @discardableResult
+    public mutating func copyDay(from sourceDate: Date, to targetDate: Date, calendar: Calendar = .current) -> Int {
+        let sourceItems = entries.filter { calendar.isDate($0.date, inSameDayAs: sourceDate) }
+        guard !sourceItems.isEmpty else { return 0 }
+        var added = 0
+        for item in sourceItems where item.portion.isValid {
+            entries.append(NutritionEntry(id: UUID(), portion: NutritionPortion(food: item.portion.food, amount: item.portion.amount), meal: item.meal, date: targetDate, recipeName: item.recipeName))
+            added += 1
+        }
+        return added
+    }
+
+    public func loggedDays(limit: Int = 60, calendar: Calendar = .current) -> [NutritionDaySummary] {
+        var daySet = Set<Date>()
+        for e in entries { daySet.insert(calendar.startOfDay(for: e.date)) }
+        for w in water { daySet.insert(calendar.startOfDay(for: w.date)) }
+        return daySet.sorted(by: >).prefix(limit).map { summary(on: $0, calendar: calendar) }
     }
 
     public func summary(on date: Date, calendar: Calendar = .current) -> NutritionDaySummary {
