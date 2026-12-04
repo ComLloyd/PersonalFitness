@@ -12,6 +12,7 @@ enum Theme {
     static let emberDeep = Color(red: 0.95, green: 0.28, blue: 0.05)
     static let emberMid = Color(red: 1.0, green: 0.56, blue: 0.12)
     static let emberBright = Color(red: 1.0, green: 0.84, blue: 0.40)
+    static let danger = Color(red: 0.86, green: 0.34, blue: 0.32)
     static let border = Color.white.opacity(0.09)
     static let borderSubtle = Color.white.opacity(0.06)
     static let textPrimary = Color.white

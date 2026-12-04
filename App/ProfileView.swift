@@ -451,12 +451,13 @@ private struct ProfileIdentityEditor: View {
     @State private var selectedPhoto: PhotosPickerItem?
 
     var body: some View {
+        let currentAvatarData = store.avatarImageData
         ScrollView(showsIndicators: false) {
             VStack(spacing: 20) {
                 PhotosPicker(selection: $selectedPhoto, matching: .images) {
                     VStack(spacing: 10) {
                         Group {
-                            if let data = store.avatarImageData, let img = UIImage(data: data) {
+                            if let data = currentAvatarData, let img = UIImage(data: data) {
                                 Image(uiImage: img).resizable().scaledToFill()
                             } else {
                                 Image("MountainHeader").resizable().scaledToFill()

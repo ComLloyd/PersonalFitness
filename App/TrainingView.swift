@@ -1139,7 +1139,7 @@ struct TrainingRecap: View {
         if first.seconds > 0 { return "\(first.seconds) sec" }
         if first.reps > 0 {
             if first.kg > 0 {
-                return "\(first.reps) reps · \(TrainingFormat.mass(first.kg, metric: store.data.preferences.metric))"
+                return "\(first.reps) reps · \(TrainingFormat.load(first.kg, metric: store.data.preferences.metric))"
             }
             return "\(first.reps) reps"
         }
