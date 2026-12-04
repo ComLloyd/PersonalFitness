@@ -24,6 +24,8 @@ struct TodayView: View {
         let health = activity.health(on: now, calendar: calendar)
         let consistency = index.rollingConsistency(asOf: now, recoveryDays: activity.recoveryDays)
         let today = calendar.startOfDay(for: now)
+        let isStaleActive = training.isStaleActive(asOf: now, calendar: calendar)
+        let todayActive = isStaleActive ? nil : training.active
         let todayPlan = training.plan.first { calendar.isDate($0.date, inSameDayAs: now) && !$0.items.isEmpty }
         let finishedToday = training.history.filter { calendar.isDate($0.startedAt, inSameDayAs: now) }
         let thisWeekUpcoming = training.plan
@@ -51,6 +53,37 @@ struct TodayView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     headerSection(now: now, consistency: consistency)
 
+                    if isStaleActive, let stale = training.active {
+                        HStack(spacing: 10) {
+                            Image(systemName: "clock.arrow.circlepath")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Color.orange)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Unfinished from \(stale.startedAt.formatted(.dateTime.weekday(.abbreviated)))")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(Color.orange)
+                                Text(stale.title)
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.textSecondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                            Button("Resume") { onOpenLiveWorkout() }
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Theme.mint)
+                                .buttonStyle(.plain)
+                            Button("Discard") {
+                                store.update { $0.training.active = nil }
+                            }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.textSecondary)
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .glassCard(cornerRadius: 16)
+                    }
+
                     DailyHealthSummaryCard(
                         health: health,
                         readinessScore: readiness.score,
@@ -60,7 +93,7 @@ struct TodayView: View {
                     VStack(spacing: 0) {
                         heroWorkoutCard(
                             now: now,
-                            active: training.active,
+                            active: todayActive,
                             todayPlan: promotedHero,
                             isTodayScheduled: heroDay != nil,
                             finishedToday: finishedToday,
@@ -123,6 +156,11 @@ struct TodayView: View {
         }
         .onChange(of: deckItems.count) { _, count in
             if deckOffset >= max(1, count) { deckOffset = 0 }
+        }
+        .onAppear {
+            if let first = store.data.training.plan.first, first.date < today {
+                store.refreshPlan(now: Date())
+            }
         }
     }
 
@@ -211,13 +249,9 @@ struct TodayView: View {
                 playLabel: "Start workout",
                 onCardTap: { selectedPlanDay = day },
                 onPlayTap: {
-                    if isTodayScheduled {
-                        var started = false
-                        store.update { started = $0.training.startPlanned(on: day.date) }
-                        if started { onOpenLiveWorkout() } else { selectedPlanDay = day }
-                    } else {
-                        selectedPlanDay = day
-                    }
+                    var started = false
+                    store.update { started = $0.training.startDay(day, forceReplaceActive: $0.training.isStaleActive()) }
+                    if started { onOpenLiveWorkout() } else { selectedPlanDay = day }
                 }
             )
         } else if let latest = finishedToday.last {
@@ -235,14 +269,18 @@ struct TodayView: View {
         } else {
             cinematicCard(
                 title: "Active Recovery",
-                subtitle: "Planned recovery day · Mobility or easy movement",
+                subtitle: "Planned recovery day · Tap play for 15m mobility",
                 intensity: .low,
                 icon: "leaf.fill",
                 imageName: "WorkoutCardio",
-                playSymbol: "calendar",
-                playLabel: "View weekly plan",
+                playSymbol: "play.fill",
+                playLabel: "Start mobility flow",
                 onCardTap: { NotificationCenter.default.post(name: .openTrainingTab, object: nil) },
-                onPlayTap: { NotificationCenter.default.post(name: .openTrainingTab, object: nil) }
+                onPlayTap: {
+                    var started = false
+                    store.update { started = $0.training.startAdaptiveSession(focus: .mobility, minutes: 15, forceReplaceActive: $0.training.isStaleActive()) }
+                    if started { onOpenLiveWorkout() }
+                }
             )
         }
     }

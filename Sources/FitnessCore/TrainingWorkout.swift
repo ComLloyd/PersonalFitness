@@ -12,6 +12,139 @@ public extension TrainingState {
         return true
     }
 
+    /// Returns true if an unfinished active workout was started on a prior calendar day.
+    func isStaleActive(asOf now: Date = Date(), calendar: Calendar = .current) -> Bool {
+        guard let active else { return false }
+        return !calendar.isDate(active.startedAt, inSameDayAs: now)
+    }
+
+    /// Starts ANY planned or projected workout day immediately, regardless of whether it is scheduled for today.
+    /// Optionally scales sets/reps/duration via `preset` and clears stale unfinished sessions from previous days.
+    @discardableResult
+    mutating func startDay(
+        _ day: TrainingPlanDay,
+        preset: LiveIntensityPreset = .normal,
+        forceReplaceActive: Bool = false,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> Bool {
+        if active != nil {
+            if forceReplaceActive || (isStaleActive(asOf: now, calendar: calendar) && active?.sets.isEmpty == true) {
+                active = nil
+            } else {
+                return false
+            }
+        }
+        let validItems = day.items.filter { item in exercise(id: item.exerciseID) != nil }
+        guard !validItems.isEmpty else { return false }
+        let scaled = validItems.map { scalePrescription($0, preset: preset) }
+        let planLink = calendar.isDate(day.date, inSameDayAs: now) ? day.date : nil
+        active = TrainingWorkout(title: day.title, startedAt: now, planDate: planLink, items: scaled)
+        return true
+    }
+
+    /// Generates and immediately launches a real adaptive workout tailored to the user's equipment,
+    /// restrictions, muscle recovery state, and requested focus/duration.
+    @discardableResult
+    mutating func startAdaptiveSession(
+        focus: AdaptiveFocus,
+        minutes: Int? = nil,
+        preset: LiveIntensityPreset = .normal,
+        forceReplaceActive: Bool = false,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> Bool {
+        if active != nil {
+            if forceReplaceActive || (isStaleActive(asOf: now, calendar: calendar) && active?.sets.isEmpty == true) {
+                active = nil
+            } else {
+                return false
+            }
+        }
+        let generated = buildAdaptiveDay(focus: focus, minutes: minutes ?? profile.maxMinutes, preset: preset, date: calendar.startOfDay(for: now), now: now, calendar: calendar)
+        guard !generated.items.isEmpty else { return false }
+        active = TrainingWorkout(title: generated.title, startedAt: now, planDate: nil, items: generated.items)
+        return true
+    }
+
+    /// Live intra-workout adaptation: adjusts remaining sets of the current exercise based on just-confirmed effort.
+    /// Returns a concise human-readable note when an adaptation occurs.
+    @discardableResult
+    mutating func adaptActiveAfterSet(exerciseID: String, effort: Int) -> String? {
+        guard var workout = active,
+              let idx = workout.items.firstIndex(where: { $0.exerciseID == exerciseID }),
+              let ex = exercise(id: exerciseID) else { return nil }
+        let done = workout.sets.filter { $0.exerciseID == exerciseID }.count
+        guard done < workout.items[idx].sets else { return nil }
+
+        var item = workout.items[idx]
+        if effort <= 5 {
+            // Felt easy -> gently step up next set challenge
+            if ex.tracking == .loadReps && item.kg > 0 {
+                item.kg = ((item.kg * 1.05) * 2).rounded() / 2
+                item.rest = max(30, item.rest - 10)
+                workout.items[idx] = item
+                active = workout
+                return "Easy effort · nudged next set load up slightly."
+            } else if [.reps, .loadReps].contains(ex.tracking) {
+                item.reps = min(30, item.reps + 2)
+                item.rest = max(30, item.rest - 10)
+                workout.items[idx] = item
+                active = workout
+                return "Easy effort · bumped next set to \(item.reps) reps."
+            } else if item.seconds > 0 {
+                item.seconds = min(180, item.seconds + 10)
+                workout.items[idx] = item
+                active = workout
+                return "Easy effort · extended next hold to \(item.seconds)s."
+            }
+        } else if effort >= 9 {
+            // Felt very hard -> protect form and recovery on next set
+            if ex.tracking == .loadReps && item.kg > 0 {
+                item.kg = max(0, ((item.kg * 0.925) * 2).rounded() / 2)
+                item.rest = min(180, item.rest + 15)
+                workout.items[idx] = item
+                active = workout
+                return "High effort · eased next set load and added +15s rest."
+            } else if [.reps, .loadReps].contains(ex.tracking) {
+                item.reps = max(4, item.reps - 2)
+                item.rest = min(180, item.rest + 15)
+                workout.items[idx] = item
+                active = workout
+                return "High effort · eased next set to \(item.reps) reps (+15s rest)."
+            } else if item.seconds > 0 {
+                item.seconds = max(15, item.seconds - 5)
+                item.rest = min(180, item.rest + 15)
+                workout.items[idx] = item
+                active = workout
+                return "High effort · trimmed next interval to \(item.seconds)s (+15s rest)."
+            }
+        }
+        return nil
+    }
+
+    func scalePrescription(_ item: TrainingPrescription, preset: LiveIntensityPreset) -> TrainingPrescription {
+        guard preset != .normal else { return item }
+        var copy = item
+        switch preset {
+        case .lighter:
+            copy.sets = max(1, item.sets - (item.sets >= 3 ? 1 : 0))
+            if copy.reps > 0 { copy.reps = max(4, Int((Double(item.reps) * 0.85).rounded())) }
+            if copy.seconds > 0 { copy.seconds = max(15, Int((Double(item.seconds) * 0.8).rounded())) }
+            if copy.kg > 0 { copy.kg = ((item.kg * 0.9) * 2).rounded() / 2 }
+            copy.rest = min(180, item.rest + 15)
+        case .normal:
+            break
+        case .harder:
+            copy.sets = min(6, item.sets + 1)
+            if copy.reps > 0 { copy.reps = min(30, Int((Double(item.reps) * 1.15).rounded())) }
+            if copy.seconds > 0 { copy.seconds = min(300, Int((Double(item.seconds) * 1.15).rounded())) }
+            if copy.kg > 0 { copy.kg = ((item.kg * 1.05) * 2).rounded() / 2 }
+            copy.rest = max(30, item.rest - 10)
+        }
+        return copy
+    }
+
     @discardableResult
     mutating func startPlanned(on date: Date, now: Date = Date(), calendar: Calendar = .current) -> Bool {
         guard active == nil, calendar.isDate(date, inSameDayAs: now),

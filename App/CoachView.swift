@@ -52,7 +52,7 @@ struct PlanHubView: View {
                     .padding(.horizontal, 18)
 
                 if segment == .chat {
-                    CoachView()
+                    CoachView(onStartLive: onOpenLiveWorkout)
                 } else {
                     TrainingView(onStartLive: onOpenLiveWorkout, onAskCoach: {
                         withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
@@ -68,6 +68,7 @@ struct PlanHubView: View {
 
 struct CoachView: View {
     @EnvironmentObject var store: AppStore
+    var onStartLive: () -> Void = {}
     @State private var draft = ""
     @State private var busy = false
     @State private var consent = false
@@ -187,20 +188,27 @@ struct CoachView: View {
                 if let edit, let messageID {
                     Button {
                         var applied = false
+                        let launchesLive = edit.launchesWorkout
                         let saved = store.update { data in
-                            applied = edit.apply(to: &data.training)
+                            applied = edit.apply(to: &data)
                             if applied {
-                                data.refreshPlan(now: Date())
+                                if !launchesLive { data.refreshPlan(now: Date()) }
                                 if let i = data.coachHistory.firstIndex(where: { $0.id == messageID }) {
-                                    data.coachHistory[i].text += "\n\n✓ Applied to your plan."
+                                    data.coachHistory[i].text += launchesLive ? "\n\n✓ Started your workout." : "\n\n✓ Applied to your plan."
                                 }
                             }
                         }
                         if saved && applied {
                             pendingEdits.removeValue(forKey: messageID)
+                            if launchesLive {
+                                AppSoundEngine.shared.play(.workoutStart, prefs: store.data.preferences.audioCoach)
+                                onStartLive()
+                            } else {
+                                AppSoundEngine.shared.play(.confirm, prefs: store.data.preferences.audioCoach)
+                            }
                         }
                     } label: {
-                        Label(edit.actionTitle, systemImage: "checkmark.circle.fill")
+                        Label(edit.actionTitle, systemImage: edit.launchesWorkout ? "play.circle.fill" : "checkmark.circle.fill")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Color.black)
                             .padding(.horizontal, 14)

@@ -133,4 +133,26 @@ final class ArchiveTests: XCTestCase {
         XCTAssertTrue(parsed.restrictions.contains(.squat))
         XCTAssertTrue(parsed.restrictions.contains(.lunge))
     }
+
+    func testSuperchargedCoachCanBuildInstantWorkoutChangeScheduleAndLogCheckIn() throws {
+        var model = AppData()
+        model.training.profile.weekdays = [2, 4, 6]
+        model.refreshPlan(now: Date())
+
+        let instant = CoachEngine.reply(.instantWorkout, question: "Give me a 20 min upper body workout right now", data: model)
+        let instantEdit = try XCTUnwrap(instant.edit)
+        XCTAssertTrue(instantEdit.launchesWorkout)
+        XCTAssertTrue(instantEdit.apply(to: &model))
+        XCTAssertNotNil(model.training.active)
+
+        let daysReply = CoachEngine.reply(.scheduleDays, question: "Switch me to 5 days a week", data: model)
+        let daysEdit = try XCTUnwrap(daysReply.edit)
+        XCTAssertTrue(daysEdit.apply(to: &model))
+        XCTAssertEqual(model.training.profile.weekdays.count, 5)
+
+        let checkReply = CoachEngine.reply(.checkinLog, question: "I slept 5 hours and feel tired", data: model)
+        let checkEdit = try XCTUnwrap(checkReply.edit)
+        XCTAssertTrue(checkEdit.apply(to: &model))
+        XCTAssertEqual(model.activity.health(on: Date()).sleepHours, 5.0)
+    }
 }

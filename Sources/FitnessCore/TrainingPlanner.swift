@@ -271,6 +271,120 @@ public extension TrainingState {
         copy.refreshPlan(now: weekStart, calendar: calendar, context: TrainingContext())
         return copy.plan
     }
+
+    /// Returns a complete 7-day schedule dictionary for any week (including earlier days of the current week),
+    /// so a weekly calendar always shows the actual scheduled session on every training weekday.
+    func weekCalendarPlan(forWeekStarting weekStart: Date, now: Date = Date(), calendar: Calendar = .current) -> [Date: TrainingPlanDay] {
+        var map: [Date: TrainingPlanDay] = [:]
+        let start = calendar.startOfDay(for: weekStart)
+        let projected = projectedPlan(forWeekStarting: start, calendar: calendar)
+        for day in projected {
+            map[calendar.startOfDay(for: day.date)] = day
+        }
+        // Live current plan (with user swaps/shortening/readiness adaptations) takes priority where present.
+        for day in plan {
+            let key = calendar.startOfDay(for: day.date)
+            if key >= start, let end = calendar.date(byAdding: .day, value: 7, to: start), key < end {
+                map[key] = day
+            }
+        }
+        return map
+    }
+
+    /// Generates an on-demand adaptive workout tailored to a requested focus, equipment, restrictions, and fatigue.
+    func buildAdaptiveDay(
+        focus: AdaptiveFocus,
+        minutes: Int,
+        preset: LiveIntensityPreset = .normal,
+        date: Date = Date(),
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> TrainingPlanDay {
+        let budget = min(90, max(10, minutes))
+        let available = exercises.filter(eligible)
+        let body = BodyAnalytics.analyze(self, asOf: now, calendar: calendar)
+
+        // Pick automatic focus if `.recommended`: avoid the most fatigued body half
+        let resolvedFocus: AdaptiveFocus = {
+            guard focus == .recommended else { return focus }
+            let lowerKeys = ["quadriceps", "hamstrings", "glutes"]
+            let upperKeys = ["chest", "lats", "frontDelts", "biceps", "triceps"]
+            let lowerAvg = lowerKeys.compactMap { body[$0]?.recoveryPercent }.reduce(0, +) / max(1, lowerKeys.compactMap { body[$0]?.recoveryPercent }.count)
+            let upperAvg = upperKeys.compactMap { body[$0]?.recoveryPercent }.reduce(0, +) / max(1, upperKeys.compactMap { body[$0]?.recoveryPercent }.count)
+            if !body.isEmpty {
+                if lowerAvg < 60 && upperAvg >= 70 { return .upper }
+                if upperAvg < 60 && lowerAvg >= 70 { return .lower }
+                if lowerAvg < 55 && upperAvg < 55 { return .mobility }
+            }
+            return .fullBody
+        }()
+
+        let patternGroups: [[TrainingMovement]]
+        let goal: TrainingGoal
+        let title: String
+        switch resolvedFocus {
+        case .upper:
+            patternGroups = [[.push], [.pull], [.overhead], [.push, .pull], [.isolation], [.core]]
+            goal = .muscle
+            title = "Adaptive Upper Body"
+        case .lower:
+            patternGroups = [[.squat], [.hinge], [.lunge], [.squat, .hinge], [.core], [.mobility]]
+            goal = .strength
+            title = "Adaptive Lower Body"
+        case .fullBody, .recommended:
+            patternGroups = [[.squat, .lunge], [.push], [.pull], [.hinge], [.core], [.isolation]]
+            goal = .general
+            title = "Adaptive Full Body"
+        case .conditioning:
+            patternGroups = [[.sport, .run, .cycle], [.squat, .lunge], [.core], [.push], [.sport, .walk], [.mobility]]
+            goal = .endurance
+            title = "Adaptive Conditioning"
+        case .core:
+            patternGroups = [[.core], [.core], [.core], [.mobility], [.core]]
+            goal = .bodyweight
+            title = "Adaptive Core & Stability"
+        case .mobility:
+            patternGroups = Array(repeating: [.mobility], count: 5)
+            goal = .mobility
+            title = "Adaptive Mobility Flow"
+        }
+
+        let scores = candidateScores(for: available, goal: goal, day: date, calendar: calendar)
+        var chosen: [TrainingExercise] = []
+        for group in patternGroups {
+            let candidates = available.filter { e in
+                group.contains(e.movement) && !chosen.contains(where: { $0.id == e.id })
+            }
+            if let best = candidates.max(by: { scores[$0.id, default: 0] < scores[$1.id, default: 0] }) {
+                chosen.append(best)
+            }
+        }
+        if chosen.isEmpty {
+            chosen = Array(available.prefix(4))
+        }
+
+        var items: [TrainingPrescription] = []
+        let easy = preset == .lighter
+        var room = max(180, budget * 60 - 90)
+        for e in chosen {
+            var p = scalePrescription(prescription(for: e, goal: goal, easy: easy, minutes: budget, now: now), preset: preset)
+            while p.sets > 1 && estimatedSeconds(p) > room { p.sets -= 1 }
+            guard room >= 30, estimatedSeconds(p) <= room else { continue }
+            items.append(p)
+            room -= estimatedSeconds(p)
+        }
+        if items.isEmpty, let first = chosen.first {
+            items = [prescription(for: first, goal: goal, easy: easy, minutes: budget, now: now)]
+        }
+        let estMinutes = max(5, min(budget, (budget * 60 - room + 59) / 60))
+        return TrainingPlanDay(
+            date: calendar.startOfDay(for: date),
+            title: title,
+            minutes: estMinutes,
+            items: items,
+            reason: "Dynamically adapted to your recovery, equipment, and \(budget)-minute target."
+        )
+    }
 }
 
 struct TrainingOverride: Codable, Equatable {

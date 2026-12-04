@@ -75,6 +75,10 @@ final class AppStore: ObservableObject {
 extension AppData {
     mutating func refreshPlan(now: Date) {
         let calendar = Calendar.current
+        // Automatically discard empty abandoned sessions from previous days so Today is always fresh.
+        if training.isStaleActive(asOf: now, calendar: calendar), training.active?.sets.isEmpty == true {
+            training.active = nil
+        }
         let context = activity.trainingContext(on: now, training: training, calendar: calendar)
         training.refreshPlan(now: now, calendar: calendar, context: context)
         let today = calendar.startOfDay(for: now)

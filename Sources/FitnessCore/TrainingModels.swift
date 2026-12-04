@@ -41,6 +41,34 @@ public enum TrainingIntensity: String, CaseIterable, Codable, Equatable {
     }
 }
 
+public enum AdaptiveFocus: String, CaseIterable, Codable, Equatable, Identifiable {
+    case recommended = "Adaptive"
+    case upper = "Upper Body"
+    case lower = "Lower Body"
+    case fullBody = "Full Body"
+    case conditioning = "Conditioning"
+    case core = "Core"
+    case mobility = "Mobility"
+
+    public var id: String { rawValue }
+}
+
+public enum LiveIntensityPreset: String, CaseIterable, Codable, Equatable, Identifiable {
+    case lighter = "Lighter"
+    case normal = "Standard"
+    case harder = "Harder"
+
+    public var id: String { rawValue }
+
+    public var scale: Double {
+        switch self {
+        case .lighter: return 0.78
+        case .normal: return 1.0
+        case .harder: return 1.18
+        }
+    }
+}
+
 public enum TrainingPhase: String, CaseIterable, Codable, Equatable {
     case foundation = "Foundation"
     case build = "Build"

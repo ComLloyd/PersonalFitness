@@ -29,7 +29,7 @@ enum CoachKey {
 }
 
 enum CoachModels {
-    static let instructions = "Classify the user's request. Output exactly one lowercase topic: plan, overview, adjust, readiness, progress, fuel, shorten, swap, equipment, reschedule, technique, progression, rest, medical, help. Symptoms, injury, dieting or diagnosis use medical. No other text."
+    static let instructions = "Classify the user's request. Output exactly one lowercase topic: instantWorkout, scheduleDays, sessionLength, jointProtect, experienceLevel, checkinLog, plan, overview, adjust, goal, readiness, muscle, progress, fuel, shorten, swap, equipment, reschedule, technique, progression, rest, medical, help. Symptoms, injury, dieting or diagnosis use medical. No other text."
     static var available: Bool {
         #if canImport(FoundationModels)
         if #available(iOS 26.0, *) { return SystemLanguageModel.default.availability == .available }

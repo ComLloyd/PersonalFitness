@@ -2,19 +2,38 @@ import Foundation
 import FitnessCore
 
 enum CoachTopic: String, CaseIterable {
+    case instantWorkout, scheduleDays, sessionLength, jointProtect, experienceLevel, checkinLog
     case plan, overview, adjust, goal, readiness, muscle, progress, fuel, shorten, swap, equipment, reschedule, technique, progression, rest, medical, help
 
     static func local(_ text: String, training: TrainingState) -> Self {
         let q = text.lowercased()
         func has(_ words: [String]) -> Bool { words.contains { q.contains($0) } }
-        if has(["pain", "injur", "diagnos", "faint", "dizz", "illness", "starv", "weight loss", "deficit"]) { return .medical }
+        if has(["diagnos", "faint", "dizz", "illness", "starv", "weight loss", "deficit", "chest pain", "sharp pain"]) { return .medical }
+        if has(["build me a", "give me a", "start a", "quick workout", "workout right now", "train legs", "train upper", "train core", "mobility flow", "start workout", "do a workout"]) {
+            return .instantWorkout
+        }
+        if has(["slept ", "hours of sleep", "feel tired", "exhausted", "low energy", "high energy", "feeling great", "sore today"]) {
+            return .checkinLog
+        }
+        if has(["avoid ", "protect my", "bad knee", "knee hurts", "shoulder hurts", "back hurts", "skip squats", "no running", "clear restriction"]) {
+            return .jointProtect
+        }
+        if has(["days a week", "days/week", "times a week", "train monday", "train tuesday", "train wednesday", "train thursday", "train friday", "change my days"]) {
+            return .scheduleDays
+        }
+        if has(["all workouts", "every workout", "default duration", "keep workouts under", "max minutes"]) {
+            return .sessionLength
+        }
+        if has(["more advanced", "intermediate", "beginner level", "too easy overall", "make program harder", "make program easier", "experience level"]) {
+            return .experienceLevel
+        }
         if has(["focus on", "prioritiz", "more strength", "more muscle", "more cardio", "more running", "more mobility", "change my goal"]) { return .goal }
-        if has(["equipment", "no gym", "bodyweight only", "travel", "at home", "usual equipment", "no weights"]) { return .equipment }
+        if has(["equipment", "no gym", "bodyweight only", "travel", "at home", "usual equipment", "no weights", "full gym", "dumbbells"]) { return .equipment }
         if has(["reschedul", "move my workout", "different day", "another day", "skip today", "move to"]) { return .reschedule }
         if has(["swap", "substitut", "replace", "alternative"]) { return .swap }
-        if has(["shorter", "shorten", "less time", "only have", "minutes today", "quick workout"]) { return .shorten }
+        if has(["shorter", "shorten", "less time", "only have", "minutes today"]) { return .shorten }
         if has(["overview", "program", "schedule", "full week", "this week"]) { return .overview }
-        if has(["adjust", "lighter", "easier", "harder", "modify plan", "change plan"]) { return .adjust }
+        if has(["adjust", "lighter", "easier", "harder", "modify plan", "change plan", "push harder"]) { return .adjust }
         if has(["calor", "kcal", "eat", "meal", "fuel", "hydration", "water", "protein", "carb", "fat", "nutrition", "nutrient"]) { return .fuel }
         if has(["legs", "quads", "hamstring", "glute", "chest", "pectoral", "back", "lat", "bicep", "tricep", "shoulder", "delt", "core", "abs", "calf", "calves"]) && has(["recover", "sore", "ready", "tired", "volume", "load", "how"]) {
             return .muscle
@@ -35,14 +54,49 @@ enum CoachEdit: Equatable {
     case switchLocation(String)
     case reschedule(Int)
     case prioritizeGoal(TrainingGoal)
+    case startInstantWorkout(focus: AdaptiveFocus, minutes: Int, preset: LiveIntensityPreset)
+    case setWeekdays(Set<Int>)
+    case setMaxMinutes(Int)
+    case setExperience(TrainingExperience)
+    case restrictMovements(Set<TrainingMovement>, add: Bool)
+    case logCheckIn(sleepHours: Double?, energy: Int?)
+
+    var launchesWorkout: Bool {
+        if case .startInstantWorkout = self { return true }
+        return false
+    }
 
     var actionTitle: String {
         switch self {
         case .shorten(_, let min): return "Shorten to \(min) min"
         case .swap: return "Apply exercise swap"
-        case .switchLocation: return "Switch equipment & update plan"
-        case .reschedule: return "Move session & update plan"
+        case .switchLocation: return "Switch equipment & rebuild"
+        case .reschedule: return "Move session & update week"
         case .prioritizeGoal(let goal): return "Prioritize \(goal.rawValue)"
+        case .startInstantWorkout(let focus, let min, let preset):
+            let tag = preset == .normal ? "" : " (\(preset.rawValue))"
+            return "Start \(min)m \(focus.rawValue)\(tag) Now"
+        case .setWeekdays(let days): return "Update schedule to \(days.count) days/week"
+        case .setMaxMinutes(let mins): return "Set workout cap to \(mins) min"
+        case .setExperience(let exp): return "Switch to \(exp.rawValue)"
+        case .restrictMovements(_, let add): return add ? "Protect joint & rebuild plan" : "Clear joint restrictions"
+        case .logCheckIn: return "Log check-in & adapt today"
+        }
+    }
+
+    func apply(to data: inout AppData) -> Bool {
+        switch self {
+        case .logCheckIn(let sleepHours, let energy):
+            let now = Date()
+            var day = data.activity.health(on: now)
+            day.source = .manual
+            if let sleepHours { day.sleepHours = sleepHours }
+            if let energy { day.energy = energy }
+            data.activity.saveHealth(day)
+            data.refreshPlan(now: now)
+            return true
+        default:
+            return apply(to: &data.training)
         }
     }
 
@@ -61,6 +115,32 @@ enum CoachEdit: Equatable {
             state.profile.goals[goal] = 3
             state.refreshPlan(now: Date())
             return true
+        case .startInstantWorkout(let focus, let minutes, let preset):
+            return state.startAdaptiveSession(focus: focus, minutes: minutes, preset: preset, forceReplaceActive: true)
+        case .setWeekdays(let days):
+            guard !days.isEmpty else { return false }
+            state.profile.weekdays = days
+            state.refreshPlan(now: Date())
+            return true
+        case .setMaxMinutes(let mins):
+            guard (10...120).contains(mins) else { return false }
+            state.profile.maxMinutes = mins
+            state.refreshPlan(now: Date())
+            return true
+        case .setExperience(let exp):
+            state.profile.experience = exp
+            state.refreshPlan(now: Date())
+            return true
+        case .restrictMovements(let moves, let add):
+            if add {
+                state.profile.restricted.formUnion(moves)
+            } else {
+                state.profile.restricted.subtract(moves)
+            }
+            state.refreshPlan(now: Date())
+            return true
+        case .logCheckIn:
+            return false
         }
     }
 }
@@ -88,21 +168,21 @@ enum CoachEngine {
         if recentCount == 0 {
             return [
                 CoachQuickPrompt(icon: "dumbbell", label: "Today's workout", text: hasToday ? "Explain today's workout" : "Explain my next workout"),
-                CoachQuickPrompt(icon: "slider.horizontal.3", label: "Adjust plan", text: "How should I adjust my plan today?"),
+                CoachQuickPrompt(icon: "bolt.fill", label: "Start quick workout", text: "Give me a 20 minute adaptive workout right now"),
                 CoachQuickPrompt(icon: "arrow.triangle.2.circlepath", label: "Exercise swap", text: "Suggest an exercise swap"),
-                CoachQuickPrompt(icon: "calendar", label: "Plan overview", text: "Give me my plan overview")
+                CoachQuickPrompt(icon: "slider.horizontal.3", label: "Adjust plan", text: "How should I adjust my plan today?")
             ]
         }
 
         var prompts: [CoachQuickPrompt] = []
         if let r = readiness, r < 60 {
-            prompts.append(CoachQuickPrompt(icon: "clock", label: "Make it shorter", text: "Make my next workout shorter"))
+            prompts.append(CoachQuickPrompt(icon: "leaf.fill", label: "Start 15m mobility", text: "Start a 15 minute mobility flow right now"))
         } else {
-            prompts.append(CoachQuickPrompt(icon: "chart.line.uptrend.xyaxis", label: "How am I progressing?", text: "How am I progressing?"))
+            prompts.append(CoachQuickPrompt(icon: "bolt.fill", label: "Quick workout now", text: "Give me a 20 minute adaptive workout right now"))
         }
-        prompts.append(CoachQuickPrompt(icon: "clock", label: "Shorter workout", text: "Make my workout shorter"))
-        prompts.append(CoachQuickPrompt(icon: "figure.walk", label: "No usual equipment", text: "I don't have my usual equipment"))
-        prompts.append(CoachQuickPrompt(icon: "calendar.badge.clock", label: "Reschedule workout", text: "Reschedule my workout"))
+        prompts.append(CoachQuickPrompt(icon: "calendar", label: "Change days/wk", text: "Switch me to 4 days a week"))
+        prompts.append(CoachQuickPrompt(icon: "figure.walk", label: "Switch equipment", text: "I don't have my usual equipment"))
+        prompts.append(CoachQuickPrompt(icon: "chart.line.uptrend.xyaxis", label: "How am I progressing?", text: "How am I progressing?"))
         return Array(prompts.prefix(4))
     }
 
@@ -150,6 +230,99 @@ enum CoachEngine {
             .first
 
         switch topic {
+        case .instantWorkout:
+            let focus: AdaptiveFocus = {
+                if q.contains("upper") || q.contains("chest") || q.contains("arms") || q.contains("back") || q.contains("shoulder") { return .upper }
+                if q.contains("lower") || q.contains("leg") || q.contains("glute") || q.contains("squat") { return .lower }
+                if q.contains("core") || q.contains("abs") { return .core }
+                if q.contains("mobil") || q.contains("stretch") || q.contains("recover") { return .mobility }
+                if q.contains("cardio") || q.contains("condition") || q.contains("hiit") || q.contains("sweat") { return .conditioning }
+                if q.contains("full") { return .fullBody }
+                return .recommended
+            }()
+            let mins = q.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }.first(where: { (10...90).contains($0) }) ?? min(30, training.profile.maxMinutes)
+            let preset: LiveIntensityPreset = q.contains("hard") || q.contains("intense") ? .harder : (q.contains("light") || q.contains("easy") ? .lighter : .normal)
+            let preview = training.buildAdaptiveDay(focus: focus, minutes: mins, preset: preset, date: now, now: now, calendar: calendar)
+            let names = preview.items.compactMap { training.exercise(id: $0.exerciseID)?.name }.joined(separator: ", ")
+            return .init(
+                text: "I built a live \(preview.minutes)-minute \(preview.title) adapted to your equipment and muscle recovery:\n\n\(names).\n\nTap below to launch straight into the guided player.",
+                edit: .startInstantWorkout(focus: focus, minutes: mins, preset: preset)
+            )
+
+        case .scheduleDays:
+            let dayNames = calendar.weekdaySymbols
+            let namedDays = Set((1...7).filter { q.contains(dayNames[$0 - 1].lowercased()) || q.contains(calendar.shortWeekdaySymbols[$0 - 1].lowercased()) })
+            let requestedCount = q.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }.first(where: { (1...7).contains($0) })
+            let newDays: Set<Int>
+            if !namedDays.isEmpty {
+                newDays = namedDays
+            } else if let count = requestedCount {
+                newDays = OnboardingInterpreter.suggestedWeekdays(count: count)
+            } else {
+                let nextCount = training.profile.weekdays.count >= 5 ? 3 : training.profile.weekdays.count + 1
+                newDays = OnboardingInterpreter.suggestedWeekdays(count: nextCount)
+            }
+            let list = newDays.sorted().map { calendar.shortWeekdaySymbols[$0 - 1] }.joined(separator: ", ")
+            return .init(
+                text: "Update your weekly calendar to \(newDays.count) training days (\(list))? Remaining days automatically become streak-preserving recovery days.",
+                edit: .setWeekdays(newDays)
+            )
+
+        case .sessionLength:
+            let mins = q.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }.first(where: { (10...120).contains($0) }) ?? 30
+            return .init(
+                text: "Set your default session duration cap to \(mins) minutes across the whole program? Your weekly calendar will rebuild cleanly to fit.",
+                edit: .setMaxMinutes(mins)
+            )
+
+        case .jointProtect:
+            if q.contains("clear") || q.contains("remove") {
+                return .init(
+                    text: "Clear your active movement restrictions and restore all eligible exercises?",
+                    edit: .restrictMovements(training.profile.restricted, add: false)
+                )
+            }
+            var moves = Set<TrainingMovement>()
+            if q.contains("knee") { moves.formUnion([.squat, .lunge]) }
+            if q.contains("shoulder") { moves.insert(.overhead) }
+            if q.contains("back") { moves.insert(.hinge) }
+            if q.contains("run") || q.contains("impact") || q.contains("ankle") { moves.insert(.run) }
+            if moves.isEmpty { moves.insert(.squat) }
+            let labels = moves.map(\.rawValue).sorted().joined(separator: ", ")
+            return .init(
+                text: "I can protect that area by excluding \(labels) movements and rebuilding your plan with safe alternatives.",
+                edit: .restrictMovements(moves, add: true)
+            )
+
+        case .experienceLevel:
+            let target: TrainingExperience
+            if q.contains("advanced") || q.contains("harder") || q.contains("too easy") {
+                target = training.profile.experience == .beginner ? .intermediate : .advanced
+            } else if q.contains("beginner") || q.contains("easier") {
+                target = .beginner
+            } else {
+                target = .intermediate
+            }
+            return .init(
+                text: "Switch your training tier to \(target.rawValue)? This unlocks appropriate exercise progressions and adjusts working volume across your program.",
+                edit: .setExperience(target)
+            )
+
+        case .checkinLog:
+            let numbers = q.split(whereSeparator: { !$0.isNumber && $0 != "." }).compactMap { Double($0) }
+            let sleep = q.contains("sleep") || q.contains("slept") ? numbers.first(where: { (1...16).contains($0) }) : nil
+            let energy: Int? = {
+                if q.contains("exhausted") || q.contains("terrible") { return 1 }
+                if q.contains("tired") || q.contains("low") || q.contains("sore") { return 2 }
+                if q.contains("great") || q.contains("high") || q.contains("strong") { return 5 }
+                return sleep != nil && (sleep ?? 8) < 6 ? 2 : 3
+            }()
+            let summary = [sleep.map { "\($0.formatted(.number.precision(.fractionLength(0...1))))h sleep" }, energy.map { "energy \($0)/5" }].compactMap { $0 }.joined(separator: ", ")
+            return .init(
+                text: "I can log today's check-in (\(summary)) and immediately recalibrate today's workout intensity to match how you feel.",
+                edit: .logCheckIn(sleepHours: sleep, energy: energy)
+            )
+
         case .plan:
             if let next {
                 let names = next.items.compactMap { training.exercise(id: $0.exerciseID)?.name }.joined(separator: ", ")
@@ -168,7 +341,19 @@ enum CoachEngine {
             return .init(text: "\(program.name) — Week \(program.currentWeek) of \(program.totalWeeks).\nFocus: \(goals).\nThis week: \(program.completedThisWeek) of \(program.targetThisWeek) training days complete.\n\n\(scheduleText)")
 
         case .adjust:
-            guard let next else { return reply(.overview, question: question, data: data, now: now) }
+            if q.contains("harder") || q.contains("push") || q.contains("more intense") {
+                let focus: AdaptiveFocus = .recommended
+                return .init(
+                    text: "Ready to push? I can launch a stepped-up harder adaptive session right now with extra working volume and tighter rest.",
+                    edit: .startInstantWorkout(focus: focus, minutes: training.profile.maxMinutes, preset: .harder)
+                )
+            }
+            guard let next else {
+                return .init(
+                    text: "Want to train today? I can build an adaptive session right now scaled to your equipment and recovery.",
+                    edit: .startInstantWorkout(focus: .recommended, minutes: min(30, training.profile.maxMinutes), preset: q.contains("light") || q.contains("easy") ? .lighter : .normal)
+                )
+            }
             let readiness = data.activity.readiness(on: now, training: training).score
             if let score = readiness, score < 65, next.minutes > 15, training.active?.planDate != next.date {
                 let target = max(10, next.minutes * 2 / 3)
@@ -180,11 +365,11 @@ enum CoachEngine {
             if next.minutes > 15, training.active?.planDate != next.date {
                 let target = max(10, next.minutes * 2 / 3)
                 return .init(
-                    text: "We can adjust \(next.title) by trimming it to \(target) minutes, swapping an exercise, switching equipment, or moving it to another day. Want me to shorten it to \(target) minutes?",
+                    text: "I can shorten \(next.title) to \(target) minutes, make it harder, swap exercises, switch equipment, change your weekly days, or build a fresh instant workout. Want to trim it to \(target) min?",
                     edit: .shorten(next.date, target)
                 )
             }
-            return .init(text: "Tell me if you'd like to swap an exercise, switch to bodyweight equipment, or move your next session to a different weekday.")
+            return .init(text: "Tell me what you want: start a 20-min upper/lower/mobility workout now, change your days per week, protect a joint, swap an exercise, or switch equipment.")
 
         case .equipment:
             let currentID = training.profile.locationID
@@ -338,7 +523,7 @@ enum CoachEngine {
             return .init(text: "For pain, symptoms, or an injury, pause the aggravating activity and consult a qualified clinician. I can help you adapt your schedule around movement restrictions or keep tracking recovery and fueling.")
 
         case .help:
-            return .init(text: "Ask about today's workout, your weekly plan, muscle recovery, logged nutrition, or exercise technique. I can also shorten a session, swap an exercise, switch equipment, prioritize a goal, or reschedule a workout day.")
+            return .init(text: "Try asking me to:\n• \"Give me a 20 min upper body workout right now\"\n• \"Switch me to 5 days a week\" or \"Keep all workouts under 30 min\"\n• \"I slept 5 hours and feel tired\" (logs check-in & adapts today)\n• \"Protect my knees\" or \"Switch to dumbbells / bodyweight\"\n• \"Swap an exercise\", \"Make it harder\", or \"How recovered are my legs?\"")
         }
     }
 

@@ -5,6 +5,7 @@ import FitnessCore
 struct TrainingLiveView: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dismiss) private var dismiss
     let workout: TrainingWorkout
     var onClose: (() -> Void)? = nil
 
@@ -13,6 +14,7 @@ struct TrainingLiveView: View {
     @State private var machine = GuidedWorkoutMachine()
     @State private var lastTick = Date()
     @State private var initialized = false
+    @State private var adaptationBanner: String? = nil
 
     // Per-set editable parameters (for quick inline adjustment without leaving the session)
     @State private var adjustedReps = 8
@@ -56,8 +58,8 @@ struct TrainingLiveView: View {
                         prepareContent(secondsLeft: left, paused: paused, state: state)
                     case .activeTimed(let left, let total):
                         activeTimedContent(secondsLeft: left, total: total, paused: paused, state: state)
-                    case .activeReps(let target, let paced, _, _):
-                        activeRepsContent(target: target, paced: paced, paused: paused, state: state)
+                    case .activeReps(let target, let paced, let elapsed, let cadence):
+                        activeRepsContent(target: target, paced: paced, elapsed: elapsed, cadence: cadence, paused: paused, state: state)
                     case .recovery(let left, let total, let nextExIdx, let nextSet):
                         recoveryContent(secondsLeft: left, total: total, nextExIdx: nextExIdx, nextSet: nextSet, paused: paused, state: state)
                     case .completed:
@@ -204,7 +206,8 @@ struct TrainingLiveView: View {
             HStack(spacing: 12) {
                 Button {
                     audio.stopAll()
-                    onClose?()
+                    motionAssist.stop()
+                    if let onClose { onClose() } else { dismiss() }
                 } label: {
                     Image(systemName: "chevron.down")
                         .font(.subheadline.weight(.bold))
@@ -222,7 +225,7 @@ struct TrainingLiveView: View {
                             .foregroundStyle(Theme.textSecondary)
                             .lineLimit(1)
                         Spacer()
-                        Text("\(workout.completedCount)/\(workout.targetCount) sets")
+                        Text("\(formatClock(Int(workout.elapsed(at: lastTick)))) · \(workout.completedCount)/\(workout.targetCount)")
                             .font(.caption.weight(.semibold).monospacedDigit())
                             .foregroundStyle(Theme.mint)
                     }
@@ -310,11 +313,22 @@ struct TrainingLiveView: View {
                 TrainingDemo(exercise: exercise, showControls: false, forcedPaused: paused, canvasHeight: 235)
             }
 
-            Text("\(secondsLeft)")
-                .font(.system(size: 68, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(Theme.mint)
-                .contentTransition(.numericText())
+            ZStack {
+                Circle()
+                    .stroke(Color.white.opacity(0.08), lineWidth: 5)
+                    .frame(width: 102, height: 102)
+                Circle()
+                    .trim(from: 0, to: machine.currentPhaseProgress())
+                    .stroke(Theme.mint, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .frame(width: 102, height: 102)
+                    .animation(.linear(duration: 0.25), value: machine.currentPhaseProgress())
+                Text("\(secondsLeft)")
+                    .font(.system(size: 50, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.mint)
+                    .contentTransition(.numericText())
+            }
 
             phaseProgressBar
 
@@ -360,11 +374,28 @@ struct TrainingLiveView: View {
                 TrainingDemo(exercise: exercise, showControls: false, forcedPaused: paused, canvasHeight: 235)
             }
 
-            Text(formatClock(secondsLeft))
-                .font(.system(size: 66, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(paused ? Color.orange : Theme.textPrimary)
-                .contentTransition(.numericText())
+            ZStack {
+                Circle()
+                    .stroke(Color.white.opacity(0.08), lineWidth: 6)
+                    .frame(width: 136, height: 136)
+                Circle()
+                    .trim(from: 0, to: machine.currentPhaseProgress())
+                    .stroke(paused ? Color.orange : Theme.mint, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .frame(width: 136, height: 136)
+                    .animation(.linear(duration: 0.25), value: machine.currentPhaseProgress())
+                VStack(spacing: 2) {
+                    Text(formatClock(secondsLeft))
+                        .font(.system(size: 40, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(paused ? Color.orange : Theme.textPrimary)
+                        .contentTransition(.numericText())
+                    Text(paused ? "PAUSED" : "ACTIVE")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .tracking(1.1)
+                        .foregroundStyle(paused ? Color.orange : Theme.mint)
+                }
+            }
 
             phaseProgressBar
 
@@ -381,22 +412,57 @@ struct TrainingLiveView: View {
         }
     }
 
-    private func activeRepsContent(target: Int, paced: Int, paused: Bool, state: TrainingState) -> some View {
+    private func activeRepsContent(target: Int, paced: Int, elapsed: Double, cadence: Double, paused: Bool, state: TrainingState) -> some View {
         let item = machine.currentItem(in: workout)
         let exercise = item.flatMap { state.exercise(id: $0.exerciseID) }
+        let isGuided = machine.repPacingEnabled && !machine.selfPacedMode
+        let cycleFrac = cadence > 0 ? (elapsed.truncatingRemainder(dividingBy: cadence) / cadence) : 0
+        let tempoCue: String = {
+            if paused { return "PAUSED" }
+            if !isGuided { return "SELF-PACED" }
+            if paced >= adjustedReps { return "TARGET REACHED" }
+            if cycleFrac < 0.45 { return "CONTROLLED LOWER" }
+            if cycleFrac < 0.62 { return "HOLD & BRACE" }
+            return "DRIVE UP"
+        }()
 
-        return VStack(spacing: 16) {
+        return VStack(spacing: 14) {
             VStack(spacing: 5) {
-                Text("SET \(machine.setNumber) OF \(item?.sets ?? 1) · EXERCISE \(machine.exerciseIndex + 1)/\(workout.items.count)")
-                    .font(.caption.weight(.bold))
-                    .tracking(0.9)
-                    .foregroundStyle(Theme.mint)
+                Button {
+                    showExerciseQueue = true
+                } label: {
+                    HStack(spacing: 5) {
+                        Text("SET \(machine.setNumber) OF \(item?.sets ?? 1) · EXERCISE \(machine.exerciseIndex + 1)/\(workout.items.count)")
+                            .font(.caption.weight(.bold))
+                            .tracking(0.9)
+                            .foregroundStyle(Theme.mint)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(Theme.mint.opacity(0.8))
+                    }
+                }
+                .buttonStyle(.plain)
 
                 Text(exercise?.name ?? "Exercise")
-                    .font(.system(size: 28, weight: .bold))
+                    .font(.system(size: 27, weight: .bold))
                     .foregroundStyle(Theme.textPrimary)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
+
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(paused ? Color.orange : Theme.mint)
+                        .frame(width: 7, height: 7)
+                        .scaleEffect(isGuided && !paused && cycleFrac > 0.62 ? 1.35 : 0.9)
+                        .animation(.easeInOut(duration: 0.25), value: tempoCue)
+                    Text(tempoCue)
+                        .font(.caption2.weight(.bold))
+                        .tracking(1.0)
+                        .foregroundStyle(paused ? Color.orange : Theme.mint)
+                }
+                .padding(.horizontal, 11)
+                .padding(.vertical, 4)
+                .background(Capsule().fill(Color.white.opacity(0.06)))
             }
 
             if let exercise {
@@ -525,11 +591,41 @@ struct TrainingLiveView: View {
                 .tracking(1.4)
                 .foregroundStyle(Theme.mint)
 
-            Text(formatClock(secondsLeft))
-                .font(.system(size: 72, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(Theme.textPrimary)
-                .contentTransition(.numericText())
+            ZStack {
+                Circle()
+                    .stroke(Color.white.opacity(0.08), lineWidth: 6)
+                    .frame(width: 132, height: 132)
+                Circle()
+                    .trim(from: 0, to: machine.currentPhaseProgress())
+                    .stroke(Theme.mint, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .frame(width: 132, height: 132)
+                    .animation(.linear(duration: 0.25), value: machine.currentPhaseProgress())
+                Text(formatClock(secondsLeft))
+                    .font(.system(size: 40, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.textPrimary)
+                    .contentTransition(.numericText())
+            }
+
+            if let note = adaptationBanner {
+                HStack(spacing: 8) {
+                    Image(systemName: "sparkles")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.mint)
+                    Text(note)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(Theme.textPrimary)
+                        .lineLimit(2)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(Theme.mintTint)
+                )
+            }
 
             phaseProgressBar
 
@@ -765,6 +861,7 @@ struct TrainingLiveView: View {
         let secValue = [.time, .distanceTime].contains(exercise.tracking) ? max(1, timedElapsed) : 0
 
         var logged = false
+        var adaptedNote: String? = nil
         store.update { data in
             logged = data.training.log(
                 exerciseID: exercise.id,
@@ -775,7 +872,11 @@ struct TrainingLiveView: View {
                 effort: adjustedEffort,
                 expectedCount: expected
             )
+            if logged {
+                adaptedNote = data.training.adaptActiveAfterSet(exerciseID: exercise.id, effort: adjustedEffort)
+            }
         }
+        adaptationBanner = adaptedNote
 
         if logged, let updatedWorkout = store.data.training.active {
             let cues = machine.advanceAfterSetLogged(workout: updatedWorkout, training: store.data.training)

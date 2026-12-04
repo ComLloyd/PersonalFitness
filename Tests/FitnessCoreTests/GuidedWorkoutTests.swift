@@ -183,4 +183,36 @@ final class GuidedWorkoutTests: XCTestCase {
         XCTAssertEqual(copied, 2)
         XCTAssertEqual(nutrition.summary(on: today, calendar: cal).foodCount, 2)
     }
+
+    func testStartAnyDayStaleReplacementWeekCalendarAndLiveAdaptation() {
+        var state = TrainingState()
+        state.profile.weekdays = [2, 4, 6]
+        state.refreshPlan(now: today, calendar: cal)
+
+        // Week calendar populates every training weekday in the week
+        let weekStart = cal.dateInterval(of: .weekOfYear, for: today)!.start
+        let weekMap = state.weekCalendarPlan(forWeekStarting: weekStart, now: today, calendar: cal)
+        XCTAssertEqual(weekMap.count, 3)
+
+        // Start a future day easily with Harder preset
+        let futureDay = state.plan.last!
+        XCTAssertTrue(state.startDay(futureDay, preset: .harder, now: today, calendar: cal))
+        XCTAssertNotNil(state.active)
+
+        // Simulate stale active workout from yesterday (0 sets) -> starting a fresh adaptive workout replaces it cleanly
+        let yesterday = cal.date(byAdding: .day, value: -1, to: today)!
+        state.active?.startedAt = yesterday
+        XCTAssertTrue(state.isStaleActive(asOf: today, calendar: cal))
+        XCTAssertTrue(state.startAdaptiveSession(focus: .upper, minutes: 20, now: today, calendar: cal))
+        XCTAssertFalse(state.isStaleActive(asOf: today, calendar: cal))
+
+        // Live intra-workout adaptation on easy vs hard effort
+        let firstItem = state.active!.items[0]
+        let originalReps = firstItem.reps
+        XCTAssertTrue(state.log(exerciseID: firstItem.exerciseID, reps: max(1, originalReps), kg: firstItem.kg, seconds: firstItem.seconds, meters: 0, effort: 5, now: today))
+        if firstItem.sets > 1 {
+            let note = state.adaptActiveAfterSet(exerciseID: firstItem.exerciseID, effort: 5)
+            XCTAssertNotNil(note)
+        }
+    }
 }
