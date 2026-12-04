@@ -20,40 +20,47 @@ struct TrainingView: View {
         let shownDays = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: shownWeekStart) }
         let projectedDays = weekOffset > 0 ? training.projectedPlan(forWeekStarting: shownWeekStart, calendar: calendar) : []
 
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 18) {
-                if let active = training.active {
-                    Button(action: onStartLive) {
-                        HStack(spacing: 14) {
-                            WorkoutIconTile(symbol: "play.fill", size: 42)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("Workout in progress")
+        ScrollViewReader { proxy in
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 18) {
+                    if let active = training.active {
+                        Button(action: onStartLive) {
+                            HStack(spacing: 14) {
+                                WorkoutIconTile(symbol: "play.fill", size: 42)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("Workout in progress")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(Theme.mint)
+                                    Text("\(active.title) · \(active.completedCount)/\(active.targetCount) sets")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(Theme.textPrimary)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right")
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(Theme.mint)
-                                Text("\(active.title) · \(active.completedCount)/\(active.targetCount) sets")
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(Theme.textPrimary)
                             }
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(Theme.mint)
+                            .padding(15)
+                            .glassCard(cornerRadius: 20, highlighted: true)
                         }
-                        .padding(15)
-                        .glassCard(cornerRadius: 20, highlighted: true)
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
-                }
 
-                programOverviewCard(program: program)
+                    programOverviewCard(program: program)
 
-                weekNavigator(shownWeekStart: shownWeekStart)
-
-                VStack(spacing: 10) {
-                    ForEach(shownDays, id: \.self) { day in
-                        weekDayRow(day: day, training: training, projected: projectedDays, now: now)
+                    weekNavigator(shownWeekStart: shownWeekStart) {
+                        withAnimation(.easeInOut(duration: 0.25)) {
+                            weekOffset = 0
+                            proxy.scrollTo(calendar.startOfDay(for: Date()), anchor: .center)
+                        }
                     }
-                }
+
+                    VStack(spacing: 10) {
+                        ForEach(shownDays, id: \.self) { day in
+                            weekDayRow(day: day, training: training, projected: projectedDays, now: now)
+                                .id(calendar.startOfDay(for: day))
+                        }
+                    }
 
                 VStack(spacing: 10) {
                     Button { manual = true } label: {
@@ -107,6 +114,7 @@ struct TrainingView: View {
             .padding(.horizontal, 18)
             .padding(.top, 4)
             .padding(.bottom, Theme.tabBarClearance)
+        }
         }
         .sheet(isPresented: $manual) {
             NavigationStack {
@@ -188,7 +196,7 @@ struct TrainingView: View {
         .glassCard(cornerRadius: 22, highlighted: true)
     }
 
-    private func weekNavigator(shownWeekStart: Date) -> some View {
+    private func weekNavigator(shownWeekStart: Date, onJumpToday: @escaping () -> Void) -> some View {
         let weekEnd = calendar.date(byAdding: .day, value: 6, to: shownWeekStart) ?? shownWeekStart
         let label = weekOffset == 0 ? "This Week" : (weekOffset == 1 ? "Next Week" : (weekOffset > 1 ? "Week +\(weekOffset)" : (weekOffset == -1 ? "Last Week" : "Past Week")))
         let range = "\(shownWeekStart.formatted(.dateTime.month(.abbreviated).day())) – \(weekEnd.formatted(.dateTime.month(.abbreviated).day()))"
@@ -207,14 +215,27 @@ struct TrainingView: View {
             .accessibilityLabel("Previous week")
 
             Spacer()
-            VStack(spacing: 2) {
-                Text(label)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.textPrimary)
-                Text(range)
-                    .font(.caption)
-                    .foregroundStyle(Theme.textSecondary)
+            Button(action: onJumpToday) {
+                VStack(spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(label)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.textPrimary)
+                        if weekOffset != 0 {
+                            Text("Today")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(Color.black)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(Theme.mint))
+                        }
+                    }
+                    Text(range)
+                        .font(.caption)
+                        .foregroundStyle(Theme.textSecondary)
+                }
             }
+            .buttonStyle(.plain)
             Spacer()
 
             Button {

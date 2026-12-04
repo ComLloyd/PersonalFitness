@@ -1,5 +1,6 @@
 import Foundation
 import AVFoundation
+import CoreMotion
 import SwiftUI
 import UIKit
 import FitnessCore
@@ -243,6 +244,63 @@ final class WorkoutAudioCoach: NSObject, ObservableObject, AVSpeechSynthesizerDe
     }
 }
 
+/// Optional on-device CoreMotion vertical-acceleration repetition counter.
+/// Advisory only: never logs sets automatically without explicit user confirmation.
+@MainActor
+final class WorkoutMotionAssist: ObservableObject {
+    @Published private(set) var detectedReps: Int = 0
+    @Published private(set) var isActive: Bool = false
+
+    nonisolated(unsafe) private let manager = CMMotionManager()
+    private var detector = MotionRepDetector()
+    private let haptic = UIImpactFeedbackGenerator(style: .soft)
+
+    var isAvailable: Bool {
+        manager.isDeviceMotionAvailable
+    }
+
+    func start() {
+        guard manager.isDeviceMotionAvailable, !isActive else { return }
+        detector.reset()
+        detectedReps = 0
+        isActive = true
+        manager.deviceMotionUpdateInterval = 1.0 / 30.0
+        manager.startDeviceMotionUpdates(to: .main) { [weak self] motion, _ in
+            guard let motion else { return }
+            // Project linear userAcceleration onto gravity axis for orientation-independent vertical motion.
+            let ua = motion.userAcceleration
+            let g = motion.gravity
+            let verticalG = ua.x * g.x + ua.y * g.y + ua.z * g.z
+            let t = motion.timestamp
+            Task { @MainActor [weak self] in
+                guard let self, self.isActive else { return }
+                if self.detector.process(verticalG: verticalG, timestamp: t) {
+                    self.detectedReps = self.detector.detectedReps
+                    self.haptic.impactOccurred()
+                }
+            }
+        }
+    }
+
+    func resetCount() {
+        detector.reset()
+        detectedReps = 0
+    }
+
+    func stop() {
+        if manager.isDeviceMotionActive {
+            manager.stopDeviceMotionUpdates()
+        }
+        isActive = false
+    }
+
+    deinit {
+        if manager.isDeviceMotionActive {
+            manager.stopDeviceMotionUpdates()
+        }
+    }
+}
+
 struct AudioCoachSettingsView: View {
     @EnvironmentObject var store: AppStore
     @StateObject private var tester = WorkoutAudioCoach()
@@ -259,11 +317,12 @@ struct AudioCoachSettingsView: View {
             Section {
                 Toggle("Voice coaching", isOn: Binding(get: { prefs.enabled }, set: { v in updateAudio { $0.enabled = v } }))
                 Toggle("Guided repetition counting", isOn: Binding(get: { prefs.guidedRepPacing }, set: { v in updateAudio { $0.guidedRepPacing = v } }))
+                Toggle("Motion sensor rep assist", isOn: Binding(get: { prefs.motionRepAssist }, set: { v in updateAudio { $0.motionRepAssist = v } }))
                 Picker("Coaching frequency", selection: Binding(get: { prefs.frequency }, set: { v in updateAudio { $0.frequency = v } })) {
                     ForEach(CoachingFrequency.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
             } footer: {
-                Text("Spoken cues duck music briefly and play over Bluetooth headphones completely offline.")
+                Text("Spoken cues duck music briefly and play over Bluetooth headphones completely offline. Optional motion rep assist estimates repetitions from iPhone movement and always requires your confirmation before saving.")
             }
 
             Section("Voice & pacing") {

@@ -10,36 +10,106 @@ struct ActivityHealthView: View {
     @State private var message: String?
     @State private var pedometer = CMPedometer()
     var body: some View {
-        Form {
-            Section("Today’s measurements") {
-                ActivityHealthRows(day: store.data.activity.health(on: .now))
-                NavigationLink("Edit daily check-in") { ActivityCheckIn(date: .now) }
-            }
-            Section {
-                #if HEALTHKIT
-                Button("Read the last 28 days from Health", systemImage: "heart.text.square") {
-                    Task { @MainActor in
-                        busy = true
-                        defer { busy = false }
-                        do { accept(try await ActivityHealthKit.sync()) }
-                        catch { message = error.localizedDescription }
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("TODAY'S MEASUREMENTS")
+                            .font(.caption2.weight(.semibold))
+                            .tracking(0.8)
+                            .foregroundStyle(Theme.mint)
+                        Spacer()
+                        NavigationLink { ActivityCheckIn(date: .now) } label: {
+                            Text("Edit check-in")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Color.black)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(Capsule().fill(Theme.mint))
+                        }
+                        .buttonStyle(.plain)
                     }
+                    ActivityHealthRows(day: store.data.activity.health(on: .now))
                 }
-                #endif
-                if CMPedometer.isStepCountingAvailable() {
-                    Button("Read today’s iPhone steps", systemImage: "shoeprints.fill") { readSteps() }
+                .padding(16)
+                .glassCard(cornerRadius: 20, highlighted: true)
+
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("HEALTH SOURCES")
+                        .font(.caption2.weight(.semibold))
+                        .tracking(0.8)
+                        .foregroundStyle(Theme.textSecondary)
+
+                    #if HEALTHKIT
+                    Button {
+                        Task { @MainActor in
+                            busy = true
+                            defer { busy = false }
+                            do { accept(try await ActivityHealthKit.sync()) }
+                            catch { message = error.localizedDescription }
+                        }
+                    } label: {
+                        healthSourceRow(icon: "heart.text.square.fill", title: "Read last 28 days from Apple Health", subtitle: "Sync sleep, steps, heart rate & workouts")
+                    }
+                    .buttonStyle(.plain)
+                    #endif
+
+                    if CMPedometer.isStepCountingAvailable() {
+                        Button { readSteps() } label: {
+                            healthSourceRow(icon: "shoeprints.fill", title: "Read today’s iPhone steps", subtitle: "Uses on-device CoreMotion pedometer")
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    Button { picker = true } label: {
+                        healthSourceRow(icon: "square.and.arrow.down.fill", title: "Import Apple Health XML", subtitle: "Process export.xml offline on this iPhone")
+                    }
+                    .buttonStyle(.plain)
+
+                    Text("In Health, tap your profile picture → Export All Health Data, unzip in Files, and select export.xml. Manual daily entries take priority over imported data.")
+                        .font(.caption2)
+                        .foregroundStyle(Theme.textTertiary)
+                        .padding(.top, 2)
                 }
-                Button("Import Apple Health XML", systemImage: "square.and.arrow.down") { picker = true }
-            } header: { Text("Health sources") } footer: {
-                Text("In Health, tap your profile picture, then Export All Health Data. Uncompress the ZIP in Files and choose export.xml. Data is processed on this iPhone. Daily manual values take priority over imported measurements.")
+                .disabled(busy)
+                .padding(16)
+                .glassCard(cornerRadius: 20)
+
+                if busy {
+                    HStack(spacing: 10) {
+                        ProgressView().tint(Theme.mint)
+                        Text("Reading measurements…")
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .glassCard(cornerRadius: 16)
+                }
+
+                if let message {
+                    Text(message)
+                        .font(.footnote)
+                        .foregroundStyle(Theme.mint)
+                        .padding(14)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .glassCard(cornerRadius: 16)
+                }
+
+                NavigationLink { ActivityZones() } label: {
+                    healthSourceRow(icon: "waveform.path.ecg", title: "Heart rate zone boundaries", subtitle: store.data.activity.zoneBoundaries == nil ? "Not configured" : "Custom 5-zone thresholds active")
+                        .padding(14)
+                        .glassCard(cornerRadius: 18)
+                }
+                .buttonStyle(.plain)
             }
-            .disabled(busy)
-            if busy { ProgressView("Reading measurements…") }
-            if let message { Text(message).font(.callout) }
-            Section { NavigationLink("Heart rate zone boundaries") { ActivityZones() } }
+            .padding(.horizontal, 18)
+            .padding(.top, 12)
+            .padding(.bottom, Theme.tabBarClearance)
         }
-        .darkListStyle()
+        .darkScreenBackground()
         .navigationTitle("Health & check-ins")
+        .navigationBarTitleDisplayMode(.inline)
         .fileImporter(isPresented: $picker, allowedContentTypes: [.xml], allowsMultipleSelection: false) { result in
             do {
                 guard let url = try result.get().first else { return }
@@ -58,6 +128,19 @@ struct ActivityHealthView: View {
             } catch { message = error.localizedDescription }
         }
     }
+    private func healthSourceRow(icon: String, title: String, subtitle: String) -> some View {
+        HStack(spacing: 12) {
+            WorkoutIconTile(symbol: icon, size: 36)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.textPrimary)
+                Text(subtitle).font(.caption).foregroundStyle(Theme.textSecondary)
+            }
+            Spacer()
+            Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(Theme.textTertiary)
+        }
+        .padding(.vertical, 4)
+    }
+
     @MainActor private func accept(_ imported: ActivityImport) {
         var count = 0
         if store.update({ data in
@@ -178,6 +261,6 @@ private struct ActivityZones: View {
                 }
                 if store.update({ $0.activity.zoneBoundaries = empty ? nil : values }) { dismiss() }
             }
-        }.navigationTitle("Heart rate zones").onAppear { if let boundaries = store.data.activity.zoneBoundaries, boundaries.count == 4 { cut = boundaries.map(String.init) } }
+        }.darkListStyle().navigationTitle("Heart rate zones").navigationBarTitleDisplayMode(.inline).onAppear { if let boundaries = store.data.activity.zoneBoundaries, boundaries.count == 4 { cut = boundaries.map(String.init) } }
     }
 }

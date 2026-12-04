@@ -16,6 +16,21 @@ struct AudioCoachPreferences: Codable, Equatable {
     var sfxVolume: Double = 0.65
     var frequency: CoachingFrequency = .standard
     var guidedRepPacing = true
+    var motionRepAssist = false
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
+        voiceIdentifier = try c.decodeIfPresent(String.self, forKey: .voiceIdentifier)
+        speakingRate = try c.decodeIfPresent(Double.self, forKey: .speakingRate) ?? 0.50
+        speechVolume = try c.decodeIfPresent(Double.self, forKey: .speechVolume) ?? 0.92
+        sfxVolume = try c.decodeIfPresent(Double.self, forKey: .sfxVolume) ?? 0.65
+        frequency = try c.decodeIfPresent(CoachingFrequency.self, forKey: .frequency) ?? .standard
+        guidedRepPacing = try c.decodeIfPresent(Bool.self, forKey: .guidedRepPacing) ?? true
+        motionRepAssist = try c.decodeIfPresent(Bool.self, forKey: .motionRepAssist) ?? false
+    }
 }
 
 struct Preferences: Codable {

@@ -114,4 +114,36 @@ final class GuidedWorkoutTests: XCTestCase {
         let recent = nutrition.recentFoods()
         XCTAssertEqual(recent.map(\.name), ["Oats", "Eggs"])
     }
+
+    func testMotionRepDetectorCountsCleanCyclesAndRejectsJitter() {
+        var detector = MotionRepDetector(thresholdG: 0.22, minCycleSeconds: 1.1)
+        // Simulate 3 clean 2.0-second vertical cycles at 30 Hz (amplitude 0.45g, trough first -> peak -> neutral)
+        let dt = 1.0 / 30.0
+        var t = 0.0
+        for _ in 0..<3 {
+            for step in 0..<60 {
+                let phase = (Double(step) / 60.0) * 2.0 * .pi
+                let g = -0.45 * sin(phase)
+                detector.process(verticalG: g, timestamp: t)
+                t += dt
+            }
+        }
+        // Settle back to neutral
+        for _ in 0..<15 {
+            detector.process(verticalG: 0, timestamp: t)
+            t += dt
+        }
+        XCTAssertEqual(detector.detectedReps, 3)
+
+        // Small jitter (±0.08g) should never register false reps
+        for step in 0..<90 {
+            let jitter = (step % 2 == 0 ? 0.08 : -0.08)
+            detector.process(verticalG: jitter, timestamp: t)
+            t += dt
+        }
+        XCTAssertEqual(detector.detectedReps, 3)
+
+        detector.reset()
+        XCTAssertEqual(detector.detectedReps, 0)
+    }
 }

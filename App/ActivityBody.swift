@@ -148,9 +148,11 @@ struct BodyView: View {
                                 ctx.translateBy(x: dx, y: dy)
                                 ctx.scaleBy(x: fit, y: fit)
 
-                                ctx.fill(ActivityAnatomy.shell, with: .color(Color(red: 0.08, green: 0.11, blue: 0.105)))
-                                ctx.stroke(ActivityAnatomy.shell, with: .color(Color.white.opacity(0.18)), lineWidth: 0.9)
-                                ctx.stroke(ActivityAnatomy.anatomicalLines, with: .color(Color.white.opacity(0.08)), lineWidth: 0.6)
+                                ctx.fill(ActivityAnatomy.bodyContour, with: .color(Color(red: 0.08, green: 0.11, blue: 0.105)))
+                                ctx.stroke(ActivityAnatomy.bodyContour, with: .color(Color.white.opacity(0.20)), lineWidth: 1.0)
+                                ctx.fill(ActivityAnatomy.headContour, with: .color(Color(red: 0.085, green: 0.115, blue: 0.11)))
+                                ctx.stroke(ActivityAnatomy.headContour, with: .color(Color.white.opacity(0.20)), lineWidth: 1.0)
+                                ctx.stroke(ActivityAnatomy.anatomicalLines(rear: rear), with: .color(Color.white.opacity(0.08)), lineWidth: 0.6)
 
                                 for patch in patches {
                                     let isSelected = selectedMuscle == patch.key
@@ -200,22 +202,69 @@ struct BodyView: View {
                     }
                     .padding(.horizontal, 4)
 
-                    // Inline Selected Muscle Detail Panel
+                    // Inline Selected Muscle Detail Panel or Recently Trained Strip
                     if let key = selectedMuscle {
                         selectedMusclePanel(key: key, estimate: stats[key])
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     } else {
-                        HStack(spacing: 10) {
-                            Image(systemName: "hand.tap")
-                                .font(.subheadline)
-                                .foregroundStyle(Theme.mint)
-                            Text("Tap any muscle group to inspect estimated recovery, weekly volume, and exercises.")
-                                .font(.caption)
-                                .foregroundStyle(Theme.textSecondary)
+                        let recentMuscles = stats
+                            .filter { ($0.value.direct + $0.value.indirect) > 0 }
+                            .sorted { ($0.value.recoveryPercent ?? 100) < ($1.value.recoveryPercent ?? 100) }
+                        if !recentMuscles.isEmpty {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text("RECENTLY WORKED")
+                                    .font(.caption2.weight(.semibold))
+                                    .tracking(0.8)
+                                    .foregroundStyle(Theme.textSecondary)
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 8) {
+                                        ForEach(Array(recentMuscles.prefix(5)), id: \.key) { item in
+                                            Button {
+                                                withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                                                    selectedMuscle = item.key
+                                                }
+                                            } label: {
+                                                HStack(spacing: 6) {
+                                                    Circle()
+                                                        .fill(mode.color(mode.fraction(item.value, now: now)))
+                                                        .frame(width: 7, height: 7)
+                                                    Text(ActivityAnatomy.names[item.key] ?? item.key)
+                                                        .font(.caption.weight(.semibold))
+                                                        .foregroundStyle(Theme.textPrimary)
+                                                    if let pct = item.value.recoveryPercent {
+                                                        Text("\(pct)%")
+                                                            .font(.caption2.weight(.bold).monospacedDigit())
+                                                            .foregroundStyle(Theme.readinessColor(pct))
+                                                    }
+                                                }
+                                                .padding(.horizontal, 12)
+                                                .padding(.vertical, 8)
+                                                .background(
+                                                    Capsule()
+                                                        .fill(Color.white.opacity(0.06))
+                                                        .overlay(Capsule().strokeBorder(Theme.borderSubtle, lineWidth: 1))
+                                                )
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+                                    }
+                                }
+                            }
+                            .padding(14)
+                            .glassCard(cornerRadius: 18)
+                        } else {
+                            HStack(spacing: 10) {
+                                Image(systemName: "hand.tap")
+                                    .font(.subheadline)
+                                    .foregroundStyle(Theme.mint)
+                                Text("Tap any muscle group to inspect estimated recovery, weekly volume, and exercises.")
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.textSecondary)
+                            }
+                            .padding(14)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .glassCard(cornerRadius: 16)
                         }
-                        .padding(14)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .glassCard(cornerRadius: 16)
                     }
                 }
                 .padding(.horizontal, 18)

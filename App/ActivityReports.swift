@@ -19,63 +19,263 @@ struct ActivityReports: View {
         let workouts = store.data.training.history.filter { $0.startedAt >= interval.start && $0.startedAt < interval.end }
         let exercises = Set(workouts.flatMap(\.sets).map(\.exerciseID)).compactMap { store.data.training.exercise(id: $0) }.sorted { $0.name < $1.name }
         let marks = index.records.filter { $0.date >= interval.start && $0.date < interval.end }
-        List {
-            Section {
-                Picker("Report period", selection: $period) { ForEach(ActivityPeriod.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
-                ActivityPeriodHeader(period: period, date: $date)
-                if period == .year, total.active {
-                    NavigationLink { ActivityWrappedView(date: date) } label: { Label("Your Fitness Wrapped", systemImage: "sparkles.rectangle.stack") }
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(spacing: 12) {
+                    SegmentedGlassControl(selection: $period) { $0.rawValue }
+                    ActivityPeriodHeader(period: period, date: $date)
+                    if period == .year, total.active {
+                        NavigationLink { ActivityWrappedView(date: date) } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "sparkles.rectangle.stack.fill")
+                                Text("Open \(date.formatted(.dateTime.year())) Fitness Wrapped")
+                                    .font(.subheadline.weight(.semibold))
+                                Spacer()
+                                Image(systemName: "arrow.right")
+                                    .font(.caption.weight(.bold))
+                            }
+                            .foregroundStyle(Color.black)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 11)
+                            .background(Capsule().fill(Theme.mint))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(16)
+                .glassCard(cornerRadius: 20, highlighted: true)
+
+                // Activity Over Time Card
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("ACTIVITY OVER TIME")
+                        .font(.caption2.weight(.semibold))
+                        .tracking(0.8)
+                        .foregroundStyle(Theme.textSecondary)
+                    if !dates.isEmpty {
+                        Chart(dates, id: \.self) { key in
+                            BarMark(
+                                x: .value("Date", key, unit: period == .year ? .month : .day),
+                                y: .value("Active minutes", index.day(key).seconds / 60)
+                            )
+                            .foregroundStyle(Theme.mint)
+                            .cornerRadius(4)
+                        }
+                        .frame(height: 155)
+
+                        HStack(spacing: 10) {
+                            reportTile("Active days", "\(dates.count)")
+                            reportTile("Workouts", "\(total.sessions)")
+                            reportTile("Other", "\(total.activities)")
+                        }
+                    } else {
+                        Text("No completed activity in this period.")
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+                }
+                .padding(16)
+                .glassCard(cornerRadius: 20)
+
+                // Period Comparison Card
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("COMPARED WITH PREVIOUS \(period.rawValue.uppercased())")
+                        .font(.caption2.weight(.semibold))
+                        .tracking(0.8)
+                        .foregroundStyle(Theme.textSecondary)
+
+                    comparisonRow("Active time", ActivityUnits.time(total.seconds), ActivityUnits.time(previous.seconds))
+                    Divider().overlay(Color.white.opacity(0.06))
+                    comparisonRow("Weight × reps", ActivityUnits.weight(total.volumeKG, metric: metric), ActivityUnits.weight(previous.volumeKG, metric: metric))
+                    Divider().overlay(Color.white.opacity(0.06))
+                    comparisonRow("Distance logged", ActivityUnits.distance(total.meters, metric: metric), ActivityUnits.distance(previous.meters, metric: metric))
+                    Divider().overlay(Color.white.opacity(0.06))
+                    comparisonRow("Confirmed sets", "\(total.sets)", "\(previous.sets)")
+                    if let effort = total.effort {
+                        Divider().overlay(Color.white.opacity(0.06))
+                        HStack {
+                            Text("Rated effort").font(.subheadline).foregroundStyle(Theme.textSecondary)
+                            Spacer()
+                            Text("\(ActivityUnits.number(effort)) / 10").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.textPrimary)
+                        }
+                    }
+                    Text("Current period includes logs so far. Previous values cover the full preceding period.")
+                        .font(.caption2)
+                        .foregroundStyle(Theme.textTertiary)
+                        .padding(.top, 2)
+                }
+                .padding(16)
+                .glassCard(cornerRadius: 20)
+
+                // Goals Card
+                if !store.data.training.profile.goals.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("YOUR GOALS")
+                            .font(.caption2.weight(.semibold))
+                            .tracking(0.8)
+                            .foregroundStyle(Theme.textSecondary)
+                        ForEach(store.data.training.profile.goals.keys.sorted { $0.rawValue < $1.rawValue }, id: \.self) { goal in
+                            let count = goalDays(goal, sessions: workouts, interval: interval)
+                            HStack {
+                                Text(goal.rawValue)
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(Theme.textPrimary)
+                                Spacer()
+                                Text("\(count) \(count == 1 ? "day" : "days")")
+                                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                                    .foregroundStyle(count > 0 ? Theme.mint : Theme.textTertiary)
+                            }
+                        }
+                    }
+                    .padding(16)
+                    .glassCard(cornerRadius: 20)
+                }
+
+                // Endurance Pace Card
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("ENDURANCE PACE")
+                            .font(.caption2.weight(.semibold))
+                            .tracking(0.8)
+                            .foregroundStyle(Theme.textSecondary)
+                        Spacer()
+                        HStack(spacing: 6) {
+                            ForEach([ActivityKind.run, .walk, .cycle], id: \.self) { kind in
+                                Button {
+                                    endurance = kind
+                                } label: {
+                                    Text(kind.rawValue)
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(endurance == kind ? Color.black : Theme.textSecondary)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 5)
+                                        .background(Capsule().fill(endurance == kind ? Theme.mint : Color.white.opacity(0.06)))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    let logs = store.data.activity.records.filter { $0.kind == endurance && ($0.meters ?? 0) > 0 && $0.start >= interval.start && $0.start < interval.end }.sorted { $0.start < $1.start }
+                    if !logs.isEmpty {
+                        Chart(logs) { log in
+                            PointMark(
+                                x: .value("Session", log.start),
+                                y: .value(metric ? "Minutes/km" : "Minutes/mile", (log.duration / 60) / ((log.meters ?? 1) / (metric ? 1000 : 1609.344)))
+                            )
+                            .foregroundStyle(Theme.mint)
+                        }
+                        .frame(height: 135)
+
+                        ForEach(Array(logs.suffix(5).reversed())) { log in
+                            NavigationLink { ActivityRecordDetail(record: log) } label: {
+                                HStack {
+                                    Text(log.start.formatted(date: .abbreviated, time: .omitted))
+                                        .font(.subheadline)
+                                        .foregroundStyle(Theme.textPrimary)
+                                    Spacer()
+                                    Text(ActivityUnits.pace(log.duration, meters: log.meters ?? 0, metric: metric))
+                                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                                        .foregroundStyle(Theme.mint)
+                                }
+                                .padding(.vertical, 4)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    } else {
+                        Text("Log \(endurance.rawValue.lowercased()) with distance and duration to see pace trends.")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+                }
+                .padding(16)
+                .glassCard(cornerRadius: 20)
+
+                if !exercises.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("EXERCISE PERFORMANCE")
+                            .font(.caption2.weight(.semibold))
+                            .tracking(0.8)
+                            .foregroundStyle(Theme.textSecondary)
+                        ForEach(exercises) { ex in
+                            NavigationLink { ActivityExerciseDetail(exercise: ex) } label: {
+                                HStack {
+                                    Text(ex.name)
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(Theme.textPrimary)
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(Theme.textTertiary)
+                                }
+                                .padding(.vertical, 6)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(16)
+                    .glassCard(cornerRadius: 20)
+                }
+
+                if !marks.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("PERSONAL RECORDS")
+                            .font(.caption2.weight(.semibold))
+                            .tracking(0.8)
+                            .foregroundStyle(Theme.mint)
+                        ForEach(marks.reversed()) { mark in
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(mark.name)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(Theme.textPrimary)
+                                    Text(mark.date.formatted(.dateTime.month(.abbreviated).day()))
+                                        .font(.caption2)
+                                        .foregroundStyle(Theme.textTertiary)
+                                }
+                                Spacer()
+                                Text(ActivityUnits.performance(mark.value, unit: mark.unit, metric: metric))
+                                    .font(.subheadline.weight(.bold).monospacedDigit())
+                                    .foregroundStyle(Theme.mint)
+                            }
+                        }
+                    }
+                    .padding(16)
+                    .glassCard(cornerRadius: 20)
                 }
             }
-            Section("Activity over time") {
-                if !dates.isEmpty {
-                    Chart(dates, id: \.self) { key in
-                        BarMark(x: .value("Date", key, unit: period == .year ? .month : .day), y: .value("Active minutes", index.day(key).seconds / 60))
-                            .foregroundStyle(.teal)
-                    }.frame(height: 155)
-                    LabeledContent("Active days", value: "\(dates.count)")
-                    LabeledContent("Completed workouts", value: "\(total.sessions)")
-                    LabeledContent("Other activities", value: "\(total.activities)")
-                } else { Text("No completed activity in this period.").foregroundStyle(.secondary) }
-            }
-            Section("Compared with the previous \(period.rawValue.lowercased())") {
-                comparison("Active time", ActivityUnits.time(total.seconds), ActivityUnits.time(previous.seconds))
-                comparison("Weight × reps", ActivityUnits.weight(total.volumeKG, metric: metric), ActivityUnits.weight(previous.volumeKG, metric: metric))
-                comparison("Distance logged", ActivityUnits.distance(total.meters, metric: metric), ActivityUnits.distance(previous.meters, metric: metric))
-                comparison("Confirmed sets", "\(total.sets)", "\(previous.sets)")
-                if let effort = total.effort { LabeledContent("Current rated effort", value: "\(ActivityUnits.number(effort)) / 10") }
-                Text("The current period includes all logs so far. Previous values cover the entire preceding period.").font(.caption).foregroundStyle(.secondary)
-            }
-            Section("Your goals") {
-                ForEach(store.data.training.profile.goals.keys.sorted { $0.rawValue < $1.rawValue }, id: \.self) { goal in
-                    let count = goalDays(goal, sessions: workouts, interval: interval)
-                    LabeledContent(goal.rawValue, value: "\(count) logged days")
-                }
-            }
-            Section("Endurance pace") {
-                Picker("Activity", selection: $endurance) {
-                    ForEach([ActivityKind.run, .walk, .cycle], id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                let logs = store.data.activity.records.filter { $0.kind == endurance && ($0.meters ?? 0) > 0 && $0.start >= interval.start && $0.start < interval.end }.sorted { $0.start < $1.start }
-                if !logs.isEmpty {
-                    Chart(logs) { log in
-                        PointMark(x: .value("Session", log.start), y: .value(metric ? "Minutes/km" : "Minutes/mile", (log.duration / 60) / ((log.meters ?? 1) / (metric ? 1000 : 1609.344)))).foregroundStyle(.teal)
-                    }.frame(height: 135)
-                    ForEach(Array(logs.suffix(5).reversed())) { log in NavigationLink { ActivityRecordDetail(record: log) } label: {
-                        LabeledContent(log.start.formatted(date: .abbreviated, time: .omitted), value: ActivityUnits.pace(log.duration, meters: log.meters ?? 0, metric: metric))
-                    } }
-                } else { Text("Log \(endurance.rawValue.lowercased()) with distance and duration to see pace.").font(.callout).foregroundStyle(.secondary) }
-            }
-            if !exercises.isEmpty {
-                Section("Exercise performance") { ForEach(exercises) { ex in NavigationLink(ex.name) { ActivityExerciseDetail(exercise: ex) } } }
-            }
-            if !marks.isEmpty {
-                Section("Personal records") { ForEach(marks.reversed()) { mark in VStack(alignment: .leading) { Text(mark.name); Text("\(ActivityUnits.performance(mark.value, unit: mark.unit, metric: metric)) · \(mark.date.formatted(.dateTime.month(.abbreviated).day()))").font(.caption).foregroundStyle(.secondary) } } }
-            }
-        }.darkListStyle().navigationTitle("Progress reports")
+            .padding(.horizontal, 18)
+            .padding(.top, 12)
+            .padding(.bottom, Theme.tabBarClearance)
+        }
+        .darkScreenBackground()
+        .navigationTitle("Progress reports")
+        .navigationBarTitleDisplayMode(.inline)
     }
-    private func comparison(_ title: String, _ now: String, _ before: String) -> some View {
-        LabeledContent { VStack(alignment: .trailing) { Text(now); Text("\(before) previously").font(.caption).foregroundStyle(.secondary) } } label: { Text(title) }
+
+    private func reportTile(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label).font(.caption2).foregroundStyle(Theme.textTertiary)
+            Text(value).font(.headline.monospacedDigit()).foregroundStyle(Theme.textPrimary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.05)))
+    }
+
+    private func comparisonRow(_ title: String, _ now: String, _ before: String) -> some View {
+        HStack {
+            Text(title)
+                .font(.subheadline)
+                .foregroundStyle(Theme.textSecondary)
+            Spacer()
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(now)
+                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(Theme.textPrimary)
+                Text("\(before) previously")
+                    .font(.caption2)
+                    .foregroundStyle(Theme.textTertiary)
+            }
+        }
     }
     private func goalDays(_ goal: TrainingGoal, sessions: [TrainingSession], interval: DateInterval) -> Int {
         var days = Set<Date>()

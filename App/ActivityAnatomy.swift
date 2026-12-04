@@ -55,43 +55,61 @@ enum ActivityAnatomy {
         return p
     }
 
+    /// Single continuous outer body contour (neck → shoulders → arms → hands → waist → hips → legs → feet)
+    /// mirrored seamlessly across x = 120 so there are zero interior seam lines at shoulders or hips.
+    static var bodyContour: Path {
+        // Right half (x >= 120), ordered clockwise from top-center neck down to groin center (x = 120).
+        let half: [(CGFloat, CGFloat)] = [
+            (120, 56), (130, 57), (133, 70),
+            (152, 77), (171, 84), (183, 94), (190, 112),
+            (194, 138), (200, 166), (206, 194), (213, 222),
+            (220, 244), (222, 258), (217, 266), (210, 264),
+            (206, 249), (201, 252), (198, 244), (196, 226),
+            (189, 198), (180, 170), (172, 140), (166, 118),
+            // Armpit & torso flank
+            (164, 132), (159, 158), (154, 182), (160, 206),
+            // Hip & outer leg
+            (168, 232), (172, 262), (170, 300), (163, 338),
+            (165, 364), (164, 398), (158, 434), (162, 464),
+            (168, 482), (156, 488), (136, 485), (137, 470),
+            // Inner leg up to groin
+            (142, 450), (136, 416), (131, 382), (134, 354),
+            (133, 334), (127, 298), (123, 264), (120, 257)
+        ]
+        let leftHalf = half.dropFirst().dropLast().reversed().map { (viewWidth - $0.0, $0.1) }
+        let full = half + leftHalf
+        let flat = full.flatMap { [$0.0, $0.1] }
+        return smooth(flat)
+    }
+
+    static var headContour: Path {
+        smooth([
+            120, 11, 134, 14, 141, 25, 140, 39, 134, 51, 126, 57, 120, 59,
+            114, 57, 106, 51, 100, 39, 99, 25, 106, 14
+        ])
+    }
+
     static var shell: Path {
-        var p = Path()
-        // Sculpted head & jawline
-        p.addPath(smooth([
-            120, 12, 134, 15, 141, 26, 140, 40, 134, 52, 126, 58, 120, 60,
-            114, 58, 106, 52, 100, 40, 99, 26, 106, 15
-        ]))
-        // Neck, shoulders, athletic torso, tapered waist, pelvis
-        p.addPath(smooth([
-            108, 55, 132, 55,
-            134, 70, 156, 78, 174, 86, 179, 104,
-            173, 128, 161, 156, 154, 182, 161, 212,
-            165, 236, 154, 254, 120, 260,
-            86, 254, 75, 236, 79, 212, 86, 182,
-            79, 156, 67, 128, 61, 104, 66, 86, 84, 78, 106, 70
-        ]))
-        // Sculpted bilateral arms & hands
-        p.addPath(bilateral([
-            74, 86, 58, 92, 50, 110, 46, 136, 40, 164, 34, 192,
-            27, 220, 21, 240, 18, 256, 23, 266, 30, 264, 34, 248,
-            39, 252, 42, 244, 44, 226, 51, 200, 60, 172, 68, 142, 76, 114
-        ]))
-        // Sculpted bilateral legs & feet
-        p.addPath(bilateral([
-            78, 226, 114, 246, 118, 266, 114, 304, 107, 336, 106, 356,
-            110, 384, 105, 418, 98, 452, 103, 472, 105, 484, 84, 488,
-            72, 482, 78, 464, 82, 434, 76, 396, 75, 360, 78, 336,
-            70, 298, 68, 260
-        ]))
+        var p = headContour
+        p.addPath(bodyContour)
         return p
     }
 
-    static var anatomicalLines: Path {
+    static func anatomicalLines(rear: Bool) -> Path {
         var p = Path()
-        // Subtle centerline & clavicle cue lines
-        p.move(to: CGPoint(x: 120, y: 74))
-        p.addLine(to: CGPoint(x: 120, y: 222))
+        if rear {
+            // Subtle spinal furrow
+            p.move(to: CGPoint(x: 120, y: 74))
+            p.addLine(to: CGPoint(x: 120, y: 214))
+        } else {
+            // Subtle sternum centerline & clavicle hint
+            p.move(to: CGPoint(x: 120, y: 78))
+            p.addLine(to: CGPoint(x: 120, y: 204))
+            p.move(to: CGPoint(x: 112, y: 76))
+            p.addQuadCurve(to: CGPoint(x: 84, y: 80), control: CGPoint(x: 98, y: 74))
+            p.move(to: CGPoint(x: 128, y: 76))
+            p.addQuadCurve(to: CGPoint(x: 156, y: 80), control: CGPoint(x: 142, y: 74))
+        }
         return p
     }
 
@@ -113,10 +131,10 @@ enum ActivityAnatomy {
                 ("triceps", [68, 114, 57, 122, 49, 146, 46, 168, 56, 172, 68, 152, 74, 124]),
                 // Posterior forearm extensors
                 ("forearms", [46, 172, 40, 188, 32, 216, 28, 236, 36, 238, 48, 212, 56, 178]),
-                // Upper lateral gluteus medius (abductors)
-                ("abductors", [92, 206, 78, 214, 72, 236, 78, 244, 88, 224, 102, 214]),
-                // Sculpted gluteus maximus
-                ("glutes", [118, 216, 98, 218, 82, 232, 78, 254, 88, 272, 112, 270, 118, 256]),
+                // Upper lateral gluteus medius (abductors — cleanly above & lateral to gluteus maximus)
+                ("abductors", [96, 205, 81, 211, 74, 228, 77, 240, 84, 225, 99, 214]),
+                // Sculpted gluteus maximus (cleanly medial/inferior to abductors)
+                ("glutes", [118, 217, 100, 219, 86, 232, 81, 254, 90, 270, 112, 269, 118, 256]),
                 // Hamstrings posterior thigh bellies
                 ("hamstrings", [80, 276, 96, 278, 113, 276, 110, 310, 102, 344, 91, 346, 81, 318]),
                 // Sculpted twin-head gastrocnemius calves

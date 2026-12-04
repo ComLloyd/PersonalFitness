@@ -343,7 +343,8 @@ private struct ActivityHeatmap: View {
                                 Text(marker.label)
                                     .font(.system(size: 9.5, weight: .semibold))
                                     .foregroundStyle(Theme.textTertiary)
-                                    .frame(width: CGFloat(marker.span) * 17.5, alignment: .leading)
+                                    .fixedSize(horizontal: true, vertical: false)
+                                    .frame(width: max(24, CGFloat(marker.span) * 17.5), alignment: .leading)
                             }
                         }
                         .padding(.leading, 18)
@@ -372,6 +373,7 @@ private struct ActivityHeatmap: View {
                         }
                     }
                     .padding(.vertical, 4)
+                    .padding(.trailing, 18)
                 }
                 .frame(height: 142)
                 .onAppear {

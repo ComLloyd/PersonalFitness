@@ -351,3 +351,70 @@ public struct GuidedWorkoutMachine: Equatable {
         return "\(r) \(r == 1 ? "repetition" : "repetitions")"
     }
 }
+
+/// Deterministic vertical-acceleration repetition cycle detector for optional sensor-assisted counting.
+/// Uses exponential smoothing, dual-threshold hysteresis, and a refractory window to reject jitter.
+/// Detected counts are advisory only and never auto-logged without explicit user confirmation.
+public struct MotionRepDetector: Equatable {
+    private enum CycleState: Equatable {
+        case neutral
+        case troughReached
+        case peakReached
+    }
+
+    public private(set) var detectedReps: Int = 0
+    public var thresholdG: Double
+    public var minCycleSeconds: Double
+
+    private var filteredG: Double = 0
+    private var state: CycleState = .neutral
+    private var lastRepTimestamp: Double = -100
+    private var hasInitialSample = false
+
+    public init(thresholdG: Double = 0.22, minCycleSeconds: Double = 1.1) {
+        self.thresholdG = max(0.08, thresholdG)
+        self.minCycleSeconds = max(0.5, minCycleSeconds)
+    }
+
+    public mutating func reset() {
+        detectedReps = 0
+        filteredG = 0
+        state = .neutral
+        lastRepTimestamp = -100
+        hasInitialSample = false
+    }
+
+    @discardableResult
+    public mutating func process(verticalG: Double, timestamp: Double) -> Bool {
+        guard verticalG.isFinite, timestamp.isFinite else { return false }
+        if !hasInitialSample {
+            filteredG = verticalG
+            hasInitialSample = true
+            return false
+        }
+        filteredG = 0.28 * verticalG + 0.72 * filteredG
+
+        switch state {
+        case .neutral:
+            if filteredG <= -thresholdG {
+                state = .troughReached
+            }
+            return false
+        case .troughReached:
+            if filteredG >= thresholdG {
+                state = .peakReached
+            }
+            return false
+        case .peakReached:
+            if abs(filteredG) < thresholdG * 0.45 {
+                state = .neutral
+                if timestamp - lastRepTimestamp >= minCycleSeconds {
+                    lastRepTimestamp = timestamp
+                    detectedReps += 1
+                    return true
+                }
+            }
+            return false
+        }
+    }
+}

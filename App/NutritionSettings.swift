@@ -10,6 +10,14 @@ public struct NutritionSettingsView: View {
     public init() {}
     public var body: some View {
         Form {
+            Section("Nutrition tools") {
+                NavigationLink { NutritionLibrary(date: Date()) } label: {
+                    Label("Food library & saved meals", systemImage: "books.vertical")
+                }
+                NavigationLink { NutritionTrends(date: Date()) } label: {
+                    Label("Nutrition trends", systemImage: "chart.bar")
+                }
+            }
             Section("Food preferences") {
                 Picker("Eating pattern", selection: $draft.diet) {
                     ForEach(NutritionDiet.allCases) { value in Text(value.rawValue).tag(value) }

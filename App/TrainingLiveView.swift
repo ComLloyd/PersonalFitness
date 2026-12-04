@@ -9,6 +9,7 @@ struct TrainingLiveView: View {
     var onClose: (() -> Void)? = nil
 
     @StateObject private var audio = WorkoutAudioCoach()
+    @StateObject private var motionAssist = WorkoutMotionAssist()
     @State private var machine = GuidedWorkoutMachine()
     @State private var lastTick = Date()
     @State private var initialized = false
@@ -21,6 +22,7 @@ struct TrainingLiveView: View {
 
     // Secondary sheets & dialogs
     @State private var showAudioSettings = false
+    @State private var showExerciseQueue = false
     @State private var showExactEditor = false
     @State private var showDiscardConfirm = false
     @State private var showEndEarlyConfirm = false
@@ -82,24 +84,40 @@ struct TrainingLiveView: View {
         }
         .onDisappear {
             audio.stopAll()
+            motionAssist.stop()
         }
         .onChange(of: store.data.preferences.audioCoach) { _, newPrefs in
             audio.configure(newPrefs)
             machine.repPacingEnabled = newPrefs.guidedRepPacing
+            syncMotionAssistState()
         }
         .onChange(of: workout.pausedAt) { _, pausedAt in
             machine.isPaused = pausedAt != nil
             if pausedAt != nil {
                 audio.stopAll()
+                motionAssist.stop()
             } else {
                 lastTick = Date()
+                syncMotionAssistState()
             }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background {
                 audio.stopAll()
+                motionAssist.stop()
             } else if phase == .active {
                 lastTick = Date()
+                syncMotionAssistState()
+            }
+        }
+        .onChange(of: machine.phase) { oldPhase, newPhase in
+            syncMotionAssistState()
+            if case .recovery = oldPhase, case .recovery = newPhase {
+                // Still inside the same recovery countdown; no SQLite update needed per second.
+            } else if case .recovery(let left, _, _, _) = newPhase {
+                setLiveActivityRest(seconds: left)
+            } else if case .recovery = oldPhase {
+                setLiveActivityRest(seconds: nil)
             }
         }
         .onReceive(ticker) { now in
@@ -123,6 +141,22 @@ struct TrainingLiveView: View {
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) { Button("Done") { showAudioSettings = false } }
                     }
+            }
+            .preferredColorScheme(.dark)
+            .tint(Theme.mint)
+        }
+        .sheet(isPresented: $showExerciseQueue) {
+            NavigationStack {
+                GuidedQueueSheet(
+                    workout: workout,
+                    training: store.data.training,
+                    currentIndex: machine.exerciseIndex
+                ) { selectedIndex in
+                    showExerciseQueue = false
+                    let cues = machine.jump(toExercise: selectedIndex, workout: workout, training: store.data.training)
+                    syncControlsForCurrentExercise()
+                    audio.handle(cues: cues, paused: workout.pausedAt != nil)
+                }
             }
             .preferredColorScheme(.dark)
             .tint(Theme.mint)
@@ -217,6 +251,7 @@ struct TrainingLiveView: View {
                 .accessibilityLabel("Audio coaching settings")
 
                 Menu {
+                    Button("Exercise queue (\(workout.items.count))", systemImage: "list.number") { showExerciseQueue = true }
                     if let item = currentItem, !swaps.isEmpty, !workout.sets.contains(where: { $0.exerciseID == item.exerciseID }) {
                         Menu("Swap exercise") {
                             ForEach(swaps) { alt in
@@ -437,6 +472,29 @@ struct TrainingLiveView: View {
                 }
             }
 
+            if store.data.preferences.audioCoach.motionRepAssist && motionAssist.isAvailable {
+                HStack(spacing: 10) {
+                    Label("Sensor count: \(motionAssist.detectedReps)", systemImage: "waveform.path")
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(Theme.mint)
+                    Spacer()
+                    if motionAssist.detectedReps > 0 && motionAssist.detectedReps != adjustedReps {
+                        Button("Use \(motionAssist.detectedReps)") {
+                            adjustedReps = motionAssist.detectedReps
+                        }
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(Color.black)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Capsule().fill(Theme.mint))
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(Capsule().fill(Color.white.opacity(0.06)))
+            }
+
             phaseProgressBar
 
             effortQuickRow
@@ -498,6 +556,9 @@ struct TrainingLiveView: View {
             HStack(spacing: 12) {
                 Button {
                     machine.extendRecovery(by: 15)
+                    if case .recovery(let left, _, _, _) = machine.phase {
+                        setLiveActivityRest(seconds: left)
+                    }
                 } label: {
                     Text("+15s")
                         .font(.headline)
@@ -745,6 +806,28 @@ struct TrainingLiveView: View {
         let s = max(0, seconds)
         return String(format: "%d:%02d", s / 60, s % 60)
     }
+
+    private func syncMotionAssistState() {
+        let wantsSensor = store.data.preferences.audioCoach.motionRepAssist
+            && workout.pausedAt == nil
+            && completedSession == nil
+            && scenePhase == .active
+        if wantsSensor, case .activeReps = machine.phase {
+            if !motionAssist.isActive {
+                motionAssist.start()
+            }
+        } else {
+            motionAssist.stop()
+        }
+    }
+
+    private func setLiveActivityRest(seconds: Int?) {
+        guard store.data.training.active != nil else { return }
+        let targetDate = seconds.map { Date().addingTimeInterval(TimeInterval($0)) }
+        store.update { data in
+            data.training.active?.restUntil = targetDate
+        }
+    }
 }
 
 private struct WorkoutCompletionView: View {
@@ -889,6 +972,77 @@ private struct GuidedExactSetSheet: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+        }
+    }
+}
+
+private struct GuidedQueueSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let workout: TrainingWorkout
+    let training: TrainingState
+    let currentIndex: Int
+    let onSelect: (Int) -> Void
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 10) {
+                ForEach(Array(workout.items.enumerated()), id: \.offset) { idx, item in
+                    let done = workout.sets.filter { $0.exerciseID == item.exerciseID }.count
+                    let isComplete = done >= item.sets
+                    let isCurrent = idx == currentIndex
+                    let name = training.exercise(id: item.exerciseID)?.name ?? item.exerciseID
+
+                    Button {
+                        onSelect(idx)
+                    } label: {
+                        HStack(spacing: 12) {
+                            ZStack {
+                                Circle()
+                                    .fill(isComplete ? Theme.mint : (isCurrent ? Theme.mintTint : Color.white.opacity(0.07)))
+                                    .frame(width: 32, height: 32)
+                                if isComplete {
+                                    Image(systemName: "checkmark")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(Color.black)
+                                } else {
+                                    Text("\(idx + 1)")
+                                        .font(.caption.weight(.bold).monospacedDigit())
+                                        .foregroundStyle(isCurrent ? Theme.mint : Theme.textSecondary)
+                                }
+                            }
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(name)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Theme.textPrimary)
+                                Text("\(done)/\(item.sets) sets · \(item.seconds > 0 ? "\(item.seconds)s" : "\(item.reps) reps")")
+                                    .font(.caption)
+                                    .foregroundStyle(isCurrent ? Theme.mint : Theme.textSecondary)
+                            }
+                            Spacer()
+                            if isCurrent {
+                                Text("CURRENT")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(Color.black)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(Capsule().fill(Theme.mint))
+                            }
+                        }
+                        .padding(14)
+                        .glassCard(cornerRadius: 16, highlighted: isCurrent)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 12)
+        }
+        .darkScreenBackground()
+        .navigationTitle("Workout queue")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
         }
     }
 }

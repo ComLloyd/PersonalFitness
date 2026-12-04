@@ -110,5 +110,16 @@ final class ArchiveTests: XCTestCase {
         let restored = try Archive.decode(try JSONSerialization.data(withJSONObject: doc))
         XCTAssertTrue(restored.preferences.audioCoach.enabled)
         XCTAssertEqual(restored.preferences.audioCoach.frequency, .standard)
+        XCTAssertFalse(restored.preferences.audioCoach.motionRepAssist)
+    }
+
+    func testWorkoutPresentationCarriesLiveActivityRestUntil() throws {
+        var model = AppData()
+        XCTAssertTrue(model.training.startManual(ids: ["squat"], now: Date()))
+        let restTarget = Date().addingTimeInterval(45)
+        model.training.active?.restUntil = restTarget
+        let pres = WorkoutPresentation(model)
+        XCTAssertEqual(pres.id, model.training.active?.id)
+        XCTAssertEqual(pres.state.restUntil, restTarget)
     }
 }

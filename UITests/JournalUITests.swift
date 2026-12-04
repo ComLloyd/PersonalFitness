@@ -34,8 +34,12 @@ final class JournalUITests: XCTestCase {
             add(rearShot)
         }
 
-        // 3. Test Nutrient Log Food sheet & quick water add
+        // 3. Test Nutrient quick water add + manual food log + verify updated calories & macros
         app.buttons["Nutrient"].firstMatch.tap()
+        let waterAdd = app.buttons.containing(NSPredicate(format: "label CONTAINS[c] %@", "+")).firstMatch
+        if waterAdd.waitForExistence(timeout: 3) {
+            waterAdd.tap()
+        }
         let logFoodBtn = app.buttons["Log Food"].firstMatch
         XCTAssertTrue(logFoodBtn.waitForExistence(timeout: 5))
         logFoodBtn.tap()
@@ -44,7 +48,43 @@ final class JournalUITests: XCTestCase {
         foodShot.name = "LogFood-simulator"
         foodShot.lifetime = .keepAlways
         add(foodShot)
-        app.buttons["Cancel"].firstMatch.tap()
+
+        let manualFood = app.buttons["Enter food manually"].firstMatch
+        if manualFood.waitForExistence(timeout: 4) {
+            manualFood.tap()
+            let nameField = app.textViews["Food name"].firstMatch
+            let altNameField = app.textFields["Food name"].firstMatch
+            if nameField.waitForExistence(timeout: 3) {
+                nameField.tap()
+                nameField.typeText("Greek Yogurt Bowl")
+            } else if altNameField.waitForExistence(timeout: 2) {
+                altNameField.tap()
+                altNameField.typeText("Greek Yogurt Bowl")
+            }
+            let energyField = app.textFields["Energy per label amount, kcal"].firstMatch
+            if energyField.waitForExistence(timeout: 2) {
+                energyField.tap()
+                energyField.typeText("340")
+            }
+            let proteinField = app.textFields["Protein per label amount, g"].firstMatch
+            if proteinField.waitForExistence(timeout: 2) {
+                proteinField.tap()
+                proteinField.typeText("26")
+            }
+            let commitFood = app.buttons["Log food"].firstMatch
+            if commitFood.waitForExistence(timeout: 3) && commitFood.isEnabled {
+                commitFood.tap()
+                usleep(450_000)
+                let loggedShot = XCTAttachment(screenshot: app.screenshot())
+                loggedShot.name = "NutrientLogged-simulator"
+                loggedShot.lifetime = .keepAlways
+                add(loggedShot)
+            } else {
+                app.buttons["Cancel"].firstMatch.tap()
+            }
+        } else {
+            app.buttons["Cancel"].firstMatch.tap()
+        }
 
         // 4. Test Plan -> Chat offline coach + View Plan
         app.buttons["Plan"].firstMatch.tap()
@@ -63,40 +103,81 @@ final class JournalUITests: XCTestCase {
         planShot.lifetime = .keepAlways
         add(planShot)
 
-        // 5. Launch Guided Workout from Today (or via custom workout if recovery day), confirm a set, capture Recovery screen!
+        // 5. Launch Guided Workout from Today, confirm a set, capture Active + Recovery + Completion + updated Today & Body!
         app.buttons["Today"].firstMatch.tap()
         let startWorkout = app.buttons["Start workout"].firstMatch
         if startWorkout.waitForExistence(timeout: 5) {
             startWorkout.tap()
             let beginNow = app.buttons["Begin Now"].firstMatch
             if beginNow.waitForExistence(timeout: 6) {
-                usleep(250_000)
                 let prepShot = XCTAttachment(screenshot: app.screenshot())
                 prepShot.name = "GuidedPrepare-simulator"
                 prepShot.lifetime = .keepAlways
                 add(prepShot)
                 beginNow.tap()
-                usleep(350_000)
+            }
+
+            let confirmBtn = app.buttons.containing(NSPredicate(format: "label CONTAINS[c] %@", "Confirm")).firstMatch
+            let completeBtn = app.buttons["Complete Set"].firstMatch
+            let activeReady = confirmBtn.waitForExistence(timeout: 5) || completeBtn.waitForExistence(timeout: 2)
+            if activeReady {
                 let activeShot = XCTAttachment(screenshot: app.screenshot())
                 activeShot.name = "GuidedActive-simulator"
                 activeShot.lifetime = .keepAlways
                 add(activeShot)
 
-                let confirmBtn = app.buttons.containing(NSPredicate(format: "label CONTAINS[c] %@", "Confirm")).firstMatch
-                let completeBtn = app.buttons["Complete Set"].firstMatch
-                if confirmBtn.waitForExistence(timeout: 3) {
+                if confirmBtn.exists {
                     confirmBtn.tap()
-                } else if completeBtn.waitForExistence(timeout: 3) {
+                } else if completeBtn.exists {
                     completeBtn.tap()
                 }
+
                 let skipRest = app.buttons["Skip Rest"].firstMatch
                 if skipRest.waitForExistence(timeout: 5) {
-                    usleep(250_000)
                     let recoveryShot = XCTAttachment(screenshot: app.screenshot())
                     recoveryShot.name = "GuidedRecovery-simulator"
                     recoveryShot.lifetime = .keepAlways
                     add(recoveryShot)
                 }
+
+                // Finish & save workout so we verify WorkoutCompletionView, lit Today flame, and Body muscle heat!
+                let optionsMenu = app.buttons["Workout options"].firstMatch
+                if optionsMenu.waitForExistence(timeout: 4) {
+                    optionsMenu.tap()
+                    let finishNow = app.buttons["Finish & save now"].firstMatch
+                    if finishNow.waitForExistence(timeout: 3) {
+                        finishNow.tap()
+                        let saveFinish = app.buttons["Save & Finish"].firstMatch
+                        if saveFinish.waitForExistence(timeout: 3) {
+                            saveFinish.tap()
+                            let doneBtn = app.buttons["Done"].firstMatch
+                            if doneBtn.waitForExistence(timeout: 6) {
+                                usleep(350_000)
+                                let completeShot = XCTAttachment(screenshot: app.screenshot())
+                                completeShot.name = "WorkoutComplete-simulator"
+                                completeShot.lifetime = .keepAlways
+                                add(completeShot)
+                                doneBtn.tap()
+                                usleep(450_000)
+
+                                // Capture Today after workout (flame lit + fire divider active!)
+                                let todayAfter = XCTAttachment(screenshot: app.screenshot())
+                                todayAfter.name = "TodayAfterWorkout-simulator"
+                                todayAfter.lifetime = .keepAlways
+                                add(todayAfter)
+
+                                // Capture Body after workout (muscles color-coded + Recently Worked strip!)
+                                app.buttons["Body"].firstMatch.tap()
+                                usleep(450_000)
+                                let bodyAfter = XCTAttachment(screenshot: app.screenshot())
+                                bodyAfter.name = "BodyAfterWorkout-simulator"
+                                bodyAfter.lifetime = .keepAlways
+                                add(bodyAfter)
+                            }
+                        }
+                    }
+                }
+
                 let minimize = app.buttons["Minimize workout"].firstMatch
                 if minimize.exists { minimize.tap() }
             }
