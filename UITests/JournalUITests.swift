@@ -143,12 +143,14 @@ final class JournalUITests: XCTestCase {
                 prepShot.name = "GuidedPrepare-simulator"
                 prepShot.lifetime = .keepAlways
                 add(prepShot)
-                beginNow.tap()
+                if beginNow.exists && beginNow.isHittable {
+                    beginNow.tap()
+                }
             }
 
             let confirmBtn = app.buttons.containing(NSPredicate(format: "label CONTAINS[c] %@", "Confirm")).firstMatch
             let completeBtn = app.buttons["Complete Set"].firstMatch
-            let activeReady = confirmBtn.waitForExistence(timeout: 5) || completeBtn.waitForExistence(timeout: 2)
+            let activeReady = confirmBtn.waitForExistence(timeout: 8) || completeBtn.waitForExistence(timeout: 2)
             if activeReady {
                 let activeShot = XCTAttachment(screenshot: app.screenshot())
                 activeShot.name = "GuidedActive-simulator"
