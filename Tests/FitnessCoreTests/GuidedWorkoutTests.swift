@@ -1,0 +1,117 @@
+import XCTest
+@testable import FitnessCore
+
+final class GuidedWorkoutTests: XCTestCase {
+    var today: Date { Date(timeIntervalSince1970: 1_720_000_000) }
+    var cal: Calendar {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(secondsFromGMT: 0)!
+        return c
+    }
+
+    func testPrepareCountdownAndRepPacingNeverAutoLogSets() {
+        var state = TrainingState()
+        XCTAssertTrue(state.startManual(ids: ["squat", "wall-sit"], now: today))
+        let workout = state.active!
+
+        var machine = GuidedWorkoutMachine(repPacingEnabled: true, repCadenceSeconds: 2.0)
+        let initCues = machine.syncOrRestore(workout: workout, training: state, prepareSeconds: 4)
+        XCTAssertTrue(initCues.contains { if case .workoutIntro = $0 { return true }; return false })
+        XCTAssertTrue(initCues.contains { if case .prepare = $0 { return true }; return false })
+
+        // Tick through 4s prepare countdown -> emits 3, 2, 1, begin exactly once each
+        var emitted: [GuidedCue] = []
+        for _ in 0..<16 {
+            emitted += machine.tick(deltaSeconds: 0.25, workout: workout, training: state).cues
+        }
+        XCTAssertEqual(emitted.filter { $0 == .countdown(3) }.count, 1)
+        XCTAssertEqual(emitted.filter { $0 == .countdown(2) }.count, 1)
+        XCTAssertEqual(emitted.filter { $0 == .countdown(1) }.count, 1)
+        XCTAssertEqual(emitted.filter { $0 == .begin }.count, 1)
+
+        // Now in activeReps -> tick 6 seconds -> emits repCount 1, 2, 3, but workout.sets stays EMPTY!
+        var repCues: [GuidedCue] = []
+        for _ in 0..<24 {
+            repCues += machine.tick(deltaSeconds: 0.25, workout: workout, training: state).cues
+        }
+        XCTAssertTrue(repCues.contains(.repCount(1)))
+        XCTAssertTrue(repCues.contains(.repCount(2)))
+        XCTAssertTrue(repCues.contains(.repCount(3)))
+        XCTAssertTrue(state.active!.sets.isEmpty)
+    }
+
+    func testTimedSetAutoCompletesAndRecoverySupportsExtendAndSkip() {
+        var state = TrainingState()
+        XCTAssertTrue(state.startManual(ids: ["wall-sit", "squat"], now: today))
+        let workout = state.active!
+
+        var machine = GuidedWorkoutMachine()
+        _ = machine.syncOrRestore(workout: workout, training: state, prepareSeconds: 3)
+        _ = machine.startImmediately(workout: workout, training: state)
+        guard case .activeTimed(let total, _) = machine.phase else {
+            return XCTFail("Expected activeTimed for wall-sit")
+        }
+
+        // Pausing emits zero cues and freezes timer
+        machine.isPaused = true
+        let pausedTick = machine.tick(deltaSeconds: 5.0, workout: workout, training: state)
+        XCTAssertTrue(pausedTick.cues.isEmpty)
+        XCTAssertFalse(pausedTick.timedSetCompleted)
+        machine.isPaused = false
+
+        // Tick through full duration -> auto-completes timed set
+        var completed = false
+        var allCues: [GuidedCue] = []
+        for _ in 0..<(total * 4 + 2) {
+            let r = machine.tick(deltaSeconds: 0.25, workout: workout, training: state)
+            allCues += r.cues
+            if r.timedSetCompleted { completed = true; break }
+        }
+        XCTAssertTrue(completed)
+        XCTAssertTrue(allCues.contains(.setComplete))
+
+        // Confirm set -> enters recovery, supports extend + skip
+        XCTAssertTrue(state.log(exerciseID: "wall-sit", reps: 0, kg: 0, seconds: total, meters: 0, effort: 7, now: today))
+        let restCues = machine.advanceAfterSetLogged(workout: state.active!, training: state)
+        XCTAssertTrue(restCues.contains { if case .recovery = $0 { return true }; return false })
+        if case .recovery(let leftBefore, _, _, _) = machine.phase {
+            machine.extendRecovery(by: 15)
+            if case .recovery(let leftAfter, _, _, _) = machine.phase {
+                XCTAssertEqual(leftAfter, leftBefore + 15)
+            } else { XCTFail("Expected recovery after extend") }
+        } else { XCTFail("Expected recovery phase") }
+
+        let skipCues = machine.skipRecovery(workout: state.active!, training: state)
+        XCTAssertEqual(skipCues, [.begin])
+    }
+
+    func testRestoreResumesAtFirstIncompleteSetAndMultiWeekProjectionWorks() {
+        var state = TrainingState()
+        state.profile.weekdays = [2, 4, 6]
+        state.refreshPlan(now: today, calendar: cal)
+        let nextWeekStart = cal.date(byAdding: .day, value: 7, to: cal.startOfDay(for: today))!
+        let projected = state.projectedPlan(forWeekStarting: nextWeekStart, calendar: cal)
+        XCTAssertEqual(projected.count, 3)
+
+        XCTAssertTrue(state.startManual(ids: ["squat", "bridge"], now: today))
+        let targetSets = state.active!.items[0].sets
+        for i in 0..<targetSets {
+            XCTAssertTrue(state.log(exerciseID: "squat", reps: 8, kg: 0, seconds: 0, meters: 0, effort: 6, expectedCount: i, now: today))
+        }
+        var restoredMachine = GuidedWorkoutMachine()
+        _ = restoredMachine.syncOrRestore(workout: state.active!, training: state)
+        XCTAssertEqual(restoredMachine.exerciseIndex, 1)
+        XCTAssertEqual(restoredMachine.setNumber, 1)
+    }
+
+    func testRecentFoodsDeduplicatesMostRecentFirst() {
+        var nutrition = NutritionState()
+        let oats = NutritionFood(name: "Oats", unit: .grams, referenceAmount: 100, facts: .init(proteinGrams: 12, energyKcal: 380))
+        let eggs = NutritionFood(name: "Eggs", unit: .servings, referenceAmount: 1, facts: .init(proteinGrams: 6, energyKcal: 70))
+        XCTAssertTrue(nutrition.log(food: oats, amount: 50, meal: .breakfast, at: today))
+        XCTAssertTrue(nutrition.log(food: eggs, amount: 2, meal: .lunch, at: today.addingTimeInterval(3600)))
+        XCTAssertTrue(nutrition.log(food: oats, amount: 60, meal: .snack, at: today.addingTimeInterval(7200)))
+        let recent = nutrition.recentFoods()
+        XCTAssertEqual(recent.map(\.name), ["Oats", "Eggs"])
+    }
+}

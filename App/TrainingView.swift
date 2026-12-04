@@ -18,6 +18,7 @@ struct TrainingView: View {
         let currentWeekStart = calendar.dateInterval(of: .weekOfYear, for: now)?.start ?? calendar.startOfDay(for: now)
         let shownWeekStart = calendar.date(byAdding: .day, value: weekOffset * 7, to: currentWeekStart) ?? currentWeekStart
         let shownDays = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: shownWeekStart) }
+        let projectedDays = weekOffset > 0 ? training.projectedPlan(forWeekStarting: shownWeekStart, calendar: calendar) : []
 
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 18) {
@@ -50,7 +51,7 @@ struct TrainingView: View {
 
                 VStack(spacing: 10) {
                     ForEach(shownDays, id: \.self) { day in
-                        weekDayRow(day: day, training: training, now: now)
+                        weekDayRow(day: day, training: training, projected: projectedDays, now: now)
                     }
                 }
 
@@ -189,7 +190,7 @@ struct TrainingView: View {
 
     private func weekNavigator(shownWeekStart: Date) -> some View {
         let weekEnd = calendar.date(byAdding: .day, value: 6, to: shownWeekStart) ?? shownWeekStart
-        let label = weekOffset == 0 ? "This Week" : (weekOffset == 1 ? "Next Week" : (weekOffset == -1 ? "Last Week" : "Week"))
+        let label = weekOffset == 0 ? "This Week" : (weekOffset == 1 ? "Next Week" : (weekOffset > 1 ? "Week +\(weekOffset)" : (weekOffset == -1 ? "Last Week" : "Past Week")))
         let range = "\(shownWeekStart.formatted(.dateTime.month(.abbreviated).day())) – \(weekEnd.formatted(.dateTime.month(.abbreviated).day()))"
         return HStack {
             Button {
@@ -217,26 +218,27 @@ struct TrainingView: View {
             Spacer()
 
             Button {
-                withAnimation(.easeInOut(duration: 0.2)) { weekOffset = min(1, weekOffset + 1) }
+                withAnimation(.easeInOut(duration: 0.2)) { weekOffset = min(3, weekOffset + 1) }
             } label: {
                 Image(systemName: "chevron.right")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(weekOffset >= 1 ? Theme.textTertiary : Theme.mint)
+                    .foregroundStyle(weekOffset >= 3 ? Theme.textTertiary : Theme.mint)
                     .frame(width: 34, height: 34)
                     .background(Circle().fill(Color.white.opacity(0.06)))
             }
             .buttonStyle(.plain)
-            .disabled(weekOffset >= 1)
+            .disabled(weekOffset >= 3)
             .accessibilityLabel("Next week")
         }
         .padding(.horizontal, 4)
     }
 
     @ViewBuilder
-    private func weekDayRow(day: Date, training: TrainingState, now: Date) -> some View {
+    private func weekDayRow(day: Date, training: TrainingState, projected: [TrainingPlanDay], now: Date) -> some View {
         let isToday = calendar.isDateInToday(day)
         let completed = training.history.first { calendar.isDate($0.planDate ?? $0.startedAt, inSameDayAs: day) }
         let planned = training.plan.first { calendar.isDate($0.date, inSameDayAs: day) && !$0.items.isEmpty }
+            ?? projected.first { calendar.isDate($0.date, inSameDayAs: day) && !$0.items.isEmpty }
         let isScheduledWeekday = training.profile.weekdays.contains(calendar.component(.weekday, from: day))
 
         if let session = completed {
@@ -357,7 +359,11 @@ struct TrainingPlanView: View {
         let state = store.data.training
         if let active = state.active, active.planDate == day.date {
             TrainingLiveView(workout: active)
-        } else if let current = state.plan.first(where: { $0.date == day.date }) {
+        } else if let session = state.history.last(where: { $0.planDate == day.date }) {
+            TrainingRecap(session: session)
+        } else {
+            let current = state.plan.first(where: { $0.date == day.date }) ?? day
+            let isEditablePlanDay = state.plan.contains(where: { $0.date == day.date })
             let intensity = state.estimatedIntensity(for: current)
             let equipment = Set(current.items.compactMap { state.exercise(id: $0.exerciseID) }.flatMap(\.equipment))
 
@@ -396,13 +402,13 @@ struct TrainingPlanView: View {
                                 .padding(.top, 2)
                         }
 
-                        if Calendar.current.isDateInToday(current.date), state.active == nil {
+                        if isEditablePlanDay, Calendar.current.isDateInToday(current.date), state.active == nil {
                             Button {
                                 var started = false
                                 store.update { started = $0.training.startPlanned(on: current.date) }
                                 if started { onStartLive() }
                             } label: {
-                                Label("Start Workout", systemImage: "play.fill")
+                                Label("Start Guided Workout", systemImage: "play.fill")
                                     .font(.headline)
                                     .foregroundStyle(Color.black)
                                     .frame(maxWidth: .infinity)
@@ -454,7 +460,7 @@ struct TrainingPlanView: View {
                                             .foregroundStyle(Theme.textTertiary)
                                         Spacer()
                                         let alternatives = state.substitutions(for: e.id).filter { next in !current.items.contains { $0.exerciseID == next.id } }
-                                        if !alternatives.isEmpty {
+                                        if isEditablePlanDay && !alternatives.isEmpty {
                                             Menu {
                                                 ForEach(alternatives) { alt in
                                                     Button(alt.name) {
@@ -485,11 +491,6 @@ struct TrainingPlanView: View {
             .darkScreenBackground()
             .navigationTitle(current.title)
             .navigationBarTitleDisplayMode(.inline)
-        } else if let session = state.history.last(where: { $0.planDate == day.date }) {
-            TrainingRecap(session: session)
-        } else {
-            ContentUnavailableView("Plan updated", systemImage: "calendar", description: Text("Open your current schedule in Plan → View Plan."))
-                .darkScreenBackground()
         }
     }
 }

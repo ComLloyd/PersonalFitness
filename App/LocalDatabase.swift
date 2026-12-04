@@ -2,6 +2,22 @@ import Foundation
 import SQLite3
 import FitnessCore
 
+enum CoachingFrequency: String, Codable, CaseIterable, Equatable {
+    case minimal = "Minimal"
+    case standard = "Standard"
+    case detailed = "Detailed"
+}
+
+struct AudioCoachPreferences: Codable, Equatable {
+    var enabled = true
+    var voiceIdentifier: String? = nil
+    var speakingRate: Double = 0.50
+    var speechVolume: Double = 0.92
+    var sfxVolume: Double = 0.65
+    var frequency: CoachingFrequency = .standard
+    var guidedRepPacing = true
+}
+
 struct Preferences: Codable {
     var onboarded = false
     var metric = Locale.current.measurementSystem != .us
@@ -14,6 +30,25 @@ struct Preferences: Codable {
     var reminderHour = 18
     var reminderMinute = 0
     var deviceCoach = true
+    var audioCoach = AudioCoachPreferences()
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        onboarded = try c.decodeIfPresent(Bool.self, forKey: .onboarded) ?? false
+        metric = try c.decodeIfPresent(Bool.self, forKey: .metric) ?? (Locale.current.measurementSystem != .us)
+        showLevels = try c.decodeIfPresent(Bool.self, forKey: .showLevels) ?? false
+        liveWorkout = try c.decodeIfPresent(Bool.self, forKey: .liveWorkout) ?? true
+        workoutReminder = try c.decodeIfPresent(Bool.self, forKey: .workoutReminder) ?? false
+        restReminder = try c.decodeIfPresent(Bool.self, forKey: .restReminder) ?? false
+        recoveryReminder = try c.decodeIfPresent(Bool.self, forKey: .recoveryReminder) ?? false
+        milestoneReminder = try c.decodeIfPresent(Bool.self, forKey: .milestoneReminder) ?? false
+        reminderHour = try c.decodeIfPresent(Int.self, forKey: .reminderHour) ?? 18
+        reminderMinute = try c.decodeIfPresent(Int.self, forKey: .reminderMinute) ?? 0
+        deviceCoach = try c.decodeIfPresent(Bool.self, forKey: .deviceCoach) ?? true
+        audioCoach = try c.decodeIfPresent(AudioCoachPreferences.self, forKey: .audioCoach) ?? AudioCoachPreferences()
+    }
 }
 
 struct CoachMessage: Identifiable, Codable, Equatable {

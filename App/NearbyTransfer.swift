@@ -160,7 +160,7 @@ struct NearbyTransferView: View {
                     Button("Discard received copy",role:.destructive) { transfer.incoming = nil; transfer.stop() }
                 }
             }
-        }.navigationTitle("Nearby journal transfer").onDisappear { transfer.stop() }
+        }.darkListStyle().navigationTitle("Nearby journal transfer").onDisappear { transfer.stop() }
         .confirmationDialog("Use the incoming journal on this phone?",isPresented:$replace) {
             Button("Replace and keep restore point",role:.destructive) {
                 if let bytes = transfer.incoming { store.restore(bytes); if store.issue == nil { transfer.incoming = nil } }

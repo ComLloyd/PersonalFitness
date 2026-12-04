@@ -123,7 +123,7 @@ struct ActivityCheckIn: View {
             }
             if !error.isEmpty { Text(error).foregroundStyle(.red) }
             Button("Save check-in") { save() }
-        }.navigationTitle("Daily check-in").onAppear {
+        }.darkListStyle().navigationTitle("Daily check-in").onAppear {
             guard !loaded else { return }
             loaded = true
             if let day = store.data.activity.days.first(where: { $0.source == .manual && Calendar.current.isDate($0.date, inSameDayAs: date) }) {

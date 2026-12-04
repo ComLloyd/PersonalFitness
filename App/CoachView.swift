@@ -370,7 +370,14 @@ struct CoachView: View {
             }
         }
 
-        let reply = CoachEngine.reply(topic, question: question, data: store.data)
+        var reply = CoachEngine.reply(topic, question: question, data: store.data)
+        if reply.edit == nil && topic != .medical && !cloud && store.data.preferences.deviceCoach && CoachModels.available {
+            let ctx = CoachEngine.contextBrief(data: store.data)
+            if let synthesized = await CoachModels.synthesize(question: question, context: ctx) {
+                reply = CoachReply(text: synthesized, edit: nil)
+                source = "Apple Intelligence · local journal"
+            }
+        }
         let aiMessage = CoachMessage(isUser: false, text: reply.text, source: source, timestamp: Date())
         if let edit = reply.edit {
             pendingEdits[aiMessage.id] = edit

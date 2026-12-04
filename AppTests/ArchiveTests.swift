@@ -88,5 +88,27 @@ final class ArchiveTests: XCTestCase {
         let reschedEdit = try XCTUnwrap(reschedReply.edit)
         XCTAssertTrue(reschedEdit.apply(to: &model.training))
         XCTAssertEqual(model.training.profile.weekdays.count, 3)
+
+        let goalReply = CoachEngine.reply(.goal, question: "I want to focus on strength", data: model)
+        let goalEdit = try XCTUnwrap(goalReply.edit)
+        XCTAssertTrue(goalEdit.apply(to: &model.training))
+        XCTAssertEqual(model.training.profile.goals[.strength], 3)
+
+        let nutritionReply = CoachEngine.reply(.fuel, question: "How many calories did I eat today?", data: model)
+        XCTAssertFalse(nutritionReply.text.isEmpty)
+    }
+
+    func testLegacyPreferencesWithoutAudioCoachDecodesDefaults() throws {
+        var clean = AppData()
+        clean.preferences.onboarded = true
+        var doc = try XCTUnwrap(JSONSerialization.jsonObject(with: try Archive.encode(clean)) as? [String: Any])
+        var dataObj = try XCTUnwrap(doc["data"] as? [String: Any])
+        var prefsObj = try XCTUnwrap(dataObj["preferences"] as? [String: Any])
+        prefsObj.removeValue(forKey: "audioCoach")
+        dataObj["preferences"] = prefsObj
+        doc["data"] = dataObj
+        let restored = try Archive.decode(try JSONSerialization.data(withJSONObject: doc))
+        XCTAssertTrue(restored.preferences.audioCoach.enabled)
+        XCTAssertEqual(restored.preferences.audioCoach.frequency, .standard)
     }
 }

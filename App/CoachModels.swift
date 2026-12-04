@@ -46,6 +46,26 @@ enum CoachModels {
         #endif
         return nil
     }
+
+    static func synthesize(question: String, context: String) async -> String? {
+        #if canImport(FoundationModels)
+        if #available(iOS 26.0, *), available {
+            let prompt = """
+            You are a concise, grounded personal fitness coach. Answer in 2-4 sentences using ONLY the real journal facts provided below. Never invent numbers, workouts, or medical advice. Do not claim you edited the plan unless a separate app action button is shown.
+
+            Journal facts:
+            \(context)
+
+            User question: \(question)
+            """
+            let session = LanguageModelSession(instructions: "Be concise, practical, encouraging, and strictly grounded in the provided facts.")
+            guard let answer = try? await session.respond(to: prompt) else { return nil }
+            let trimmed = answer.content.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        }
+        #endif
+        return nil
+    }
 }
 
 actor CloudCoach {

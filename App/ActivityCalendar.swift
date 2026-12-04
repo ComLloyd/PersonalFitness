@@ -334,18 +334,46 @@ private struct ActivityHeatmap: View {
         let visible = days
         let maximum = visible.map { mode.amount(index.day($0)) }.max() ?? 0
         if period == .year {
+            let monthColumns = yearMonthHeaders(visible: visible)
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHGrid(rows: Array(repeating: GridItem(.fixed(14), spacing: 3.5), count: 7), spacing: 3.5) {
-                        blanks
-                        ForEach(visible, id: \.self) { day in
-                            cell(day, max: maximum, year: true)
-                                .id(index.calendar.startOfDay(for: day))
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 0) {
+                            ForEach(monthColumns, id: \.column) { marker in
+                                Text(marker.label)
+                                    .font(.system(size: 9.5, weight: .semibold))
+                                    .foregroundStyle(Theme.textTertiary)
+                                    .frame(width: CGFloat(marker.span) * 17.5, alignment: .leading)
+                            }
+                        }
+                        .padding(.leading, 18)
+
+                        HStack(alignment: .top, spacing: 4) {
+                            VStack(spacing: 3.5) {
+                                ForEach(0..<7, id: \.self) { row in
+                                    let symbol = [1, 3, 5].contains(row)
+                                        ? index.calendar.veryShortStandaloneWeekdaySymbols[(index.calendar.firstWeekday - 1 + row) % 7]
+                                        : ""
+                                    Text(symbol)
+                                        .font(.system(size: 8.5, weight: .medium))
+                                        .foregroundStyle(Theme.textTertiary)
+                                        .frame(width: 12, height: 14)
+                                }
+                            }
+                            .accessibilityHidden(true)
+
+                            LazyHGrid(rows: Array(repeating: GridItem(.fixed(14), spacing: 3.5), count: 7), spacing: 3.5) {
+                                blanks
+                                ForEach(visible, id: \.self) { day in
+                                    cell(day, max: maximum, year: true)
+                                        .id(index.calendar.startOfDay(for: day))
+                                }
+                            }
                         }
                     }
                     .padding(.vertical, 4)
                 }
-                .frame(height: 126)
+                .frame(height: 142)
                 .onAppear {
                     let target = index.calendar.startOfDay(for: min(Date(), bounds.end.addingTimeInterval(-86_400)))
                     proxy.scrollTo(target, anchor: .trailing)
@@ -370,6 +398,35 @@ private struct ActivityHeatmap: View {
     @ViewBuilder private var blanks: some View {
         let gap = (index.calendar.component(.weekday, from: bounds.start) - index.calendar.firstWeekday + 7) % 7
         ForEach(0..<gap, id: \.self) { _ in Color.clear.frame(height: 1).accessibilityHidden(true) }
+    }
+
+    private struct MonthMarker {
+        let column: Int
+        let label: String
+        let span: Int
+    }
+
+    private func yearMonthHeaders(visible: [Date]) -> [MonthMarker] {
+        guard !visible.isEmpty else { return [] }
+        let gap = (index.calendar.component(.weekday, from: bounds.start) - index.calendar.firstWeekday + 7) % 7
+        let totalCols = (gap + visible.count + 6) / 7
+        var starts: [(Int, String)] = []
+        var lastMonth = -1
+        for (i, d) in visible.enumerated() {
+            let m = index.calendar.component(.month, from: d)
+            if m != lastMonth {
+                lastMonth = m
+                let col = (gap + i) / 7
+                if starts.last?.0 != col {
+                    starts.append((col, index.calendar.shortMonthSymbols[m - 1]))
+                }
+            }
+        }
+        return starts.indices.map { idx in
+            let startCol = starts[idx].0
+            let nextCol = idx + 1 < starts.count ? starts[idx + 1].0 : totalCols
+            return MonthMarker(column: startCol, label: starts[idx].1, span: max(1, nextCol - startCol))
+        }
     }
 
     private func cell(_ day: Date, max maximum: Double, year: Bool) -> some View {

@@ -16,7 +16,7 @@ public struct NutritionPreferences: Codable {
     public var diet: NutritionDiet = .mixed
     public var allergies: Set<NutritionAllergen> = []
     public var otherRestrictions = ""
-    public var showsEnergy = false
+    public var showsEnergy = true
     public init() {}
 }
 

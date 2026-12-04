@@ -2,19 +2,23 @@ import Foundation
 import FitnessCore
 
 enum CoachTopic: String, CaseIterable {
-    case plan, overview, adjust, readiness, progress, fuel, shorten, swap, equipment, reschedule, technique, progression, rest, medical, help
+    case plan, overview, adjust, goal, readiness, muscle, progress, fuel, shorten, swap, equipment, reschedule, technique, progression, rest, medical, help
 
     static func local(_ text: String, training: TrainingState) -> Self {
         let q = text.lowercased()
         func has(_ words: [String]) -> Bool { words.contains { q.contains($0) } }
         if has(["pain", "injur", "diagnos", "faint", "dizz", "illness", "starv", "weight loss", "deficit"]) { return .medical }
+        if has(["focus on", "prioritiz", "more strength", "more muscle", "more cardio", "more running", "more mobility", "change my goal"]) { return .goal }
         if has(["equipment", "no gym", "bodyweight only", "travel", "at home", "usual equipment", "no weights"]) { return .equipment }
         if has(["reschedul", "move my workout", "different day", "another day", "skip today", "move to"]) { return .reschedule }
         if has(["swap", "substitut", "replace", "alternative"]) { return .swap }
         if has(["shorter", "shorten", "less time", "only have", "minutes today", "quick workout"]) { return .shorten }
         if has(["overview", "program", "schedule", "full week", "this week"]) { return .overview }
         if has(["adjust", "lighter", "easier", "harder", "modify plan", "change plan"]) { return .adjust }
-        if has(["eat", "meal", "fuel", "hydration", "protein", "nutrition", "nutrient"]) { return .fuel }
+        if has(["calor", "kcal", "eat", "meal", "fuel", "hydration", "water", "protein", "carb", "fat", "nutrition", "nutrient"]) { return .fuel }
+        if has(["legs", "quads", "hamstring", "glute", "chest", "pectoral", "back", "lat", "bicep", "tricep", "shoulder", "delt", "core", "abs", "calf", "calves"]) && has(["recover", "sore", "ready", "tired", "volume", "load", "how"]) {
+            return .muscle
+        }
         if has(["sleep", "tired", "readiness", "sore", "recover", "fatigue"]) { return .readiness }
         if has(["rest", "pause", "break between"]) { return .rest }
         if has(["heavier", "progression", "increase", "effort", "overload", "plateau"]) { return .progression }
@@ -30,6 +34,7 @@ enum CoachEdit: Equatable {
     case swap(Date, String, String)
     case switchLocation(String)
     case reschedule(Int)
+    case prioritizeGoal(TrainingGoal)
 
     var actionTitle: String {
         switch self {
@@ -37,6 +42,7 @@ enum CoachEdit: Equatable {
         case .swap: return "Apply exercise swap"
         case .switchLocation: return "Switch equipment & update plan"
         case .reschedule: return "Move session & update plan"
+        case .prioritizeGoal(let goal): return "Prioritize \(goal.rawValue)"
         }
     }
 
@@ -51,6 +57,10 @@ enum CoachEdit: Equatable {
             return state.switchLocation(id: locationID)
         case .reschedule(let weekday):
             return state.rescheduleNextSession(toWeekday: weekday)
+        case .prioritizeGoal(let goal):
+            state.profile.goals[goal] = 3
+            state.refreshPlan(now: Date())
+            return true
         }
     }
 }
@@ -220,6 +230,43 @@ enum CoachEngine {
             let label = estimate.score.map { "Estimated readiness: \($0)%." } ?? "There isn't enough history to estimate readiness today."
             return .init(text: ([label] + estimate.reasons).joined(separator: "\n\n"))
 
+        case .goal:
+            let targetGoal: TrainingGoal
+            if q.contains("strength") { targetGoal = .strength }
+            else if q.contains("muscle") || q.contains("hypertrophy") { targetGoal = .muscle }
+            else if q.contains("run") { targetGoal = .running }
+            else if q.contains("cardio") || q.contains("endurance") { targetGoal = .endurance }
+            else if q.contains("mobility") || q.contains("flex") { targetGoal = .mobility }
+            else if q.contains("bodyweight") { targetGoal = .bodyweight }
+            else { targetGoal = .strength }
+            return .init(
+                text: "Set \(targetGoal.rawValue) as a High priority goal? The planner will shift your upcoming weekly sessions toward \(targetGoal.rawValue.lowercased()).",
+                edit: .prioritizeGoal(targetGoal)
+            )
+
+        case .muscle:
+            let body = BodyAnalytics.analyze(training, asOf: now, calendar: calendar)
+            let aliases: [(String, [String])] = [
+                ("legs", ["quadriceps", "hamstrings", "glutes", "calves"]),
+                ("quad", ["quadriceps"]), ("hamstring", ["hamstrings"]), ("glute", ["glutes"]), ("calf", ["calves"]), ("calves", ["calves"]),
+                ("chest", ["chest"]), ("pectoral", ["chest"]),
+                ("back", ["lats", "rhomboids", "traps", "spinalErectors"]), ("lat", ["lats"]),
+                ("shoulder", ["frontDelts", "sideDelts", "rearDelts"]), ("delt", ["frontDelts", "sideDelts", "rearDelts"]),
+                ("arm", ["biceps", "triceps", "forearms"]), ("bicep", ["biceps"]), ("tricep", ["triceps"]),
+                ("core", ["abdominals", "obliques"]), ("abs", ["abdominals"])
+            ]
+            let matchedKeys = aliases.first(where: { q.contains($0.0) })?.1 ?? []
+            let reports = matchedKeys.compactMap { key -> String? in
+                guard let est = body[key], let pct = est.recoveryPercent else { return nil }
+                let label = ActivityAnatomy.names[key] ?? key
+                let hours = (est.estimatedHours ?? 0) > 0 ? " (~\(est.estimatedHours ?? 0)h to 90%)" : " (ready)"
+                return "• \(label): \(pct)% est. recovery\(hours), \(ActivityUnits.number(est.direct + est.indirect)) weighted sets this week"
+            }
+            if !reports.isEmpty {
+                return .init(text: "Estimated muscle recovery from your logged sets:\n\n" + reports.joined(separator: "\n") + "\n\nThese are training-load heuristics—use soreness and energy alongside them.")
+            }
+            return .init(text: "No recent logged sets found for that muscle group yet. Once you confirm sets targeting those muscles, I'll estimate their recovery and weekly volume here.")
+
         case .progress:
             guard let last = training.history.max(by: { $0.startedAt < $1.startedAt }) else {
                 return .init(text: "Your training history starts with your first confirmed set and finished session. Once you log workouts, I'll track volume, streaks, and personal records here.")
@@ -229,10 +276,24 @@ enum CoachEngine {
             return .init(text: "You've logged \(training.history.count) completed sessions and \(index.records.count) exercise records, with a current streak of \(streak.current) active days.\n\nLatest session: \(last.title) on \(last.startedAt.formatted(date: .abbreviated, time: .omitted)) (\(last.sets.count) confirmed sets).")
 
         case .fuel:
-            if let idea = data.nutrition.mealIdea(on: now) {
-                return .init(text: "\(idea.name)\n\n\(idea.ingredients)\n\n\(idea.preparation) Check ingredient labels against your restrictions.")
+            let todayNutrition = data.nutrition.summary(on: now, calendar: calendar)
+            if todayNutrition.foodCount > 0 || todayNutrition.waterML > 0 {
+                var lines: [String] = []
+                if let kcal = todayNutrition.nutrients.energyKcal { lines.append("Calories: \(Int(kcal.rounded())) kcal") }
+                if let p = todayNutrition.nutrients.proteinGrams { lines.append("Protein: \(ActivityUnits.number(p)) g") }
+                if let c = todayNutrition.nutrients.carbohydrateGrams { lines.append("Carbs: \(ActivityUnits.number(c)) g") }
+                if let f = todayNutrition.nutrients.fatGrams { lines.append("Fat: \(ActivityUnits.number(f)) g") }
+                if todayNutrition.waterML > 0 {
+                    lines.append("Water: \(NutritionView.waterText(todayNutrition.waterML, metric: data.preferences.metric))")
+                }
+                let summaryLine = lines.isEmpty ? "\(todayNutrition.foodCount) foods logged today." : lines.joined(separator: " · ")
+                let ideaNote = data.nutrition.mealIdea(on: now).map { "\n\nNext meal idea: \($0.name) (\($0.ingredients))." } ?? ""
+                return .init(text: "Today's logged fueling (\(todayNutrition.foodCount) items):\n\(summaryLine)\(ideaNote)")
             }
-            return .init(text: "Choose a familiar meal that fits your dietary preferences and stay hydrated around training. Save favorite combinations in Nutrient → Food library.")
+            if let idea = data.nutrition.mealIdea(on: now) {
+                return .init(text: "Nothing logged in Nutrient yet today.\n\nIdea: \(idea.name)\n\(idea.ingredients)\n\(idea.preparation)")
+            }
+            return .init(text: "Choose a familiar meal that fits your dietary preferences and stay hydrated around training. Log meals quickly in the Nutrient tab.")
 
         case .shorten:
             guard let next else { return reply(.plan, question: question, data: data, now: now) }
@@ -277,7 +338,31 @@ enum CoachEngine {
             return .init(text: "For pain, symptoms, or an injury, pause the aggravating activity and consult a qualified clinician. I can help you adapt your schedule around movement restrictions or keep tracking recovery and fueling.")
 
         case .help:
-            return .init(text: "Ask about today's workout, your weekly plan, exercise technique, or your progress. I can also shorten a session, swap an exercise, switch to bodyweight equipment, or reschedule a workout day.")
+            return .init(text: "Ask about today's workout, your weekly plan, muscle recovery, logged nutrition, or exercise technique. I can also shorten a session, swap an exercise, switch equipment, prioritize a goal, or reschedule a workout day.")
         }
+    }
+
+    static func contextBrief(data: AppData, now: Date = Date()) -> String {
+        let training = data.training
+        let program = training.programSummary(now: now)
+        let readiness = data.activity.readiness(on: now, training: training)
+        let nutrition = data.nutrition.summary(on: now)
+        let next = training.plan.first { $0.date >= Calendar.current.startOfDay(for: now) }
+        var lines: [String] = [
+            "Program: \(program.name), Week \(program.currentWeek)/\(program.totalWeeks), \(program.completedThisWeek)/\(program.targetThisWeek) workouts complete this week.",
+            "Completed sessions total: \(training.history.count).",
+            "Active location: \(training.profile.locations.first { $0.id == training.profile.locationID }?.name ?? "Bodyweight")."
+        ]
+        if let next {
+            let names = next.items.compactMap { training.exercise(id: $0.exerciseID)?.name }.joined(separator: ", ")
+            lines.append("Next workout: \(next.title) (\(next.minutes) min) — \(names).")
+        }
+        if let r = readiness.score { lines.append("Estimated readiness: \(r)%.") }
+        if nutrition.foodCount > 0 {
+            let kcal = nutrition.nutrients.energyKcal.map { "\(Int($0.rounded())) kcal" } ?? "unknown kcal"
+            let prot = nutrition.nutrients.proteinGrams.map { "\(ActivityUnits.number($0)) g protein" } ?? "unknown protein"
+            lines.append("Nutrition today: \(nutrition.foodCount) foods (\(kcal), \(prot)).")
+        }
+        return lines.joined(separator: "\n")
     }
 }

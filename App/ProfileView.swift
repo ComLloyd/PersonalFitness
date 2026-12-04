@@ -21,6 +21,7 @@ struct OnboardingView: View {
                 }
                 Section {
                     PreferenceSwitch(title: "Use metric units", key: \.metric)
+                    NavigationLink("Audio coaching") { AudioCoachSettingsView() }
                     NavigationLink("Reminders") { ReminderSettings() }
                 }
                 Section {
@@ -67,6 +68,7 @@ struct ProfileView: View {
                 PreferenceSwitch(title: "Show levels and milestones", key: \.showLevels)
             }
             Section("Preferences") {
+                NavigationLink("Audio coaching") { AudioCoachSettingsView() }
                 NavigationLink("Reminders and live workout") { ReminderSettings() }
                 NavigationLink("Coach and privacy") { CoachSettings() }
             }

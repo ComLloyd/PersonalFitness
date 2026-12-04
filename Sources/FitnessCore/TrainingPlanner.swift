@@ -209,6 +209,14 @@ public extension TrainingState {
         refreshPlan(now: now, calendar: calendar)
         return true
     }
+
+    /// Deterministically projects a future week's training schedule without mutating current state.
+    func projectedPlan(forWeekStarting weekStart: Date, calendar: Calendar = .current) -> [TrainingPlanDay] {
+        var copy = self
+        copy.overrides = [:]
+        copy.refreshPlan(now: weekStart, calendar: calendar, context: TrainingContext())
+        return copy.plan
+    }
 }
 
 struct TrainingOverride: Codable, Equatable {

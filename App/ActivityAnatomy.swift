@@ -139,14 +139,14 @@ enum ActivityAnatomy {
                 ("forearms", [48, 172, 41, 188, 33, 214, 28, 236, 35, 238, 49, 212, 57, 178]),
                 // External obliques & serratus flank
                 ("obliques", [82, 132, 95, 138, 100, 162, 102, 190, 96, 206, 86, 192, 84, 164]),
-                // Hip flexors / TFL wedge
-                ("hipFlexors", [88, 202, 101, 212, 112, 236, 108, 250, 96, 236, 82, 220]),
-                // Hip abductors outer crest
-                ("abductors", [81, 216, 74, 232, 71, 254, 78, 266, 86, 240, 90, 226]),
-                // Quadriceps (vastus lateralis + rectus femoris + vastus medialis sweep)
-                ("quadriceps", [82, 236, 97, 248, 106, 274, 102, 314, 95, 340, 86, 344, 76, 322, 72, 284, 74, 254]),
-                // Hip adductors medial thigh
-                ("adductors", [112, 246, 117, 268, 112, 304, 103, 332, 100, 312, 106, 276]),
+                // Hip flexors / TFL wedge (cleanly above quads)
+                ("hipFlexors", [89, 204, 102, 211, 110, 226, 104, 234, 91, 224, 83, 214]),
+                // Hip abductors outer crest (cleanly lateral to hip flexors & quads)
+                ("abductors", [81, 218, 74, 232, 72, 250, 77, 256, 82, 236, 85, 225]),
+                // Quadriceps (cleanly below hip flexors, medial to abductors, lateral to adductors)
+                ("quadriceps", [86, 236, 99, 245, 104, 274, 100, 314, 94, 340, 86, 344, 77, 322, 74, 286, 78, 256]),
+                // Hip adductors medial thigh (cleanly medial to quads)
+                ("adductors", [110, 240, 117, 260, 113, 298, 106, 324, 103, 304, 106, 268]),
                 // Tibialis anterior lateral shin
                 ("tibialis", [86, 356, 96, 358, 98, 392, 93, 428, 89, 450, 83, 448, 82, 416, 80, 382])
             ]

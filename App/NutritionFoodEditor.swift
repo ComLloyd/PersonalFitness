@@ -101,15 +101,16 @@ struct NutritionFoodEditor: View {
             }
             Section {
                 quantityField("Label amount", text: $reference)
-                ForEach(NutritionMetric.allCases.filter { $0 != .energy || store.data.nutrition.preferences.showsEnergy }) { metric in
-                    LabeledContent("\(metric.rawValue) (\(metric.unit))") {
+                let orderedMetrics: [NutritionMetric] = [.energy, .protein, .carbohydrate, .fat, .fiber, .sodium]
+                ForEach(orderedMetrics.filter { $0 != .energy || store.data.nutrition.preferences.showsEnergy }) { metric in
+                    LabeledContent("\(metric == .energy ? "Calories" : metric.rawValue) (\(metric.unit))") {
                         TextField("Unknown", text: Binding(get: { fields[metric] ?? "" }, set: { fields[metric] = $0 }))
                             .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                             .accessibilityLabel("\(metric.rawValue) per label amount, \(metric.unit)")
                     }
                 }
             } header: { Text("Optional nutrition label") } footer: {
-                Text("Enter values for the label amount in \(food.unit.rawValue). Leave missing values blank. Check the label’s weight or volume on packaged foods.")
+                Text("Enter values per \(food.unit.rawValue). Leave unknown fields blank.")
             }
             Section {
                 if purpose == .log || purpose == .edit {
@@ -123,6 +124,7 @@ struct NutritionFoodEditor: View {
                 if failed { Text("This change could not be saved. Check the amounts and try again.").foregroundStyle(.red) }
             }
         }
+        .darkListStyle()
         .navigationTitle(purpose == .ingredient ? "Recipe ingredient" : "Review food")
         .navigationBarTitleDisplayMode(.inline)
     }

@@ -39,6 +39,7 @@ struct NutritionLibrary: View {
                 }
             }
         }
+        .darkListStyle()
         .navigationTitle("Food library")
         .sheet(isPresented: $creatingFood) {
             NavigationStack {
@@ -102,6 +103,7 @@ struct NutritionRecipeEditor: View {
             }.disabled(!draft.isValid)
             if failed { Text("The recipe could not be saved.").foregroundStyle(.red) }
         }
+        .darkListStyle()
         .navigationTitle("Meal or recipe").navigationBarTitleDisplayMode(.inline)
         .nutritionCancel { dismiss() }
         .sheet(isPresented: $addingIngredient) {

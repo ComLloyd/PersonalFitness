@@ -51,6 +51,7 @@ struct TrainingCustomView: View {
                 TextField("Common mistake or form cue", text: $cue, axis: .vertical)
             }
         }
+        .darkListStyle()
         .navigationTitle("Create exercise")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

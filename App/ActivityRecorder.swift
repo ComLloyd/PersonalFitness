@@ -188,7 +188,7 @@ struct ActivityLogView: View {
             if !error.isEmpty { Text(error).foregroundStyle(.red) }
             if !route || gps.end != nil { Button("Save activity") { save() } }
             if gps.start != nil { Button("Discard recording", role: .destructive) { discard = true } }
-        }.navigationTitle("Log activity")
+        }.darkListStyle().navigationTitle("Log activity")
         .interactiveDismissDisabled(gps.start != nil)
         .toolbar {
             if gps.start == nil { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }

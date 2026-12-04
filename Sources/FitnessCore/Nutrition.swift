@@ -284,6 +284,19 @@ public struct NutritionState: Codable {
         }
     }
 
+    public func recentFoods(limit: Int = 20) -> [NutritionFood] {
+        var seen = Set<String>()
+        var results: [NutritionFood] = []
+        for entry in entries.sorted(by: { $0.date > $1.date }) {
+            let key = entry.portion.food.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if seen.insert(key).inserted {
+                results.append(entry.portion.food)
+                if results.count >= limit { break }
+            }
+        }
+        return results
+    }
+
     public func summary(on date: Date, calendar: Calendar = .current) -> NutritionDaySummary {
         NutritionDaySummary(date: calendar.startOfDay(for: date),
             entries: entries.filter { calendar.isDate($0.date, inSameDayAs: date) },
