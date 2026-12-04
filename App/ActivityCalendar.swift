@@ -163,7 +163,7 @@ struct ActivityDayDetail: View {
             }
             let marks = index.records.filter { Calendar.current.isDate($0.date, inSameDayAs: date) }
             if !marks.isEmpty {
-                Section("Personal records") { ForEach(marks) { mark in Text("\(mark.name) · \(ActivityUnits.number(mark.value)) \(mark.unit)") } }
+                Section("Personal records") { ForEach(marks) { mark in Text("\(mark.name) · \(ActivityUnits.performance(mark.value, unit: mark.unit, metric: store.data.preferences.metric))") } }
             }
             Section("Health") {
                 ActivityHealthRows(day: store.data.activity.health(on: day))
@@ -242,4 +242,3 @@ struct ActivityRecordDetail: View {
         }
     }
 }
-

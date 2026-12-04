@@ -16,6 +16,25 @@ enum ActivityUnits {
         "\(number(metric ? kg : kg * 2.20462)) \(metric ? "kg" : "lb")"
     }
     static func number(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(0...1))) }
+    static func performanceValue(_ value: Double, unit: String, metric: Bool) -> Double {
+        guard !metric else { return value }
+        switch unit {
+        case "km/h": return value / 1.609344
+        case "kg estimated 1RM": return value * 2.20462
+        default: return value
+        }
+    }
+    static func performanceUnit(_ unit: String, metric: Bool) -> String {
+        guard !metric else { return unit }
+        switch unit {
+        case "km/h": return "mph"
+        case "kg estimated 1RM": return "lb estimated 1RM"
+        default: return unit
+        }
+    }
+    static func performance(_ value: Double, unit: String, metric: Bool) -> String {
+        number(performanceValue(value, unit: unit, metric: metric)) + " " + performanceUnit(unit, metric: metric)
+    }
     static func pace(_ seconds: Double, meters: Double, metric: Bool) -> String {
         guard meters > 0 else { return "—" }
         let perUnit = Int((seconds / meters * (metric ? 1000 : 1609.344)).rounded())
@@ -71,29 +90,42 @@ final class ActivityLocationRecorder: NSObject, ObservableObject, CLLocationMana
         UIApplication.shared.isIdleTimerDisabled = previousIdleTimer
         end = .now
     }
-    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        if waiting, manager.authorizationStatus != .notDetermined { waiting = false; begin() }
-        if manager.authorizationStatus == .denied || manager.authorizationStatus == .restricted {
-            finish()
-            message = "Location access is unavailable. You can save elapsed time."
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        let status = manager.authorizationStatus
+        Task { @MainActor in
+            if waiting, status != .notDetermined { waiting = false; begin() }
+            if status == .denied || status == .restricted {
+                finish()
+                message = "Location access is unavailable. You can save elapsed time."
+            }
         }
     }
-    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        message = error.localizedDescription
+    nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        let description = error.localizedDescription
+        Task { @MainActor in
+            message = description
+        }
     }
-    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard let start, end == nil else { return }
-        for location in locations where location.timestamp >= start && location.horizontalAccuracy >= 0 && location.horizontalAccuracy <= 40 {
-            let fix = RouteFix(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude,
-                               altitude: (0...12).contains(location.verticalAccuracy) ? location.altitude : nil, time: location.timestamp)
-            if let previous = points.last {
-                let seconds = fix.time.timeIntervalSince(previous.time)
-                let segment = previous.distance(to: fix)
-                guard seconds > 0, segment >= 3, segment / seconds < 40 else { continue }
-                meters += segment
+    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        let samples = locations.map {
+            (lat: $0.coordinate.latitude, lon: $0.coordinate.longitude,
+             hAcc: $0.horizontalAccuracy, vAcc: $0.verticalAccuracy,
+             alt: $0.altitude, time: $0.timestamp)
+        }
+        Task { @MainActor in
+            guard let start, end == nil else { return }
+            for sample in samples where sample.time >= start && sample.hAcc >= 0 && sample.hAcc <= 40 {
+                let fix = RouteFix(latitude: sample.lat, longitude: sample.lon,
+                                   altitude: (0...12).contains(sample.vAcc) ? sample.alt : nil, time: sample.time)
+                if let previous = points.last {
+                    let seconds = fix.time.timeIntervalSince(previous.time)
+                    let segment = previous.distance(to: fix)
+                    guard seconds > 0, segment >= 3, segment / seconds < 40 else { continue }
+                    meters += segment
+                }
+                points.append(fix)
+                message = nil
             }
-            points.append(fix)
-            message = nil
         }
     }
 }

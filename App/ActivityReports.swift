@@ -70,7 +70,7 @@ struct ActivityReports: View {
                 Section("Exercise performance") { ForEach(exercises) { ex in NavigationLink(ex.name) { ActivityExerciseDetail(exercise: ex) } } }
             }
             if !marks.isEmpty {
-                Section("Personal records") { ForEach(marks.reversed()) { mark in VStack(alignment: .leading) { Text(mark.name); Text("\(ActivityUnits.number(mark.value)) \(mark.unit) · \(mark.date.formatted(.dateTime.month(.abbreviated).day()))").font(.caption).foregroundStyle(.secondary) } } }
+                Section("Personal records") { ForEach(marks.reversed()) { mark in VStack(alignment: .leading) { Text(mark.name); Text("\(ActivityUnits.performance(mark.value, unit: mark.unit, metric: metric)) · \(mark.date.formatted(.dateTime.month(.abbreviated).day()))").font(.caption).foregroundStyle(.secondary) } } }
             }
         }.navigationTitle("Progress reports")
     }
@@ -112,7 +112,9 @@ struct ActivityExerciseDetail: View {
     var body: some View {
         let index = ActivityIndex(training: store.data.training, activity: store.data.activity)
         let points = index.performance[exercise.id] ?? []
-        let unit = ActivityIndex.performanceUnit(exercise)
+        let sourceUnit = ActivityIndex.performanceUnit(exercise)
+        let metric = store.data.preferences.metric
+        let unit = ActivityUnits.performanceUnit(sourceUnit, metric: metric)
         List {
             Section("Technique") {
                 Text(exercise.instructions)
@@ -122,12 +124,12 @@ struct ActivityExerciseDetail: View {
             Section("Best confirmed set per session") {
                 if !points.isEmpty {
                     Chart(points) { p in
-                        LineMark(x: .value("Date", p.date), y: .value(unit, p.value)).foregroundStyle(.teal)
-                        PointMark(x: .value("Date", p.date), y: .value(unit, p.value)).foregroundStyle(p.isRecord ? .orange : .teal)
+                        LineMark(x: .value("Date", p.date), y: .value(unit, ActivityUnits.performanceValue(p.value, unit: sourceUnit, metric: metric))).foregroundStyle(.teal)
+                        PointMark(x: .value("Date", p.date), y: .value(unit, ActivityUnits.performanceValue(p.value, unit: sourceUnit, metric: metric))).foregroundStyle(p.isRecord ? .orange : .teal)
                     }.frame(height: 160)
                     ForEach(points.reversed()) { p in
                         NavigationLink { ActivityDayDetail(date: p.date) } label: {
-                            LabeledContent(p.date.formatted(date: .abbreviated, time: .omitted), value: "\(ActivityUnits.number(p.value)) \(unit)")
+                            LabeledContent(p.date.formatted(date: .abbreviated, time: .omitted), value: ActivityUnits.performance(p.value, unit: sourceUnit, metric: metric))
                         }
                     }
                 } else { Text("No comparable sets logged.").foregroundStyle(.secondary) }

@@ -111,7 +111,7 @@ struct TodayView: View {
             if !recent.isEmpty {
                 Section("Recent records") { ForEach(recent.reversed()) { mark in
                     NavigationLink { ActivityDayDetail(date: mark.date) } label: {
-                        VStack(alignment: .leading) { Text(mark.name); Text("\(ActivityUnits.number(mark.value)) \(mark.unit)").font(.caption).foregroundStyle(.secondary) }
+                        VStack(alignment: .leading) { Text(mark.name); Text(ActivityUnits.performance(mark.value, unit: mark.unit, metric: store.data.preferences.metric)).font(.caption).foregroundStyle(.secondary) }
                     }
                 } }
             }

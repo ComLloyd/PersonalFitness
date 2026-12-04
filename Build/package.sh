@@ -14,7 +14,7 @@ ditto "$out/derived/Build/Products/Release-iphoneos/PersonalFitness.app" "$app"
 if [[ "$variant" == Enhanced ]]; then
   codesign --force --sign - "$app/PlugIns/WorkoutLive.appex"
   codesign --force --sign - --entitlements Build/Health.entitlements "$app"
-  codesign -d --entitlements - "$app" | plutil -extract com.apple.developer.healthkit raw -o - - >/dev/null || codesign -d --entitlements - "$app" | grep -q 'com.apple.developer.healthkit'
+  codesign -d --entitlements :- "$app" | plutil -extract com.apple.developer.healthkit raw -o - - >/dev/null || codesign -d --entitlements - "$app" | grep -q 'com.apple.developer.healthkit'
 else
   test ! -d "$app/PlugIns/WorkoutLive.appex"
   codesign --force --sign - "$app"
