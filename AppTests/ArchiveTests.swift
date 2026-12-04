@@ -44,4 +44,20 @@ final class ArchiveTests: XCTestCase {
         XCTAssertLessThanOrEqual(try XCTUnwrap(model.training.plan.first?.minutes), 5)
         XCTAssertTrue(model.training.history.isEmpty)
     }
+
+    func testArchiveRejectsInvalidNutritionRestoreAtomically() throws {
+        let db = try LocalDatabase(url: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        var clean = AppData()
+        clean.preferences.onboarded = true
+        try db.save(clean)
+        var document = try XCTUnwrap(JSONSerialization.jsonObject(with: try Archive.encode(clean)) as? [String: Any])
+        var dataObj = try XCTUnwrap(document["data"] as? [String: Any])
+        var nutritionObj = try XCTUnwrap(dataObj["nutrition"] as? [String: Any])
+        nutritionObj["water"] = [["id": UUID().uuidString, "milliliters": -50, "date": 0]]
+        dataObj["nutrition"] = nutritionObj
+        document["data"] = dataObj
+        let corrupt = try JSONSerialization.data(withJSONObject: document)
+        XCTAssertThrowsError(try db.restore(corrupt))
+        XCTAssertTrue(try XCTUnwrap(db.load()).preferences.onboarded)
+    }
 }

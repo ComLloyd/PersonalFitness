@@ -88,9 +88,10 @@ public struct NutritionView: View {
             }
             let drinks = state.water.filter { Calendar.current.isDate($0.date, inSameDayAs: date) }.sorted { $0.date < $1.date }
             if !drinks.isEmpty {
-                Section("Water · \(NutritionFoodEditor.string(summary.waterML)) mL logged") {
+                let metric = store.data.preferences.metric
+                Section("Water · \(Self.waterText(summary.waterML, metric: metric)) logged") {
                     ForEach(drinks) { drink in
-                        LabeledContent(drink.date.formatted(date: .omitted, time: .shortened), value: "\(NutritionFoodEditor.string(drink.milliliters)) mL")
+                        LabeledContent(drink.date.formatted(date: .omitted, time: .shortened), value: Self.waterText(drink.milliliters, metric: metric))
                             .swipeActions {
                                 Button(role: .destructive) { store.update { $0.nutrition.removeWater(id: drink.id) } } label: { Label("Delete", systemImage: "trash") }
                             }
@@ -119,9 +120,14 @@ public struct NutritionView: View {
                 }.nutritionCancel { loggingFood = false }
             }
         }
-        .sheet(isPresented: $loggingWater) { NavigationStack { NutritionWaterEditor(date: logTime) } }
+        .sheet(isPresented: $loggingWater) { NavigationStack { NutritionWaterEditor(date: logTime, metric: store.data.preferences.metric) } }
         .sheet(item: $editing) { entry in NavigationStack { NutritionEditEntry(entry: entry) } }
         .sheet(item: $savingMeal) { recipe in NavigationStack { NutritionRecipeEditor(recipe: recipe) } }
+    }
+
+    static func waterText(_ ml: Double, metric: Bool) -> String {
+        if metric { return "\(NutritionFoodEditor.string(ml.rounded())) mL" }
+        return "\((ml / 29.5735).formatted(.number.precision(.fractionLength(0...1)))) fl oz"
     }
 }
 
@@ -190,19 +196,34 @@ private struct NutritionHistory: View {
 private struct NutritionWaterEditor: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    let metric: Bool
     @State private var date: Date
-    @State private var amount = "250"
+    @State private var amount: String
     @State private var failed = false
-    init(date: Date) { _date = State(initialValue: date) }
+    init(date: Date, metric: Bool) {
+        self.metric = metric
+        _date = State(initialValue: date)
+        _amount = State(initialValue: metric ? "250" : "8")
+    }
+    private var presets: [Int] { metric ? [250, 500, 750] : [8, 16, 24] }
     var body: some View {
         Form {
-            LabeledContent("Water (mL)") {
-                TextField("Amount", text: $amount).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+            Section {
+                LabeledContent(metric ? "Water (mL)" : "Water (fl oz)") {
+                    TextField("Amount", text: $amount).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                }
+                HStack(spacing: 8) {
+                    ForEach(presets, id: \.self) { preset in
+                        Button("\(preset) \(metric ? "mL" : "fl oz")") { amount = "\(preset)" }
+                            .buttonStyle(.bordered)
+                    }
+                }
+                DatePicker("Logged at", selection: $date, in: ...Date())
             }
-            DatePicker("Logged at", selection: $date, in: ...Date())
             Button("Log water") {
                 guard let value = NutritionFoodEditor.number(amount), value > 0 else { return }
-                if store.update({ $0.nutrition.addWater(milliliters: value, at: date) }) { dismiss() } else { failed = true }
+                let ml = metric ? value : value * 29.5735
+                if store.update({ $0.nutrition.addWater(milliliters: ml, at: date) }) { dismiss() } else { failed = true }
             }.disabled((NutritionFoodEditor.number(amount) ?? 0) <= 0)
             if failed { Text("Water could not be saved.").foregroundStyle(.red) }
         }.navigationTitle("Log water").navigationBarTitleDisplayMode(.inline).nutritionCancel { dismiss() }

@@ -40,10 +40,15 @@ struct CoachView: View {
                 }.onChange(of: turns.count) { _,_ in if let id = turns.last?.id { reader.scrollTo(id,anchor:.bottom) } }
             }
             HStack(alignment: .bottom) {
+                let emptyDraft = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 TextField("Ask your coach", text: $draft, axis: .vertical).lineLimit(1...4).textFieldStyle(.roundedBorder)
-                Button { Task { await ask(draft) } } label: { Image(systemName:"arrow.up.circle.fill").font(.title2) }.accessibilityLabel("Send on this device")
+                Button { Task { await ask(draft) } } label: { Image(systemName:"arrow.up.circle.fill").font(.title2) }
+                    .accessibilityLabel("Send on this device")
+                    .disabled(emptyDraft)
                 if CoachKey.read() != nil {
-                    Button { consent = true } label: { Image(systemName:"cloud") }.accessibilityLabel("Ask free cloud provider")
+                    Button { consent = true } label: { Image(systemName:"cloud") }
+                        .accessibilityLabel("Ask free cloud provider")
+                        .disabled(emptyDraft)
                 }
             }.disabled(busy).padding()
         }.navigationTitle("Coach").navigationBarTitleDisplayMode(.inline)

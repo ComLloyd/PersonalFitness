@@ -96,10 +96,13 @@ struct BodyView: View {
             }
         }.navigationTitle("Body")
         .navigationDestination(item: $selected) { key in MuscleDetail(key: key) }
+        .onChange(of: store.data.preferences.showLevels) { _, enabled in
+            if !enabled && mode == .levels { mode = .recovery }
+        }
     }
 }
 
-private struct MuscleDetail: View {
+struct MuscleDetail: View {
     @EnvironmentObject var store: AppStore
     let key: String
     var body: some View {

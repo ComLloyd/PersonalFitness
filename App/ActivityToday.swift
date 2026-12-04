@@ -74,14 +74,33 @@ struct TodayView: View {
                 let completed = Set(training.history.compactMap(\.planDate).map { calendar.startOfDay(for: $0) })
                 let done = scheduled.filter { completed.contains($0) }.count
                 if !scheduled.isEmpty {
-                    LabeledContent("Scheduled workouts", value: "\(done) of \(scheduled.count) complete")
-                    ProgressView(value: Double(done), total: Double(scheduled.count)).tint(.teal)
+                    VStack(alignment: .leading, spacing: 6) {
+                        LabeledContent("Scheduled workouts", value: "\(done) of \(scheduled.count) complete")
+                        ProgressView(value: Double(done), total: Double(scheduled.count)).tint(.teal)
+                    }.padding(.vertical, 2)
                 }
                 let streak = index.streak(asOf: now, recoveryDays: activity.recoveryDays)
                 if streak.current > 0 { LabeledContent("Consistency streak", value: "\(streak.current) active days") }
                 let total = index.summary(in: week)
                 if total.active { LabeledContent("Active time", value: ActivityUnits.time(total.seconds)) }
                 NavigationLink("View progress reports") { ActivityReports() }
+            }
+            let recovering = BodyAnalytics.analyze(training, asOf: now)
+                .compactMap { key, est -> (String, Int)? in
+                    guard let pct = est.recoveryPercent, pct < 80 else { return nil }
+                    return (key, pct)
+                }
+                .sorted { $0.1 < $1.1 }
+            if !recovering.isEmpty {
+                Section {
+                    ForEach(Array(recovering.prefix(3)), id: \.0) { key, pct in
+                        NavigationLink { MuscleDetail(key: key) } label: {
+                            LabeledContent(ActivityAnatomy.names[key] ?? key, value: "\(pct)% est. recovery")
+                        }
+                    }
+                } header: { Text("Recovery insights") } footer: {
+                    Text("Estimated from recent confirmed sets. Use soreness and energy alongside these values.")
+                }
             }
             if health.hasValues || index.day(now).activities > 0 {
                 Section("Activity & recovery") {

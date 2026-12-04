@@ -24,6 +24,7 @@ struct ActivityView: View {
     @State private var period = ActivityPeriod.month
     @State private var date = Date()
     @State private var mode = ActivityColorMetric.duration
+    @State private var selectedDay: Date?
     private let calendar = Calendar.current
     var body: some View {
         let index = ActivityIndex(training: store.data.training, activity: store.data.activity)
@@ -37,7 +38,9 @@ struct ActivityView: View {
                 Picker("Period", selection: $period) { ForEach(ActivityPeriod.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
                 ActivityPeriodHeader(period: period, date: $date)
                 Picker("Color by", selection: $mode) { ForEach(ActivityColorMetric.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
-                ActivityHeatmap(index: index, period: period, date: date, mode: mode)
+                ActivityHeatmap(index: index, period: period, date: date, mode: mode, metric: store.data.preferences.metric) { day in
+                    selectedDay = day
+                }
             }
             Section("Consistency") {
                 LabeledContent("Current streak", value: "\(streak.current) active days")
@@ -52,6 +55,7 @@ struct ActivityView: View {
                 }
             }
         }.navigationTitle("Activity")
+        .navigationDestination(item: $selectedDay) { day in ActivityDayDetail(date: day) }
         .sheet(isPresented: $log) { NavigationStack { ActivityLogView() } }
     }
 }
@@ -85,7 +89,8 @@ struct ActivityPeriodHeader: View {
 }
 
 private struct ActivityHeatmap: View {
-    let index: ActivityIndex, period: ActivityPeriod, date: Date, mode: ActivityColorMetric
+    let index: ActivityIndex, period: ActivityPeriod, date: Date, mode: ActivityColorMetric, metric: Bool
+    let onSelect: (Date) -> Void
     private var bounds: DateInterval { period.interval(date) }
     private var days: [Date] {
         let number = index.calendar.dateComponents([.day], from: bounds.start, to: bounds.end).day ?? 0
@@ -120,7 +125,7 @@ private struct ActivityHeatmap: View {
     private func cell(_ day: Date, max maximum: Double, year: Bool) -> some View {
         let amount = mode.amount(index.day(day))
         let future = day > Date()
-        return NavigationLink { ActivityDayDetail(date: day) } label: {
+        return Button { onSelect(day) } label: {
             ZStack {
                 RoundedRectangle(cornerRadius: year ? 4 : 7).fill(amount == 0 ? Color.secondary.opacity(future ? 0.035 : 0.1) : Color.teal.opacity(0.22 + 0.78 * sqrt(amount / Swift.max(maximum, 0.01))))
                 if !year {
@@ -130,7 +135,7 @@ private struct ActivityHeatmap: View {
             }.frame(minWidth: year ? 21 : 24, minHeight: year ? 21 : 34)
         }.buttonStyle(.plain).disabled(future)
         .accessibilityLabel(day.formatted(date: .complete, time: .omitted))
-        .accessibilityValue("\(ActivityUnits.number(amount)) \(mode == .duration ? "minutes" : mode == .volume ? "kilograms lifted" : "effort out of ten")")
+        .accessibilityValue(mode == .duration ? "\(ActivityUnits.number(amount)) minutes" : mode == .volume ? "\(ActivityUnits.weight(amount, metric: metric)) lifted" : "\(ActivityUnits.number(amount)) effort out of ten")
     }
 }
 

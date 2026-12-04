@@ -8,10 +8,11 @@ struct NutritionTrends: View {
     @State private var days = 7
     @State private var series = "Water"
     private var metric: NutritionMetric? { NutritionMetric(rawValue: series) }
-    private var unit: String { metric?.unit ?? (series == "Water" ? "mL" : "foods") }
+    private var useMetricUnits: Bool { store.data.preferences.metric }
+    private var unit: String { metric?.unit ?? (series == "Water" ? (useMetricUnits ? "mL" : "fl oz") : "foods") }
     private func value(_ day: NutritionDaySummary) -> Double? {
         if let metric { return day.nutrients[metric] }
-        if series == "Water" { return day.waterML > 0 ? day.waterML : nil }
+        if series == "Water" { return day.waterML > 0 ? (useMetricUnits ? day.waterML : day.waterML / 29.5735) : nil }
         return day.foodCount > 0 ? Double(day.foodCount) : nil
     }
     var body: some View {

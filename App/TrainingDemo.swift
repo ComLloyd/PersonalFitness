@@ -2,7 +2,10 @@ import SwiftUI
 
 /// Original side-view diagrams. Each pose is drawn in local coordinates, independent of network access.
 struct TrainingDemo: View {
-    static let supported: Set<String> = ["squat", "calf", "wall-push", "hip-hinge", "bridge"]
+    static let supported: Set<String> = [
+        "squat", "chair-squat", "calf", "wall-push", "pushup",
+        "hip-hinge", "bridge", "reverse-lunge", "plank"
+    ]
     let exerciseID: String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var playing = true
@@ -62,6 +65,28 @@ struct TrainingDemo: View {
             foot = point(97, 105); ankle = point(82, 102); knee = point(83 + 3*t, 80 + t)
             hip = point(81 - 18*t, 57 + 8*t); shoulder = point(82 + 5*t, 30 + 20*t)
             head = point(84 + 11*t, 16 + 27*t); elbow = point(84 + 5*t, 46 + 18*t); hand = point(84 + 5*t, 59 + 18*t)
+        case "pushup":
+            foot = point(28, 105); ankle = point(32, 100); knee = point(55, 92 + 4*t)
+            hip = point(77, 81 + 10*t); shoulder = point(106, 68 + 18*t)
+            head = point(120, 62 + 18*t); elbow = point(100 - 4*t, 86 + 6*t); hand = point(108, 105)
+        case "plank":
+            let breath = 1.5 * t
+            foot = point(28, 105); ankle = point(32, 100); knee = point(56, 94 + breath)
+            hip = point(79, 88 + breath); shoulder = point(108, 86 + breath)
+            head = point(122, 83 + breath); elbow = point(106, 104); hand = point(122, 105)
+        case "reverse-lunge":
+            let rearFoot = point(50 - 6*t, 105), rearKnee = point(62 - 4*t, 84 + 16*t)
+            foot = point(106, 105); ankle = point(95, 102); knee = point(98 + 4*t, 80 + 4*t)
+            hip = point(80 - 2*t, 56 + 20*t); shoulder = point(82 - 2*t, 29 + 20*t)
+            head = point(83 - 2*t, 15 + 20*t); elbow = point(85, 45 + 20*t); hand = point(88, 59 + 20*t)
+            line([rearFoot, rearKnee, hip], .accentColor.opacity(0.6), width: 4.5)
+        case "chair-squat":
+            line([point(48, 82), point(72, 82)], .secondary.opacity(0.5), width: 2.5)
+            line([point(50, 82), point(50, 108)], .secondary.opacity(0.45), width: 2)
+            line([point(70, 82), point(70, 108)], .secondary.opacity(0.45), width: 2)
+            foot = point(98, 105); ankle = point(84, 102); knee = point(85 + 10*t, 80 + 4*t)
+            hip = point(82 - 18*t, 56 + 23*t); shoulder = point(84 - 8*t, 30 + 23*t)
+            head = point(86 - 6*t, 16 + 23*t); elbow = point(88 + 6*t, 45 + 14*t); hand = point(94 + 14*t, 56 - 2*t)
         default:
             foot = point(95, 105); ankle = point(80, 102); knee = point(81 + 13*t, 79 + 6*t)
             hip = point(80 - 14*t, 55 + 21*t); shoulder = point(82 - 4*t, 29 + 24*t)

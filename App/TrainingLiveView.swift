@@ -147,7 +147,8 @@ private struct TrainingSetEditor: View {
         self.metric = metric
         self.expectedCount = expectedCount
         _reps = State(initialValue: item.reps)
-        _weight = State(initialValue: metric ? item.kg : item.kg / 0.45359237)
+        let initialWeight = metric ? item.kg : ((item.kg / 0.45359237) * 2).rounded() / 2
+        _weight = State(initialValue: initialWeight)
         _minutes = State(initialValue: item.seconds / 60)
         _seconds = State(initialValue: item.seconds % 60)
     }
@@ -180,11 +181,28 @@ private struct TrainingSetEditor: View {
                 }
             }.multilineTextAlignment(.trailing)
             Section {
-                Picker("Perceived effort", selection: $effort) {
-                    Text("Choose effort").tag(nil as Int?)
-                    ForEach(1...10, id: \.self) { level in Text("\(level) / 10").tag(Optional(level)) }
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 8) {
+                    ForEach(1...10, id: \.self) { level in
+                        Button {
+                            effort = level
+                        } label: {
+                            Text("\(level)")
+                                .font(.headline.monospacedDigit())
+                                .frame(maxWidth: .infinity, minHeight: 38)
+                                .background(effort == level ? Color.accentColor : Color.secondary.opacity(0.14),
+                                            in: RoundedRectangle(cornerRadius: 8))
+                                .foregroundStyle(effort == level ? Color.white : Color.primary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Effort \(level) of 10")
+                        .accessibilityAddTraits(effort == level ? .isSelected : [])
+                    }
                 }
-            } footer: { Text("1 is very easy, 5 is moderate and 10 is your maximum effort.") }
+                .padding(.vertical, 4)
+            } header: { Text("Perceived effort") } footer: {
+                Text(effort == nil ? "Tap a rating from 1 (very easy) to 10 (maximum effort) to confirm this set."
+                                   : "Rated \(effort ?? 0) of 10 · 1 is very easy, 5 is moderate, 10 is maximum effort.")
+            }
         }
         .navigationTitle("Confirm set \(expectedCount + 1)")
         .toolbar {
