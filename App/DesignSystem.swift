@@ -135,7 +135,7 @@ struct IntensityBars: View {
             ForEach(1...4, id: \.self) { level in
                 RoundedRectangle(cornerRadius: 1.5, style: .continuous)
                     .fill(level <= intensity.bars ? Theme.mint : Color.white.opacity(0.20))
-                    .frame(width: 3, height: CGFloat(5 + level * 2.5))
+                    .frame(width: 3, height: CGFloat(5.0 + Double(level) * 2.5))
             }
         }
         .accessibilityHidden(true)
