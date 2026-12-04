@@ -312,7 +312,7 @@ struct AudioCoachSettingsView: View {
     var body: some View {
         let voices = WorkoutAudioCoach.availableVoices()
         Form {
-            Section("Master & voice") {
+            Section {
                 Toggle("Master audio", isOn: Binding(get: { prefs.masterEnabled }, set: { v in updateAudio { $0.masterEnabled = v } }))
                 Toggle("Voice coaching", isOn: Binding(get: { prefs.enabled }, set: { v in updateAudio { $0.enabled = v } }))
                 Toggle("Guided repetition counting", isOn: Binding(get: { prefs.guidedRepPacing }, set: { v in updateAudio { $0.guidedRepPacing = v } }))
@@ -320,6 +320,8 @@ struct AudioCoachSettingsView: View {
                 Picker("Coaching frequency", selection: Binding(get: { prefs.frequency }, set: { v in updateAudio { $0.frequency = v } })) {
                     ForEach(CoachingFrequency.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
+            } header: {
+                Text("Master & voice")
             } footer: {
                 Text("Spoken cues duck music briefly and play over Bluetooth headphones completely offline. Optional motion rep assist estimates repetitions from iPhone movement and always requires your confirmation before saving.")
             }
