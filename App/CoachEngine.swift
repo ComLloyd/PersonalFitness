@@ -114,6 +114,12 @@ indirect enum CoachEdit: Equatable {
 
     func apply(to state: inout TrainingState) -> Bool {
         switch self {
+        case .compound(let edits, _):
+            var any = false
+            for edit in edits {
+                if edit.apply(to: &state) { any = true }
+            }
+            return any
         case .shorten(let day, let minutes):
             guard day == state.plan.first?.date else { return false }
             return state.shortenNextSession(to: minutes)

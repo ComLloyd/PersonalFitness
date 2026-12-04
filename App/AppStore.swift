@@ -49,7 +49,7 @@ final class AppStore: ObservableObject {
         guard FileManager.default.fileExists(atPath: legacyURL.path) else { return false }
         if let legacyDB = try? LocalDatabase(url: legacyURL),
            let loaded = try? legacyDB.load() {
-            return loaded.preferences.onboarded || !loaded.training.history.isEmpty || !loaded.nutrition.meals.isEmpty
+            return loaded.preferences.onboarded || !loaded.training.history.isEmpty || !loaded.nutrition.entries.isEmpty
         }
         return false
     }
