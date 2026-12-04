@@ -21,6 +21,7 @@ struct AudioCoachPreferences: Codable, Equatable {
     var repCueSounds = true
     var hapticsEnabled = true
     var motionRepAssist = false
+    var musicDucking = true
 
     init() {}
 
@@ -38,6 +39,7 @@ struct AudioCoachPreferences: Codable, Equatable {
         repCueSounds = try c.decodeIfPresent(Bool.self, forKey: .repCueSounds) ?? true
         hapticsEnabled = try c.decodeIfPresent(Bool.self, forKey: .hapticsEnabled) ?? true
         motionRepAssist = try c.decodeIfPresent(Bool.self, forKey: .motionRepAssist) ?? false
+        musicDucking = try c.decodeIfPresent(Bool.self, forKey: .musicDucking) ?? true
     }
 }
 
@@ -58,6 +60,8 @@ struct Preferences: Codable {
     var reminderMinute = 0
     var deviceCoach = true
     var audioCoach = AudioCoachPreferences()
+    var favoriteTemplateIDs: Set<String> = []
+    var savedCollections: [String: [String]] = [:]
 
     init() {}
 
@@ -79,6 +83,8 @@ struct Preferences: Codable {
         reminderMinute = try c.decodeIfPresent(Int.self, forKey: .reminderMinute) ?? 0
         deviceCoach = try c.decodeIfPresent(Bool.self, forKey: .deviceCoach) ?? true
         audioCoach = try c.decodeIfPresent(AudioCoachPreferences.self, forKey: .audioCoach) ?? AudioCoachPreferences()
+        favoriteTemplateIDs = try c.decodeIfPresent(Set<String>.self, forKey: .favoriteTemplateIDs) ?? []
+        savedCollections = try c.decodeIfPresent([String: [String]].self, forKey: .savedCollections) ?? [:]
     }
 }
 

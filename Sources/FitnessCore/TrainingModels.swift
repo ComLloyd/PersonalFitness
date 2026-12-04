@@ -15,13 +15,13 @@ public enum TrainingMovement: String, CaseIterable, Codable {
     public var isStrength: Bool { !isEndurance && self != .mobility }
 }
 
-public enum TrainingGear: String, CaseIterable, Codable {
+public enum TrainingGear: String, CaseIterable, Codable, Sendable {
     case chair = "Stable chair", bench = "Workout bench", dumbbells = "Dumbbells"
     case kettlebell = "Kettlebell", barbell = "Barbell", rack = "Barbell rack", band = "Resistance band"
     case cable = "Cable machine", pullupBar = "Pull-up bar", bike = "Bicycle", step = "Stable step"
 }
 
-public enum TrainingExperience: String, CaseIterable, Codable {
+public enum TrainingExperience: String, CaseIterable, Codable, Sendable {
     case beginner = "Starting out", intermediate = "Regular training", advanced = "Experienced"
     public var rank: Int { Self.allCases.firstIndex(of: self) ?? 0 }
 }
@@ -148,7 +148,11 @@ public struct TrainingProfile: Codable, Equatable {
     public var goals: [TrainingGoal: Int] = [.general: 3]
     public var experience: TrainingExperience = .beginner
     public var weekdays: Set<Int> = [2, 4, 6]
+    public var unavailableWeekdays: Set<Int> = []
     public var maxMinutes = 35
+    public var dayMaxMinutes: [Int: Int] = [:]
+    public var dayLocationIDs: [Int: String] = [:]
+    public var programWeeksOverride: Int? = nil
     public var preferred: Set<String> = []
     public var excluded: Set<String> = []
     public var restricted: Set<TrainingMovement> = []
@@ -162,7 +166,42 @@ public struct TrainingProfile: Codable, Equatable {
     ]
     public var locationID = "bodyweight"
     public var gear: Set<TrainingGear> { locations.first { $0.id == locationID }?.equipment ?? [] }
+
+    public func minutes(forWeekday weekday: Int) -> Int {
+        let raw = dayMaxMinutes[weekday] ?? maxMinutes
+        return min(120, max(5, raw))
+    }
+
+    public func gear(forWeekday weekday: Int) -> Set<TrainingGear> {
+        let locID = dayLocationIDs[weekday] ?? locationID
+        return locations.first { $0.id == locID }?.equipment ?? gear
+    }
+
     public init() {}
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        goals = try c.decodeIfPresent([TrainingGoal: Int].self, forKey: .goals) ?? [.general: 3]
+        experience = try c.decodeIfPresent(TrainingExperience.self, forKey: .experience) ?? .beginner
+        weekdays = try c.decodeIfPresent(Set<Int>.self, forKey: .weekdays) ?? [2, 4, 6]
+        unavailableWeekdays = try c.decodeIfPresent(Set<Int>.self, forKey: .unavailableWeekdays) ?? []
+        maxMinutes = try c.decodeIfPresent(Int.self, forKey: .maxMinutes) ?? 35
+        dayMaxMinutes = try c.decodeIfPresent([Int: Int].self, forKey: .dayMaxMinutes) ?? [:]
+        dayLocationIDs = try c.decodeIfPresent([Int: String].self, forKey: .dayLocationIDs) ?? [:]
+        programWeeksOverride = try c.decodeIfPresent(Int.self, forKey: .programWeeksOverride)
+        preferred = try c.decodeIfPresent(Set<String>.self, forKey: .preferred) ?? []
+        excluded = try c.decodeIfPresent(Set<String>.self, forKey: .excluded) ?? []
+        restricted = try c.decodeIfPresent(Set<TrainingMovement>.self, forKey: .restricted) ?? []
+        baselineSquats = try c.decodeIfPresent(Int.self, forKey: .baselineSquats)
+        comfortableWalkMinutes = try c.decodeIfPresent(Int.self, forKey: .comfortableWalkMinutes)
+        locations = try c.decodeIfPresent([TrainingLocation].self, forKey: .locations) ?? [
+            TrainingLocation(id: "bodyweight", name: "Bodyweight"),
+            TrainingLocation(id: "home", name: "Home", equipment: [.chair, .band]),
+            TrainingLocation(id: "limited", name: "Limited gym", equipment: [.bench, .dumbbells, .band, .step]),
+            TrainingLocation(id: "gym", name: "Full gym", equipment: Set(TrainingGear.allCases))
+        ]
+        locationID = try c.decodeIfPresent(String.self, forKey: .locationID) ?? "bodyweight"
+    }
 }
 
 public struct TrainingContext: Codable, Equatable {

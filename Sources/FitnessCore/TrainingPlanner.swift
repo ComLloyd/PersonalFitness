@@ -6,6 +6,12 @@ public extension TrainingState {
         !profile.excluded.contains(e.id) && e.difficulty.rank <= profile.experience.rank
     }
 
+    func eligible(_ e: TrainingExercise, forWeekday weekday: Int) -> Bool {
+        let allowedGear = profile.gear(forWeekday: weekday)
+        return e.equipment.isSubset(of: allowedGear) && !profile.restricted.contains(e.movement) &&
+        !profile.excluded.contains(e.id) && e.difficulty.rank <= profile.experience.rank
+    }
+
     func substitutions(for id: String) -> [TrainingExercise] {
         guard let original = exercise(id: id) else { return [] }
         return exercises.filter { $0.id != id && eligible($0) && $0.movement == original.movement }.sorted {
@@ -25,10 +31,14 @@ public extension TrainingState {
         let programMeta = programSummary(now: now, calendar: calendar)
         let isDeloadWeek = programMeta.phase == .deload
         for offset in 0..<7 {
-            guard let day = calendar.date(byAdding: .day, value: offset, to: start),
-                  profile.weekdays.contains(calendar.component(.weekday, from: day)),
+            guard let day = calendar.date(byAdding: .day, value: offset, to: start) else { continue }
+            let weekday = calendar.component(.weekday, from: day)
+            guard profile.weekdays.contains(weekday),
+                  !profile.unavailableWeekdays.contains(weekday),
                   !history.contains(where: { calendar.isDate($0.planDate ?? $0.startedAt, inSameDayAs: day) })
             else { continue }
+            let dayAvailable = exercises.filter { eligible($0, forWeekday: weekday) }
+            let effectiveAvailable = dayAvailable.isEmpty ? available : dayAvailable
             let slot = sessionOrdinal(on: day, calendar: calendar)
             let goal = goals[slot % goals.count]
             let recentHard = history.contains { session in
@@ -53,7 +63,7 @@ public extension TrainingState {
             else if recentHard { reason = "Recent logged effort calls for less volume today." }
             else if adjacent { reason = "A lower-load day separates closely scheduled strength sessions." }
             else { reason = "\(programMeta.phase.rawValue) phase · selected from your goals, equipment, time and recent sets." }
-            let cap = min(120, max(5, profile.maxMinutes))
+            let cap = profile.minutes(forWeekday: weekday)
             var budget = easy ? max(5, cap * 55 / 100) : cap
             if todayStrain {
                 // Anchor a recovery adjustment to the workout this person would
@@ -65,10 +75,10 @@ public extension TrainingState {
                 }
             }
             let patterns = patterns(for: goal, slot: slot, easy: easy)
-            let scores = candidateScores(for: available, goal: goal, day: day, calendar: calendar)
+            let scores = candidateScores(for: effectiveAvailable, goal: goal, day: day, calendar: calendar)
             var chosen: [TrainingExercise] = []
             for group in patterns {
-                let choices = available.filter { e in
+                let choices = effectiveAvailable.filter { e in
                     group.contains(e.movement) && !chosen.contains(where: { $0.id == e.id }) &&
                     (goal != .bodyweight || e.equipment.isEmpty)
                 }
@@ -76,7 +86,7 @@ public extension TrainingState {
                     chosen.append(best)
                 }
             }
-            if chosen.isEmpty, let alternative = available.first(where: { $0.movement == .walk || $0.movement == .mobility }) {
+            if chosen.isEmpty, let alternative = effectiveAvailable.first(where: { $0.movement == .walk || $0.movement == .mobility }) {
                 chosen = [alternative]
             }
             var items: [TrainingPrescription] = []
@@ -186,7 +196,16 @@ public extension TrainingState {
         case .bodyweight: name = "Bodyweight Mastery"
         case .general: name = "Adaptive Fitness Block"
         }
-        let totalWeeks = profile.experience == .beginner ? 6 : 8
+        let computedWeeks: Int = {
+            if let override = profile.programWeeksOverride { return max(4, min(16, override)) }
+            switch (primary, profile.experience) {
+            case (.mobility, _), (.walking, .beginner): return 4
+            case (.running, .advanced), (.endurance, .advanced), (.muscle, .advanced): return 12
+            case (_, .beginner): return 6
+            default: return 8
+            }
+        }()
+        let totalWeeks = computedWeeks
         let earliest = history.map(\.startedAt).min() ?? now
         let weekDelta = max(0, (calendar.dateComponents([.day], from: calendar.startOfDay(for: earliest), to: calendar.startOfDay(for: now)).day ?? 0) / 7)
         let currentWeek = (weekDelta % totalWeeks) + 1

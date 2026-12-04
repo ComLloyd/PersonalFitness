@@ -47,9 +47,11 @@ final class WorkoutAudioCoach: NSObject, ObservableObject, AVSpeechSynthesizerDe
         }
     }
 
+    private var phraseIndex = 0
+
     func testSample() {
         AppSoundEngine.shared.play(.exerciseStart, prefs: preferences)
-        speak("Next up, push-ups. Ten repetitions. Three, two, one, begin.", urgent: true)
+        speak("Alright, let's get started. Next up, we've got ten controlled push-ups. Three, two, one, go.", urgent: true)
     }
 
     func stopAll() {
@@ -62,22 +64,47 @@ final class WorkoutAudioCoach: NSObject, ObservableObject, AVSpeechSynthesizerDe
         deactivateAudioSession()
     }
 
+    private func pick(_ variants: [String]) -> String {
+        guard !variants.isEmpty else { return "" }
+        let line = variants[phraseIndex % variants.count]
+        phraseIndex += 1
+        return line
+    }
+
     private func deliver(_ cue: GuidedCue) {
         switch cue {
         case .workoutIntro(let title, let count):
             AppSoundEngine.shared.play(.workoutStart, prefs: preferences)
             guard preferences.masterEnabled, preferences.enabled, preferences.frequency != .minimal else { return }
-            speak("Starting \(title). \(count) \(count == 1 ? "exercise" : "exercises") today.", urgent: false)
+            let intro = pick([
+                "Alright, let's get started with \(title). We've got \(count) \(count == 1 ? "movement" : "movements") lined up.",
+                "Welcome in. Today's session is \(title), \(count) \(count == 1 ? "exercise" : "exercises") total. Move with control.",
+                "Let's dive into \(title). \(count) \(count == 1 ? "exercise" : "exercises") ahead. Pace yourself and breathe."
+            ])
+            speak(intro, urgent: false)
 
         case .prepare(let name, let target, let reminder, let isNew):
             AppSoundEngine.shared.play(.confirm, prefs: preferences)
             guard preferences.masterEnabled, preferences.enabled else { return }
-            var parts = [isNew ? "Next up, \(name). \(target)." : "\(name), next set. \(target)."]
+            var parts: [String] = []
+            if isNew {
+                parts.append(pick([
+                    "Next up, we've got \(name), \(target).",
+                    "Moving into \(name). Aim for \(target).",
+                    "Up next is \(name), \(target)."
+                ]))
+            } else {
+                parts.append(pick([
+                    "Back to \(name), \(target).",
+                    "Next set of \(name). \(target).",
+                    "Round two on \(name), \(target)."
+                ]))
+            }
             if let reminder, !reminder.isEmpty, preferences.frequency == .detailed || (preferences.frequency == .standard && isNew) {
                 parts.append(reminder)
             }
             if preferences.frequency != .minimal {
-                parts.append("Get ready.")
+                parts.append(pick(["Get set.", "Find your position.", "Ready when you are."]))
             }
             speak(parts.joined(separator: " "), urgent: true)
 
@@ -90,7 +117,7 @@ final class WorkoutAudioCoach: NSObject, ObservableObject, AVSpeechSynthesizerDe
         case .begin:
             AppSoundEngine.shared.play(.exerciseStart, prefs: preferences)
             guard preferences.masterEnabled, preferences.enabled else { return }
-            speak("Begin.", urgent: true)
+            speak(pick(["Let's go.", "Begin.", "Here we go."]), urgent: true)
 
         case .repCount(let rep):
             AppSoundEngine.shared.play(.repPace, prefs: preferences)
@@ -102,7 +129,11 @@ final class WorkoutAudioCoach: NSObject, ObservableObject, AVSpeechSynthesizerDe
         case .timeRemaining(let seconds):
             AppSoundEngine.shared.play(.countdownTick, prefs: preferences)
             guard preferences.masterEnabled, preferences.enabled, preferences.frequency != .minimal else { return }
-            speak("\(seconds) seconds remaining.", urgent: false)
+            if seconds <= 5 {
+                speak("\(seconds) seconds left. You've got this.", urgent: false)
+            } else {
+                speak("\(seconds) seconds remaining. Stay steady.", urgent: false)
+            }
 
         case .setComplete:
             AppSoundEngine.shared.play(.exerciseFinish, prefs: preferences)
@@ -111,15 +142,26 @@ final class WorkoutAudioCoach: NSObject, ObservableObject, AVSpeechSynthesizerDe
             AppSoundEngine.shared.play(.recoveryStart, prefs: preferences)
             guard preferences.masterEnabled, preferences.enabled else { return }
             if let nextName {
-                speak("Rest for \(seconds) seconds. Next exercise, \(nextName).", urgent: true)
+                speak(pick([
+                    "Nice work. Take \(seconds) seconds to recover. \(nextName) is up next.",
+                    "Great set. Catch your breath for \(seconds) seconds before \(nextName).",
+                    "Solid effort. Rest \(seconds) seconds, then we're into \(nextName)."
+                ]), urgent: true)
             } else {
-                speak("Rest for \(seconds) seconds.", urgent: true)
+                speak(pick([
+                    "Nice work. Take \(seconds) seconds to recover.",
+                    "Great set. Breathe and rest for \(seconds) seconds."
+                ]), urgent: true)
             }
 
         case .workoutComplete:
             AppSoundEngine.shared.play(.workoutComplete, prefs: preferences)
             guard preferences.masterEnabled, preferences.enabled else { return }
-            speak("Workout complete. Strong work today.", urgent: true)
+            speak(pick([
+                "Workout complete. Strong work today.",
+                "That's a wrap. Really solid session today.",
+                "Session finished. Take a moment to breathe and hydrate."
+            ]), urgent: true)
         }
     }
 
@@ -130,14 +172,15 @@ final class WorkoutAudioCoach: NSObject, ObservableObject, AVSpeechSynthesizerDe
         }
         activateAudioSession()
         let utterance = AVSpeechUtterance(string: text)
-        utterance.rate = Float(max(0.38, min(0.62, preferences.speakingRate)))
+        utterance.rate = Float(max(0.40, min(0.58, preferences.speakingRate)))
+        utterance.pitchMultiplier = 1.02
         utterance.volume = Float(max(0.0, min(1.0, preferences.speechVolume)))
         utterance.preUtteranceDelay = 0.02
         utterance.postUtteranceDelay = 0.04
         if let id = preferences.voiceIdentifier, let chosen = AVSpeechSynthesisVoice(identifier: id) {
             utterance.voice = chosen
         } else {
-            utterance.voice = AVSpeechSynthesisVoice(language: Locale.current.identifier) ?? AVSpeechSynthesisVoice(language: "en-US")
+            utterance.voice = Self.bestDefaultVoice()
         }
         isSpeaking = true
         synthesizer.speak(utterance)
@@ -182,7 +225,10 @@ final class WorkoutAudioCoach: NSObject, ObservableObject, AVSpeechSynthesizerDe
     private func activateAudioSession() {
         let session = AVAudioSession.sharedInstance()
         do {
-            try session.setCategory(.playback, mode: .voicePrompt, options: [.mixWithOthers, .duckOthers])
+            let options: AVAudioSession.CategoryOptions = preferences.musicDucking
+                ? [.mixWithOthers, .duckOthers]
+                : [.mixWithOthers]
+            try session.setCategory(.playback, mode: .voicePrompt, options: options)
             try session.setActive(true, options: [])
         } catch {
             return
@@ -238,7 +284,34 @@ final class WorkoutAudioCoach: NSObject, ObservableObject, AVSpeechSynthesizerDe
     static func availableVoices() -> [AVSpeechSynthesisVoice] {
         let langPrefix = Locale.current.language.languageCode?.identifier ?? "en"
         let matching = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix(langPrefix) }
-        return matching.isEmpty ? AVSpeechSynthesisVoice.speechVoices() : matching
+        let list = matching.isEmpty ? AVSpeechSynthesisVoice.speechVoices() : matching
+        return list.sorted { a, b in
+            if a.quality.rawValue != b.quality.rawValue {
+                return a.quality.rawValue > b.quality.rawValue
+            }
+            return a.name < b.name
+        }
+    }
+
+    static func bestDefaultVoice() -> AVSpeechSynthesisVoice? {
+        let voices = availableVoices()
+        if let premium = voices.first(where: { $0.quality == .premium }) { return premium }
+        if let enhanced = voices.first(where: { $0.quality == .enhanced }) { return enhanced }
+        let preferredNames = ["Ava", "Zoe", "Evan", "Samantha", "Daniel", "Karen"]
+        for name in preferredNames {
+            if let match = voices.first(where: { $0.name.localizedCaseInsensitiveContains(name) }) {
+                return match
+            }
+        }
+        return AVSpeechSynthesisVoice(language: Locale.current.identifier) ?? AVSpeechSynthesisVoice(language: "en-US")
+    }
+
+    static func qualityTag(_ voice: AVSpeechSynthesisVoice) -> String {
+        switch voice.quality {
+        case .premium: return "Premium"
+        case .enhanced: return "Enhanced"
+        default: return "Standard"
+        }
     }
 }
 
@@ -311,73 +384,132 @@ struct AudioCoachSettingsView: View {
 
     var body: some View {
         let voices = WorkoutAudioCoach.availableVoices()
-        Form {
-            Section {
-                Toggle("Master audio", isOn: Binding(get: { prefs.masterEnabled }, set: { v in updateAudio { $0.masterEnabled = v } }))
-                Toggle("Voice coaching", isOn: Binding(get: { prefs.enabled }, set: { v in updateAudio { $0.enabled = v } }))
-                Toggle("Guided repetition counting", isOn: Binding(get: { prefs.guidedRepPacing }, set: { v in updateAudio { $0.guidedRepPacing = v } }))
-                Toggle("Motion sensor rep assist", isOn: Binding(get: { prefs.motionRepAssist }, set: { v in updateAudio { $0.motionRepAssist = v } }))
-                Picker("Coaching frequency", selection: Binding(get: { prefs.frequency }, set: { v in updateAudio { $0.frequency = v } })) {
-                    ForEach(CoachingFrequency.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-            } header: {
-                Text("Master & voice")
-            } footer: {
-                Text("Spoken cues duck music briefly and play over Bluetooth headphones completely offline. Optional motion rep assist estimates repetitions from iPhone movement and always requires your confirmation before saving.")
-            }
-
-            Section("Sound effects & haptics") {
-                Toggle("Countdown chimes", isOn: Binding(get: { prefs.countdownSounds }, set: { v in updateAudio { $0.countdownSounds = v } }))
-                Toggle("Repetition pacing cues", isOn: Binding(get: { prefs.repCueSounds }, set: { v in updateAudio { $0.repCueSounds = v } }))
-                Toggle("Haptic feedback", isOn: Binding(get: { prefs.hapticsEnabled }, set: { v in updateAudio { $0.hapticsEnabled = v } }))
-            }
-
-            Section("Voice & pacing") {
-                Picker("Voice", selection: Binding(get: { prefs.voiceIdentifier ?? "" }, set: { id in updateAudio { $0.voiceIdentifier = id.isEmpty ? nil : id } })) {
-                    Text("System default").tag("")
-                    ForEach(voices.prefix(12), id: \.identifier) { voice in
-                        Text("\(voice.name) (\(voice.language))").tag(voice.identifier)
-                    }
-                }
-                VStack(alignment: .leading) {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 16) {
+                sectionTitle("COACHING & VOICE")
+                VStack(spacing: 13) {
+                    Toggle("Master audio", isOn: Binding(get: { prefs.masterEnabled }, set: { v in updateAudio { $0.masterEnabled = v } }))
+                    divider
+                    Toggle("Voice coaching", isOn: Binding(get: { prefs.enabled }, set: { v in updateAudio { $0.enabled = v } }))
+                    divider
+                    Toggle("Duck background music", isOn: Binding(get: { prefs.musicDucking }, set: { v in updateAudio { $0.musicDucking = v } }))
+                    divider
+                    Toggle("Guided repetition counting", isOn: Binding(get: { prefs.guidedRepPacing }, set: { v in updateAudio { $0.guidedRepPacing = v } }))
+                    divider
+                    Toggle("Motion sensor rep assist", isOn: Binding(get: { prefs.motionRepAssist }, set: { v in updateAudio { $0.motionRepAssist = v } }))
+                    divider
                     HStack {
-                        Text("Speaking speed")
+                        Text("Coaching frequency")
                         Spacer()
-                        Text("\(Int((prefs.speakingRate / 0.50 * 100).rounded()))%")
-                            .foregroundStyle(.secondary)
+                        Picker("Coaching frequency", selection: Binding(get: { prefs.frequency }, set: { v in updateAudio { $0.frequency = v } })) {
+                            ForEach(CoachingFrequency.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        }
+                        .labelsHidden()
                     }
-                    Slider(value: Binding(get: { prefs.speakingRate }, set: { v in updateAudio { $0.speakingRate = v } }), in: 0.40...0.60)
                 }
-                VStack(alignment: .leading) {
-                    HStack {
-                        Text("Coaching volume")
-                        Spacer()
-                        Text("\(Int((prefs.speechVolume * 100).rounded()))%")
-                            .foregroundStyle(.secondary)
-                    }
-                    Slider(value: Binding(get: { prefs.speechVolume }, set: { v in updateAudio { $0.speechVolume = v } }), in: 0...1)
-                }
-                VStack(alignment: .leading) {
-                    HStack {
-                        Text("Sound effects volume")
-                        Spacer()
-                        Text("\(Int((prefs.sfxVolume * 100).rounded()))%")
-                            .foregroundStyle(.secondary)
-                    }
-                    Slider(value: Binding(get: { prefs.sfxVolume }, set: { v in updateAudio { $0.sfxVolume = v } }), in: 0...1)
-                }
-            }
+                .font(.subheadline)
+                .foregroundStyle(Theme.textPrimary)
+                .tint(Theme.mint)
+                .padding(16)
+                .glassCard(cornerRadius: 20)
 
-            Section {
-                Button("Test audio cue", systemImage: "speaker.wave.2.fill") {
+                sectionTitle("SOUND EFFECTS & HAPTICS")
+                VStack(spacing: 13) {
+                    Toggle("Countdown chimes", isOn: Binding(get: { prefs.countdownSounds }, set: { v in updateAudio { $0.countdownSounds = v } }))
+                    divider
+                    Toggle("Repetition pacing cues", isOn: Binding(get: { prefs.repCueSounds }, set: { v in updateAudio { $0.repCueSounds = v } }))
+                    divider
+                    Toggle("Haptic feedback", isOn: Binding(get: { prefs.hapticsEnabled }, set: { v in updateAudio { $0.hapticsEnabled = v } }))
+                }
+                .font(.subheadline)
+                .foregroundStyle(Theme.textPrimary)
+                .tint(Theme.mint)
+                .padding(16)
+                .glassCard(cornerRadius: 20)
+
+                sectionTitle("VOICE & LEVELS")
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack {
+                        Text("Coach voice")
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.textPrimary)
+                        Spacer()
+                        Picker("Voice", selection: Binding(get: { prefs.voiceIdentifier ?? "" }, set: { id in updateAudio { $0.voiceIdentifier = id.isEmpty ? nil : id } })) {
+                            Text("Auto (Best Neural)").tag("")
+                            ForEach(voices.prefix(16), id: \.identifier) { voice in
+                                Text("\(voice.name) · \(WorkoutAudioCoach.qualityTag(voice))").tag(voice.identifier)
+                            }
+                        }
+                        .labelsHidden()
+                    }
+                    divider
+                    sliderRow("Speaking speed", value: "\(Int((prefs.speakingRate / 0.50 * 100).rounded()))%") {
+                        Slider(value: Binding(get: { prefs.speakingRate }, set: { v in updateAudio { $0.speakingRate = v } }), in: 0.40...0.58)
+                    }
+                    divider
+                    sliderRow("Coaching volume", value: "\(Int((prefs.speechVolume * 100).rounded()))%") {
+                        Slider(value: Binding(get: { prefs.speechVolume }, set: { v in updateAudio { $0.speechVolume = v } }), in: 0...1)
+                    }
+                    divider
+                    sliderRow("Sound effects volume", value: "\(Int((prefs.sfxVolume * 100).rounded()))%") {
+                        Slider(value: Binding(get: { prefs.sfxVolume }, set: { v in updateAudio { $0.sfxVolume = v } }), in: 0...1)
+                    }
+                }
+                .tint(Theme.mint)
+                .padding(16)
+                .glassCard(cornerRadius: 20)
+
+                Button {
                     tester.configure(prefs)
                     tester.testSample()
+                } label: {
+                    Label("Preview Coach Voice", systemImage: "speaker.wave.2.fill")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(Color.black)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(Capsule().fill(Theme.mint))
                 }
+                .buttonStyle(.plain)
+
+                Text("Tip: For the most natural human-sounding offline voice, download Apple's free Premium or Enhanced voices in iOS Settings → Accessibility → Spoken Content → Voices. Auto mode picks them automatically.")
+                    .font(.caption)
+                    .foregroundStyle(Theme.textTertiary)
+                    .padding(.horizontal, 4)
             }
+            .padding(18)
+            .padding(.bottom, 30)
         }
-        .darkListStyle()
-        .navigationTitle("Audio coaching")
+        .darkScreenBackground()
+        .navigationTitle("Audio")
         .navigationBarTitleDisplayMode(.inline)
         .onDisappear { tester.stopAll() }
+    }
+
+    private var divider: some View {
+        Divider().overlay(Color.white.opacity(0.06))
+    }
+
+    private func sectionTitle(_ text: String) -> some View {
+        Text(text)
+            .font(.caption2.weight(.bold))
+            .tracking(0.8)
+            .foregroundStyle(Theme.textSecondary)
+            .padding(.leading, 4)
+    }
+
+    private func sliderRow<S: View>(_ title: String, value: String, @ViewBuilder slider: () -> S) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(title)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.textPrimary)
+                Spacer()
+                Text(value)
+                    .font(.caption.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(Theme.mint)
+            }
+            slider()
+        }
     }
 }

@@ -146,6 +146,33 @@ struct CoachView: View {
                 }
             }
 
+            if store.canUndoPlanChange {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.uturn.backward.circle.fill")
+                        .foregroundStyle(Theme.mint)
+                    Text("Plan updated")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(Theme.textSecondary)
+                    Spacer()
+                    Button("Undo") {
+                        if store.undoLastPlanChange() {
+                            AppSoundEngine.shared.play(.confirm, prefs: store.data.preferences.audioCoach)
+                        }
+                    }
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Color.black)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(Theme.mint))
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .glassCard(cornerRadius: 14, highlighted: true)
+                .padding(.horizontal, 18)
+                .padding(.bottom, 4)
+            }
+
             composerBar
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
@@ -186,15 +213,25 @@ struct CoachView: View {
                     .textSelection(.enabled)
 
                 if let edit, let messageID {
-                    Button {
+                    let action = {
                         var applied = false
                         let launchesLive = edit.launchesWorkout
-                        let saved = store.update { data in
-                            applied = edit.apply(to: &data)
-                            if applied {
-                                if !launchesLive { data.refreshPlan(now: Date()) }
-                                if let i = data.coachHistory.firstIndex(where: { $0.id == messageID }) {
-                                    data.coachHistory[i].text += launchesLive ? "\n\n✓ Started your workout." : "\n\n✓ Applied to your plan."
+                        let saved: Bool
+                        if launchesLive {
+                            saved = store.update { data in
+                                applied = edit.apply(to: &data)
+                                if applied, let i = data.coachHistory.firstIndex(where: { $0.id == messageID }) {
+                                    data.coachHistory[i].text += "\n\n✓ Started your workout."
+                                }
+                            }
+                        } else {
+                            saved = store.updatePlanWithUndo { data in
+                                applied = edit.apply(to: &data)
+                                if applied {
+                                    data.refreshPlan(now: Date())
+                                    if let i = data.coachHistory.firstIndex(where: { $0.id == messageID }) {
+                                        data.coachHistory[i].text += "\n\n✓ Applied to your plan."
+                                    }
                                 }
                             }
                         }
@@ -207,16 +244,51 @@ struct CoachView: View {
                                 AppSoundEngine.shared.play(.confirm, prefs: store.data.preferences.audioCoach)
                             }
                         }
-                    } label: {
-                        Label(edit.actionTitle, systemImage: edit.launchesWorkout ? "play.circle.fill" : "checkmark.circle.fill")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color.black)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 9)
-                            .background(Capsule().fill(Theme.mint))
                     }
-                    .buttonStyle(.plain)
-                    .padding(.top, 2)
+
+                    if case .startInstantWorkout(let focus, let mins, let preset) = edit {
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack(spacing: 10) {
+                                WorkoutIconTile(symbol: "bolt.fill", size: 36)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("\(focus.rawValue) Session")
+                                        .font(.subheadline.weight(.bold))
+                                        .foregroundStyle(Theme.textPrimary)
+                                    Text("\(mins) min · \(preset.rawValue) intensity")
+                                        .font(.caption)
+                                        .foregroundStyle(Theme.textSecondary)
+                                }
+                                Spacer()
+                            }
+                            Button(action: action) {
+                                Label("Start Guided Workout", systemImage: "play.fill")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(Color.black)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 10)
+                                    .background(Capsule().fill(Theme.mint))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(12)
+                        .background(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(Color.white.opacity(0.05))
+                                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.mint.opacity(0.35), lineWidth: 1))
+                        )
+                        .padding(.top, 4)
+                    } else {
+                        Button(action: action) {
+                            Label(edit.actionTitle, systemImage: "checkmark.circle.fill")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Color.black)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 9)
+                                .background(Capsule().fill(Theme.mint))
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.top, 2)
+                    }
                 }
 
                 HStack(spacing: 6) {

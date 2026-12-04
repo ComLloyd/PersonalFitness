@@ -83,10 +83,19 @@ extension View {
 
 struct AtmosphericHeaderBackdrop: View {
     var height: CGFloat = 170
-    var opacity: Double = 0.55
+    var opacity: Double = 0.58
+    var tintOpacity: Double = 0.0
 
     var body: some View {
         ZStack(alignment: .bottom) {
+            if tintOpacity > 0 {
+                RadialGradient(
+                    colors: [Theme.mint.opacity(tintOpacity), Color.clear],
+                    center: .top,
+                    startRadius: 8,
+                    endRadius: height * 1.15
+                )
+            }
             Image("MountainHeader")
                 .resizable()
                 .scaledToFill()
@@ -94,13 +103,14 @@ struct AtmosphericHeaderBackdrop: View {
                 .clipped()
                 .opacity(opacity)
             LinearGradient(
-                colors: [Color.clear, Theme.bg.opacity(0.65), Theme.bg],
+                colors: [Color.clear, Theme.bg.opacity(0.68), Theme.bg],
                 startPoint: .top,
                 endPoint: .bottom
             )
             .frame(height: height * 0.72)
         }
         .frame(height: height)
+        .ignoresSafeArea(edges: .top)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

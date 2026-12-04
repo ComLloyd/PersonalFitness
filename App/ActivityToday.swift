@@ -139,6 +139,28 @@ struct TodayView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Coach insight")
+
+                    NavigationLink {
+                        WorkoutLibraryView(onStartLive: onOpenLiveWorkout)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "square.grid.2x2")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Theme.mint)
+                            Text("Explore all \(WorkoutCatalog.templates.count) workouts")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Theme.textSecondary)
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(Theme.textTertiary)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 11)
+                        .glassCard(cornerRadius: 16)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 2)
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 8)

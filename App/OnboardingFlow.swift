@@ -493,6 +493,43 @@ struct OnboardingView: View {
                 Text("Unselected days become planned recovery days that preserve your consistency streak.")
                     .font(.caption2)
                     .foregroundStyle(Theme.textTertiary)
+
+                let hasSplitSchedule = !profile.dayMaxMinutes.isEmpty
+                Button {
+                    store.update { data in
+                        if hasSplitSchedule {
+                            data.training.profile.dayMaxMinutes = [:]
+                        } else {
+                            let shortWeekday = max(15, data.training.profile.maxMinutes - 10)
+                            let longWeekend = min(75, data.training.profile.maxMinutes + 15)
+                            for d in 2...6 { data.training.profile.dayMaxMinutes[d] = shortWeekday }
+                            data.training.profile.dayMaxMinutes[1] = longWeekend
+                            data.training.profile.dayMaxMinutes[7] = longWeekend
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: hasSplitSchedule ? "checkmark.circle.fill" : "calendar.badge.clock")
+                            .foregroundStyle(hasSplitSchedule ? Theme.mint : Theme.textSecondary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Shorter weekdays, longer weekends")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Theme.textPrimary)
+                            Text(hasSplitSchedule
+                                 ? "Weekdays \(max(15, profile.maxMinutes - 10))m · Weekends \(min(75, profile.maxMinutes + 15))m"
+                                 : "Automatically trim weekday sessions and expand Saturday/Sunday")
+                                .font(.caption2)
+                                .foregroundStyle(Theme.textTertiary)
+                        }
+                        Spacer()
+                    }
+                    .padding(12)
+                    .background(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(hasSplitSchedule ? Theme.mintTint : Color.white.opacity(0.04))
+                    )
+                }
+                .buttonStyle(.plain)
             }
 
             VStack(alignment: .leading, spacing: 10) {

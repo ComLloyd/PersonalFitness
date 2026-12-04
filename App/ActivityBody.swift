@@ -74,204 +74,111 @@ struct BodyView: View {
         let stats = BodyAnalytics.analyze(store.data.training, asOf: now)
         let rear = side == .rear
         let patches = ActivityAnatomy.patches(rear: rear)
-        let availableModes = BodyMode.allCases.filter { store.data.preferences.showLevels || $0 != .levels }
 
         ZStack(alignment: .top) {
             Theme.bg.ignoresSafeArea()
 
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 14) {
-                    // Header + Front/Rear switcher
-                    HStack(alignment: .center) {
-                        Text("Body")
-                            .font(.system(size: 32, weight: .bold))
-                            .foregroundStyle(Theme.textPrimary)
-                        Spacer()
-                        Button {
-                            showAllMuscles = true
-                        } label: {
-                            Image(systemName: "list.bullet")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(Theme.mint)
-                                .frame(width: 36, height: 36)
-                                .background(
-                                    Circle()
-                                        .fill(Color.white.opacity(0.06))
-                                        .overlay(Circle().strokeBorder(Theme.border, lineWidth: 1))
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("All muscles list")
+            VStack(alignment: .leading, spacing: 18) {
+                // Header: Body + list icon
+                HStack(alignment: .center) {
+                    Text("Body")
+                        .font(.system(size: 32, weight: .bold))
+                        .foregroundStyle(Theme.textPrimary)
+                    Spacer()
+                    Button {
+                        showAllMuscles = true
+                    } label: {
+                        Image(systemName: "list.bullet")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(Theme.mint)
+                            .frame(width: 40, height: 40)
+                            .background(
+                                Circle()
+                                    .fill(Color.white.opacity(0.06))
+                                    .overlay(Circle().strokeBorder(Theme.border, lineWidth: 1))
+                            )
                     }
-
-                    SegmentedGlassControl(selection: $side) { $0.rawValue }
-
-                    // Visualization mode pills
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(availableModes, id: \.self) { m in
-                                let active = mode == m
-                                Button {
-                                    withAnimation(.easeInOut(duration: 0.2)) { mode = m }
-                                } label: {
-                                    Text(m.rawValue)
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(active ? Color.black : Theme.textSecondary)
-                                        .padding(.horizontal, 13)
-                                        .padding(.vertical, 7)
-                                        .background(
-                                            Capsule()
-                                                .fill(active ? Theme.mint : Color.white.opacity(0.06))
-                                                .overlay(Capsule().strokeBorder(active ? Color.clear : Theme.borderSubtle, lineWidth: 1))
-                                        )
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-
-                    // Centerpiece Interactive 2D Anatomical Map
-                    ZStack {
-                        RadialGradient(
-                            colors: [Theme.mint.opacity(0.07), Color.clear],
-                            center: .center,
-                            startRadius: 10,
-                            endRadius: 190
-                        )
-                        .allowsHitTesting(false)
-
-                        GeometryReader { proxy in
-                            let fit = min(proxy.size.width / ActivityAnatomy.viewWidth, proxy.size.height / ActivityAnatomy.viewHeight)
-                            let dx = (proxy.size.width - ActivityAnatomy.viewWidth * fit) / 2
-                            let dy = (proxy.size.height - ActivityAnatomy.viewHeight * fit) / 2
-
-                            Canvas { ctx, _ in
-                                ctx.translateBy(x: dx, y: dy)
-                                ctx.scaleBy(x: fit, y: fit)
-
-                                ctx.fill(ActivityAnatomy.bodyContour, with: .color(Color(red: 0.08, green: 0.11, blue: 0.105)))
-                                ctx.stroke(ActivityAnatomy.bodyContour, with: .color(Color.white.opacity(0.20)), lineWidth: 1.0)
-                                ctx.fill(ActivityAnatomy.headContour, with: .color(Color(red: 0.085, green: 0.115, blue: 0.11)))
-                                ctx.stroke(ActivityAnatomy.headContour, with: .color(Color.white.opacity(0.20)), lineWidth: 1.0)
-                                ctx.stroke(ActivityAnatomy.anatomicalLines(rear: rear), with: .color(Color.white.opacity(0.08)), lineWidth: 0.6)
-
-                                for patch in patches {
-                                    let isSelected = selectedMuscle == patch.key
-                                    let fraction = stats[patch.key].flatMap { mode.fraction($0, now: now) }
-                                    let fill = isSelected ? Theme.mint.opacity(0.92) : mode.color(fraction)
-                                    ctx.fill(patch.path, with: .color(fill))
-                                    ctx.stroke(
-                                        patch.path,
-                                        with: .color(isSelected ? Color.white : Color.white.opacity(0.22)),
-                                        lineWidth: isSelected ? 1.5 : 0.7
-                                    )
-                                }
-                            }
-                            .contentShape(Rectangle())
-                            .onTapGesture { point in
-                                let local = CGPoint(x: (point.x - dx) / fit, y: (point.y - dy) / fit)
-                                if let hit = patches.last(where: { $0.path.contains(local) })?.key {
-                                    withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
-                                        selectedMuscle = (selectedMuscle == hit) ? nil : hit
-                                    }
-                                }
-                            }
-                            .accessibilityHidden(true)
-                        }
-                        .id(side)
-                        .transition(.opacity.combined(with: .scale(scale: 0.97)))
-                    }
-                    .frame(height: 395)
-                    .sensoryFeedback(.selection, trigger: selectedMuscle)
-
-                    // Compact scale legend
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(spacing: 3) {
-                            ForEach(0..<9, id: \.self) { i in
-                                RoundedRectangle(cornerRadius: 2)
-                                    .fill(mode.color(Double(i) / 8.0))
-                                    .frame(height: 4.5)
-                            }
-                        }
-                        HStack {
-                            Text(mode.legendRange)
-                            Spacer()
-                            Text("Estimates only")
-                        }
-                        .font(.caption2)
-                        .foregroundStyle(Theme.textTertiary)
-                    }
-                    .padding(.horizontal, 4)
-
-                    // Inline Selected Muscle Detail Panel or Recently Trained Strip
-                    if let key = selectedMuscle {
-                        selectedMusclePanel(key: key, estimate: stats[key])
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                    } else {
-                        let recentMuscles = stats
-                            .filter { ($0.value.direct + $0.value.indirect) > 0 }
-                            .sorted { ($0.value.recoveryPercent ?? 100) < ($1.value.recoveryPercent ?? 100) }
-                        if !recentMuscles.isEmpty {
-                            VStack(alignment: .leading, spacing: 10) {
-                                Text("RECENTLY WORKED")
-                                    .font(.caption2.weight(.semibold))
-                                    .tracking(0.8)
-                                    .foregroundStyle(Theme.textSecondary)
-                                ScrollView(.horizontal, showsIndicators: false) {
-                                    HStack(spacing: 8) {
-                                        ForEach(Array(recentMuscles.prefix(5)), id: \.key) { item in
-                                            Button {
-                                                withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
-                                                    selectedMuscle = item.key
-                                                }
-                                            } label: {
-                                                HStack(spacing: 6) {
-                                                    Circle()
-                                                        .fill(mode.color(mode.fraction(item.value, now: now)))
-                                                        .frame(width: 7, height: 7)
-                                                    Text(ActivityAnatomy.names[item.key] ?? item.key)
-                                                        .font(.caption.weight(.semibold))
-                                                        .foregroundStyle(Theme.textPrimary)
-                                                    if let pct = item.value.recoveryPercent {
-                                                        Text("\(pct)%")
-                                                            .font(.caption2.weight(.bold).monospacedDigit())
-                                                            .foregroundStyle(Theme.readinessColor(pct))
-                                                    }
-                                                }
-                                                .padding(.horizontal, 12)
-                                                .padding(.vertical, 8)
-                                                .background(
-                                                    Capsule()
-                                                        .fill(Color.white.opacity(0.06))
-                                                        .overlay(Capsule().strokeBorder(Theme.borderSubtle, lineWidth: 1))
-                                                )
-                                            }
-                                            .buttonStyle(.plain)
-                                        }
-                                    }
-                                }
-                            }
-                            .padding(14)
-                            .glassCard(cornerRadius: 18)
-                        } else {
-                            HStack(spacing: 10) {
-                                Image(systemName: "hand.tap")
-                                    .font(.subheadline)
-                                    .foregroundStyle(Theme.mint)
-                                Text("Tap any muscle group to inspect estimated recovery, weekly volume, and exercises.")
-                                    .font(.caption)
-                                    .foregroundStyle(Theme.textSecondary)
-                            }
-                            .padding(14)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .glassCard(cornerRadius: 16)
-                        }
-                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("All muscles list")
                 }
-                .padding(.horizontal, 18)
-                .padding(.top, 10)
-                .padding(.bottom, Theme.tabBarClearance)
+
+                SegmentedGlassControl(selection: $side) { $0.rawValue }
+
+                // Centerpiece Interactive 2D Anatomical Map
+                ZStack {
+                    RadialGradient(
+                        colors: [Theme.mint.opacity(0.06), Color.clear],
+                        center: .center,
+                        startRadius: 12,
+                        endRadius: 210
+                    )
+                    .allowsHitTesting(false)
+
+                    GeometryReader { proxy in
+                        let fit = min(proxy.size.width / ActivityAnatomy.viewWidth, proxy.size.height / ActivityAnatomy.viewHeight)
+                        let dx = (proxy.size.width - ActivityAnatomy.viewWidth * fit) / 2
+                        let dy = (proxy.size.height - ActivityAnatomy.viewHeight * fit) / 2
+
+                        Canvas { ctx, _ in
+                            ctx.translateBy(x: dx, y: dy)
+                            ctx.scaleBy(x: fit, y: fit)
+
+                            ctx.fill(ActivityAnatomy.bodyContour, with: .color(Color(red: 0.08, green: 0.11, blue: 0.105)))
+                            ctx.stroke(ActivityAnatomy.bodyContour, with: .color(Color.white.opacity(0.20)), lineWidth: 1.0)
+                            ctx.fill(ActivityAnatomy.headContour, with: .color(Color(red: 0.085, green: 0.115, blue: 0.11)))
+                            ctx.stroke(ActivityAnatomy.headContour, with: .color(Color.white.opacity(0.20)), lineWidth: 1.0)
+                            ctx.stroke(ActivityAnatomy.anatomicalLines(rear: rear), with: .color(Color.white.opacity(0.08)), lineWidth: 0.6)
+
+                            for patch in patches {
+                                let isSelected = selectedMuscle == patch.key
+                                let fraction = stats[patch.key].flatMap { mode.fraction($0, now: now) }
+                                let fill = isSelected ? Theme.mint.opacity(0.95) : mode.color(fraction)
+                                ctx.fill(patch.path, with: .color(fill))
+                                ctx.stroke(
+                                    patch.path,
+                                    with: .color(isSelected ? Color.white : Color.white.opacity(0.22)),
+                                    lineWidth: isSelected ? 1.5 : 0.7
+                                )
+                            }
+                        }
+                        .contentShape(Rectangle())
+                        .onTapGesture { point in
+                            let local = CGPoint(x: (point.x - dx) / fit, y: (point.y - dy) / fit)
+                            if let hit = patches.last(where: { $0.path.contains(local) })?.key {
+                                selectedMuscle = hit
+                                detailDestination = hit
+                            }
+                        }
+                        .accessibilityHidden(true)
+                    }
+                    .id(side)
+                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
+                }
+                .frame(maxHeight: .infinity)
+                .sensoryFeedback(.selection, trigger: selectedMuscle)
+
+                // Compact scale legend — matches approved Body mockup
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack(spacing: 4) {
+                        ForEach(0..<9, id: \.self) { i in
+                            RoundedRectangle(cornerRadius: 2.5)
+                                .fill(mode.color(Double(i) / 8.0))
+                                .frame(height: 5)
+                        }
+                    }
+                    HStack {
+                        Text(mode.legendRange)
+                        Spacer()
+                        Text("Estimates only")
+                    }
+                    .font(.caption)
+                    .foregroundStyle(Theme.textSecondary)
+                }
+                .padding(.horizontal, 2)
             }
+            .padding(.horizontal, 18)
+            .padding(.top, 12)
+            .padding(.bottom, Theme.tabBarClearance + 6)
         }
         .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(item: $detailDestination) { key in

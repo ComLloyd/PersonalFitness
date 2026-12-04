@@ -130,6 +130,11 @@ struct TrainingView: View {
 
                 // Tools
                 VStack(spacing: 10) {
+                    NavigationLink { WorkoutLibraryView(onStartLive: onStartLive) } label: {
+                        toolRow(icon: "square.grid.2x2.fill", title: "Explore workout library", subtitle: "\(WorkoutCatalog.templates.count) curated workouts · strength, cardio, mobility & quick sessions")
+                    }
+                    .buttonStyle(.plain)
+
                     Button { manual = true } label: {
                         toolRow(icon: "plus.circle.fill", title: "Build a custom workout", subtitle: "Pick any exercises and start immediately")
                     }
@@ -689,6 +694,7 @@ struct TrainingView: View {
 
 struct TrainingPlanView: View {
     @EnvironmentObject var store: AppStore
+    @Environment(\.dismiss) private var dismiss
     let day: TrainingPlanDay
     var onStartLive: () -> Void = {}
 
@@ -700,70 +706,160 @@ struct TrainingPlanView: View {
         let current = state.plan.first(where: { $0.date == day.date }) ?? day
         let isEditablePlanDay = state.plan.contains(where: { $0.date == day.date })
         let intensity = state.estimatedIntensity(for: current)
-        let equipment = Set(current.items.compactMap { state.exercise(id: $0.exerciseID) }.flatMap(\.equipment))
+        let totalSets = current.items.reduce(0) { $0 + state.scalePrescription($1, preset: preset).sets }
 
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 12) {
+        ZStack(alignment: .top) {
+            Theme.bg.ignoresSafeArea()
+            AtmosphericHeaderBackdrop(height: 195, tintOpacity: 0.25)
+
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 18) {
+                    // Top bar: circular < back + circular ••• menu
                     HStack {
-                        Text(current.date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Theme.mint)
+                        Button { dismiss() } label: {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(Theme.mint)
+                                .frame(width: 40, height: 40)
+                                .background(
+                                    Circle()
+                                        .fill(Color.white.opacity(0.08))
+                                        .overlay(Circle().strokeBorder(Theme.border, lineWidth: 1))
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Back")
+
                         Spacer()
-                        HStack(spacing: 6) {
-                            Text(intensity.rawValue)
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(Theme.textSecondary)
-                            IntensityBars(intensity: intensity)
+
+                        Menu {
+                            ForEach(LiveIntensityPreset.allCases) { p in
+                                Button {
+                                    withAnimation(.easeInOut(duration: 0.16)) { preset = p }
+                                } label: {
+                                    if preset == p {
+                                        Label("Intensity: \(p.rawValue)", systemImage: "checkmark")
+                                    } else {
+                                        Text("Intensity: \(p.rawValue)")
+                                    }
+                                }
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(Theme.mint)
+                                .frame(width: 40, height: 40)
+                                .background(
+                                    Circle()
+                                        .fill(Color.white.opacity(0.08))
+                                        .overlay(Circle().strokeBorder(Theme.border, lineWidth: 1))
+                                )
                         }
                     }
+                    .padding(.top, 8)
 
-                    Text(current.title)
-                        .font(.title2.weight(.bold))
-                        .foregroundStyle(Theme.textPrimary)
+                    // Kicker, Title, Date
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("WORKOUT")
+                            .font(.caption.weight(.semibold))
+                            .tracking(2.2)
+                            .foregroundStyle(Theme.textSecondary)
 
-                    HStack(spacing: 14) {
-                        Label("\(current.minutes) min", systemImage: "clock")
-                        Label("\(current.items.count) exercises", systemImage: "list.bullet")
-                        Label(equipment.isEmpty ? "Bodyweight" : "\(equipment.count) gear", systemImage: "dumbbell")
+                        Text(current.title)
+                            .font(.system(size: 32, weight: .bold))
+                            .foregroundStyle(Theme.textPrimary)
+
+                        Text(current.date.formatted(.dateTime.month(.abbreviated).day().year()))
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.textSecondary)
                     }
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(Theme.textSecondary)
 
-                    let targetedMuscles = Array(Set(current.items.compactMap { state.exercise(id: $0.exerciseID) }.flatMap(\.primaryMuscles))).sorted()
-                    if !targetedMuscles.isEmpty {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 6) {
-                                ForEach(targetedMuscles.prefix(6), id: \.self) { m in
-                                    Text(ActivityAnatomy.names[m] ?? TrainingFormat.muscle(m))
-                                        .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(Theme.mint)
-                                        .padding(.horizontal, 9)
-                                        .padding(.vertical, 4)
-                                        .background(Capsule().fill(Theme.mintTint))
+                    // 3-stat horizontal strip (matches approved Workout Detail mockup)
+                    HStack(spacing: 0) {
+                        detailStat(icon: "timer", bold: "\(current.minutes)", unit: "min")
+                        verticalStatDivider
+                        detailStat(icon: "square.stack.3d.up.fill", bold: "\(totalSets)", unit: "sets")
+                        verticalStatDivider
+                        detailStat(icon: "chart.bar.fill", bold: intensity.rawValue, unit: "intensity")
+                    }
+                    .padding(.vertical, 6)
+
+                    // Subtle glowing mint horizon divider
+                    Rectangle()
+                        .fill(
+                            LinearGradient(
+                                colors: [Color.clear, Theme.mint.opacity(0.55), Color.clear],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .frame(height: 1)
+                        .shadow(color: Theme.mint.opacity(0.4), radius: 6)
+
+                    // Clean Exercise Timeline (vertical mint line + ExercisePictogram + compact sets pill)
+                    HStack(alignment: .top, spacing: 14) {
+                        Rectangle()
+                            .fill(
+                                LinearGradient(
+                                    colors: [Theme.mint.opacity(0.15), Theme.mint.opacity(0.85), Theme.mint.opacity(0.15)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            .frame(width: 2)
+                            .padding(.vertical, 10)
+
+                        VStack(spacing: 0) {
+                            ForEach(Array(current.items.enumerated()), id: \.element.id) { idx, item in
+                                if let e = state.exercise(id: item.exerciseID) {
+                                    let scaled = state.scalePrescription(item, preset: preset)
+                                    let alternatives = state.substitutions(for: e.id).filter { next in !current.items.contains { $0.exerciseID == next.id } }
+
+                                    HStack(spacing: 14) {
+                                        NavigationLink { TrainingExerciseView(exercise: e) } label: {
+                                            HStack(spacing: 14) {
+                                                ExercisePictogram(exercise: e, size: 36)
+                                                VStack(alignment: .leading, spacing: 3) {
+                                                    Text(e.name)
+                                                        .font(.headline.weight(.semibold))
+                                                        .foregroundStyle(Theme.textPrimary)
+                                                    Text(compactPrescriptionSubtitle(scaled))
+                                                        .font(.subheadline)
+                                                        .foregroundStyle(Theme.textSecondary)
+                                                }
+                                            }
+                                        }
+                                        .buttonStyle(.plain)
+
+                                        Spacer()
+
+                                        if isEditablePlanDay && !alternatives.isEmpty {
+                                            Menu {
+                                                ForEach(alternatives) { alt in
+                                                    Button("Swap to \(alt.name)") {
+                                                        store.updatePlanWithUndo { _ = $0.training.substitute(planDate: current.date, exerciseID: e.id, with: alt.id) }
+                                                    }
+                                                }
+                                            } label: {
+                                                setsPill(scaled.sets)
+                                            }
+                                        } else {
+                                            setsPill(scaled.sets)
+                                        }
+                                    }
+                                    .padding(.vertical, 14)
+
+                                    if idx < current.items.count - 1 {
+                                        Rectangle()
+                                            .fill(Color.white.opacity(0.08))
+                                            .frame(height: 0.6)
+                                    }
                                 }
                             }
                         }
                     }
 
-                    // Live intensity adaptation selector before starting ANY workout
-                    HStack(spacing: 6) {
-                        ForEach(LiveIntensityPreset.allCases) { p in
-                            Button {
-                                withAnimation(.easeInOut(duration: 0.16)) { preset = p }
-                            } label: {
-                                Text(p.rawValue)
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(preset == p ? Color.black : Theme.textSecondary)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 8)
-                                    .background(Capsule().fill(preset == p ? Theme.mint.opacity(0.88) : Color.white.opacity(0.06)))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-
-                    // Always allow starting ANY workout day easily!
+                    // Obvious 1-tap Start CTA
                     Button {
                         var started = false
                         store.update { started = $0.training.startDay(current, preset: preset) }
@@ -774,84 +870,20 @@ struct TrainingPlanView: View {
                         }
                     } label: {
                         Label("Start Guided Workout", systemImage: "play.fill")
-                            .font(.headline)
+                            .font(.headline.weight(.bold))
                             .foregroundStyle(Color.black)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
+                            .padding(.vertical, 15)
                             .background(Capsule().fill(Theme.mint))
                     }
                     .buttonStyle(.plain)
-                    .padding(.top, 2)
+                    .padding(.top, 8)
                 }
-                .padding(18)
-                .glassCard(cornerRadius: 22, highlighted: true)
-
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("EXERCISES")
-                        .font(.caption.weight(.semibold))
-                        .tracking(0.8)
-                        .foregroundStyle(Theme.textSecondary)
-                        .padding(.leading, 4)
-
-                    ForEach(current.items) { item in
-                        if let e = state.exercise(id: item.exerciseID) {
-                            let scaled = state.scalePrescription(item, preset: preset)
-                            VStack(alignment: .leading, spacing: 10) {
-                                NavigationLink { TrainingExerciseView(exercise: e) } label: {
-                                    HStack {
-                                        VStack(alignment: .leading, spacing: 4) {
-                                            Text(e.name)
-                                                .font(.headline)
-                                                .foregroundStyle(Theme.textPrimary)
-                                            Text(TrainingFormat.target(scaled, metric: store.data.preferences.metric))
-                                                .font(.subheadline.weight(.medium))
-                                                .foregroundStyle(Theme.mint)
-                                        }
-                                        Spacer()
-                                        Image(systemName: "chevron.right")
-                                            .font(.caption.weight(.semibold))
-                                            .foregroundStyle(Theme.textTertiary)
-                                    }
-                                }
-                                .buttonStyle(.plain)
-
-                                HStack {
-                                    Text(e.equipment.isEmpty ? "Bodyweight" : e.equipment.map(\.rawValue).sorted().joined(separator: ", "))
-                                        .font(.caption2)
-                                        .foregroundStyle(Theme.textTertiary)
-                                    Spacer()
-                                    let alternatives = state.substitutions(for: e.id).filter { next in !current.items.contains { $0.exerciseID == next.id } }
-                                    if isEditablePlanDay && !alternatives.isEmpty {
-                                        Menu {
-                                            ForEach(alternatives) { alt in
-                                                Button(alt.name) {
-                                                    store.update { _ = $0.training.substitute(planDate: current.date, exerciseID: e.id, with: alt.id) }
-                                                }
-                                            }
-                                        } label: {
-                                            Label("Swap", systemImage: "arrow.triangle.2.circlepath")
-                                                .font(.caption.weight(.semibold))
-                                                .foregroundStyle(Theme.mint)
-                                                .padding(.horizontal, 10)
-                                                .padding(.vertical, 5)
-                                                .background(Capsule().fill(Theme.mintTint))
-                                        }
-                                    }
-                                }
-                            }
-                            .padding(15)
-                            .glassCard(cornerRadius: 18)
-                        }
-                    }
-                }
+                .padding(.horizontal, 18)
+                .padding(.bottom, Theme.tabBarClearance)
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 10)
-            .padding(.bottom, Theme.tabBarClearance)
         }
-        .darkScreenBackground()
-        .navigationTitle(current.title)
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .navigationBar)
         .confirmationDialog("Replace your current active workout?", isPresented: $confirmReplace, titleVisibility: .visible) {
             Button("Discard previous & start this", role: .destructive) {
                 var started = false
@@ -861,76 +893,272 @@ struct TrainingPlanView: View {
             Button("Resume current workout") { onStartLive() }
         }
     }
+
+    private var verticalStatDivider: some View {
+        Rectangle()
+            .fill(Color.white.opacity(0.14))
+            .frame(width: 1, height: 22)
+            .padding(.horizontal, 12)
+    }
+
+    private func detailStat(icon: String, bold: String, unit: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.mint)
+            Text(bold)
+                .font(.subheadline.weight(.bold).monospacedDigit())
+                .foregroundStyle(Theme.textPrimary)
+            Text(unit)
+                .font(.caption)
+                .foregroundStyle(Theme.textSecondary)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func setsPill(_ count: Int) -> some View {
+        Text("\(count) \(count == 1 ? "set" : "sets")")
+            .font(.caption.weight(.semibold).monospacedDigit())
+            .foregroundStyle(Theme.mint)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(
+                Capsule()
+                    .fill(Theme.mint.opacity(0.08))
+                    .overlay(Capsule().strokeBorder(Theme.mint.opacity(0.45), lineWidth: 1))
+            )
+    }
+
+    private func compactPrescriptionSubtitle(_ item: TrainingPrescription) -> String {
+        if item.seconds > 0 { return "\(item.seconds) sec" }
+        if item.reps > 0 { return "\(item.reps) reps" }
+        return TrainingFormat.target(item, metric: store.data.preferences.metric)
+    }
 }
 
 struct TrainingRecap: View {
     @EnvironmentObject var store: AppStore
+    @Environment(\.dismiss) private var dismiss
     let session: TrainingSession
+    @State private var confirmRepeatReplace = false
 
     var body: some View {
         let ids = session.sets.reduce(into: [String]()) { if !$0.contains($1.exerciseID) { $0.append($1.exerciseID) } }
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 12) {
-                    recapStat("Duration", TrainingFormat.duration(Int(session.durationSeconds)))
-                    recapStat("Confirmed Sets", "\(session.sets.count)")
-                }
+        let minutes = max(1, Int(round(session.durationSeconds / 60)))
+        let ratedEfforts = session.sets.map(\.effort).filter { $0 > 0 }
+        let avgEffort = ratedEfforts.isEmpty ? nil : Int(round(Double(ratedEfforts.reduce(0, +)) / Double(ratedEfforts.count)))
 
-                Text(session.startedAt.formatted(date: .abbreviated, time: .shortened))
-                    .font(.caption)
-                    .foregroundStyle(Theme.textSecondary)
-                    .padding(.leading, 4)
+        ZStack(alignment: .top) {
+            Theme.bg.ignoresSafeArea()
+            AtmosphericHeaderBackdrop(height: 195, tintOpacity: 0.25)
 
-                ForEach(ids, id: \.self) { id in
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(store.data.training.exercise(id: id)?.name ?? id)
-                            .font(.headline)
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 18) {
+                    // Top bar: circular < back + circular ••• menu
+                    HStack {
+                        Button { dismiss() } label: {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(Theme.mint)
+                                .frame(width: 40, height: 40)
+                                .background(
+                                    Circle()
+                                        .fill(Color.white.opacity(0.08))
+                                        .overlay(Circle().strokeBorder(Theme.border, lineWidth: 1))
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Back")
+
+                        Spacer()
+
+                        Menu {
+                            Button {
+                                repeatThisWorkout(force: false)
+                            } label: {
+                                Label("Repeat Workout", systemImage: "arrow.clockwise")
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(Theme.mint)
+                                .frame(width: 40, height: 40)
+                                .background(
+                                    Circle()
+                                        .fill(Color.white.opacity(0.08))
+                                        .overlay(Circle().strokeBorder(Theme.border, lineWidth: 1))
+                                )
+                        }
+                    }
+                    .padding(.top, 8)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("WORKOUT")
+                            .font(.caption.weight(.semibold))
+                            .tracking(2.2)
+                            .foregroundStyle(Theme.textSecondary)
+
+                        Text(session.title)
+                            .font(.system(size: 32, weight: .bold))
                             .foregroundStyle(Theme.textPrimary)
-                        ForEach(session.sets.filter { $0.exerciseID == id }) { set in
-                            HStack {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .font(.caption)
-                                    .foregroundStyle(Theme.mint)
-                                Text(TrainingFormat.result(set, metric: store.data.preferences.metric))
-                                    .font(.subheadline)
-                                    .foregroundStyle(Theme.textPrimary.opacity(0.9))
-                                Spacer()
-                                if store.data.training.isRecord(set) {
-                                    Label("PR", systemImage: "medal.fill")
-                                        .font(.caption2.weight(.bold))
-                                        .foregroundStyle(Color.black)
-                                        .padding(.horizontal, 7)
-                                        .padding(.vertical, 3)
-                                        .background(Capsule().fill(Theme.mint))
+
+                        Text(session.startedAt.formatted(date: .abbreviated, time: .shortened))
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+
+                    // 3-stat horizontal strip (20 min | 12 sets | 7/10 effort)
+                    HStack(spacing: 0) {
+                        recapInlineStat(icon: "timer", bold: "\(minutes)", unit: "min")
+                        Rectangle().fill(Color.white.opacity(0.14)).frame(width: 1, height: 22).padding(.horizontal, 10)
+                        recapInlineStat(icon: "square.stack.3d.up.fill", bold: "\(session.sets.count)", unit: "sets")
+                        Rectangle().fill(Color.white.opacity(0.14)).frame(width: 1, height: 22).padding(.horizontal, 10)
+                        recapInlineStat(icon: "chart.bar.fill", bold: avgEffort.map { "\($0)/10" } ?? "—", unit: "effort")
+                    }
+                    .padding(.vertical, 6)
+
+                    Rectangle()
+                        .fill(
+                            LinearGradient(
+                                colors: [Color.clear, Theme.mint.opacity(0.55), Color.clear],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .frame(height: 1)
+                        .shadow(color: Theme.mint.opacity(0.4), radius: 6)
+
+                    // Exercise Timeline matching approved Workout Detail mockup
+                    HStack(alignment: .top, spacing: 14) {
+                        Rectangle()
+                            .fill(
+                                LinearGradient(
+                                    colors: [Theme.mint.opacity(0.15), Theme.mint.opacity(0.85), Theme.mint.opacity(0.15)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            .frame(width: 2)
+                            .padding(.vertical, 10)
+
+                        VStack(spacing: 0) {
+                            ForEach(Array(ids.enumerated()), id: \.element) { idx, id in
+                                let ex = store.data.training.exercise(id: id)
+                                let exSets = session.sets.filter { $0.exerciseID == id }
+                                let hasPR = exSets.contains { store.data.training.isRecord($0) }
+
+                                HStack(spacing: 14) {
+                                    ExercisePictogram(exercise: ex, size: 36)
+
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        HStack(spacing: 6) {
+                                            Text(ex?.name ?? id)
+                                                .font(.headline.weight(.semibold))
+                                                .foregroundStyle(Theme.textPrimary)
+                                            if hasPR {
+                                                Text("PR")
+                                                    .font(.system(size: 10, weight: .bold))
+                                                    .foregroundStyle(Color.black)
+                                                    .padding(.horizontal, 6)
+                                                    .padding(.vertical, 2)
+                                                    .background(Capsule().fill(Theme.mint))
+                                            }
+                                        }
+                                        Text(summaryLine(for: exSets))
+                                            .font(.subheadline)
+                                            .foregroundStyle(Theme.textSecondary)
+                                    }
+
+                                    Spacer()
+
+                                    Text("\(exSets.count) \(exSets.count == 1 ? "set" : "sets")")
+                                        .font(.caption.weight(.semibold).monospacedDigit())
+                                        .foregroundStyle(Theme.mint)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 6)
+                                        .background(
+                                            Capsule()
+                                                .fill(Theme.mint.opacity(0.08))
+                                                .overlay(Capsule().strokeBorder(Theme.mint.opacity(0.45), lineWidth: 1))
+                                        )
+                                }
+                                .padding(.vertical, 14)
+
+                                if idx < ids.count - 1 {
+                                    Rectangle()
+                                        .fill(Color.white.opacity(0.08))
+                                        .frame(height: 0.6)
                                 }
                             }
                         }
                     }
-                    .padding(15)
-                    .glassCard(cornerRadius: 18)
+
+                    Button {
+                        repeatThisWorkout(force: false)
+                    } label: {
+                        Label("Repeat Workout", systemImage: "arrow.clockwise")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(Theme.mint)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 13)
+                            .glassCard(cornerRadius: 16, highlighted: true)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 6)
                 }
+                .padding(.horizontal, 18)
+                .padding(.bottom, Theme.tabBarClearance)
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 12)
-            .padding(.bottom, Theme.tabBarClearance)
         }
-        .darkScreenBackground()
-        .navigationTitle(session.title)
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .navigationBar)
+        .confirmationDialog("Replace your active workout?", isPresented: $confirmRepeatReplace, titleVisibility: .visible) {
+            Button("Discard active & repeat this", role: .destructive) {
+                repeatThisWorkout(force: true)
+            }
+            Button("Cancel", role: .cancel) {}
+        }
     }
 
-    private func recapStat(_ label: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(label)
+    private func recapInlineStat(icon: String, bold: String, unit: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.mint)
+            Text(bold)
+                .font(.subheadline.weight(.bold).monospacedDigit())
+                .foregroundStyle(Theme.textPrimary)
+            Text(unit)
                 .font(.caption)
                 .foregroundStyle(Theme.textSecondary)
-            Text(value)
-                .font(.title3.weight(.bold))
-                .foregroundStyle(Theme.textPrimary)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(15)
-        .glassCard(cornerRadius: 18)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func summaryLine(for sets: [TrainingSet]) -> String {
+        guard let first = sets.first else { return "" }
+        if first.seconds > 0 { return "\(first.seconds) sec" }
+        if first.reps > 0 {
+            if first.kg > 0 {
+                return "\(first.reps) reps · \(TrainingFormat.mass(first.kg, metric: store.data.preferences.metric))"
+            }
+            return "\(first.reps) reps"
+        }
+        return TrainingFormat.result(first, metric: store.data.preferences.metric)
+    }
+
+    private func repeatThisWorkout(force: Bool) {
+        let ids = session.sets.reduce(into: [String]()) { if !$0.contains($1.exerciseID) { $0.append($1.exerciseID) } }
+        guard !ids.isEmpty else { return }
+        var started = false
+        store.update { state in
+            if force || state.training.isStaleActive() { state.training.active = nil }
+            started = state.training.startManual(ids: ids, title: session.title)
+        }
+        if started {
+            NotificationCenter.default.post(name: .openTrainingTab, object: nil)
+        } else if store.data.training.active != nil {
+            confirmRepeatReplace = true
+        }
     }
 }
 

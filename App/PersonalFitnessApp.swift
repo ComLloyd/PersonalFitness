@@ -4,6 +4,7 @@ import FitnessCore
 @main
 struct PersonalFitnessApp: App {
     @StateObject private var store = AppStore()
+    @StateObject private var account = AccountService()
 
     init() {
         UITabBar.appearance().isHidden = true
@@ -13,6 +14,7 @@ struct PersonalFitnessApp: App {
         WindowGroup {
             JournalRoot()
                 .environmentObject(store)
+                .environmentObject(account)
                 .preferredColorScheme(.dark)
         }
     }
@@ -48,21 +50,29 @@ enum JournalTab: String, CaseIterable, Hashable {
 
 struct JournalRoot: View {
     @EnvironmentObject var store: AppStore
+    @EnvironmentObject var account: AccountService
     @Environment(\.scenePhase) private var scenePhase
     @State private var tab = JournalTab.today
     @State private var planSection = PlanSegment.chat
     @State private var showingProfile = false
     @State private var showingLiveWorkout = false
+    @State private var showingFreshStart = false
 
     var body: some View {
         Group {
-            if !store.available {
+            if showingFreshStart {
+                FreshStartResetSheet {
+                    showingFreshStart = false
+                }
+            } else if !account.isSignedIn {
+                AuthView()
+            } else if !store.available {
                 ContentUnavailableView {
                     Label("Journal unavailable", systemImage: "lock.doc")
                 } description: {
                     Text(store.issue ?? "Unlock your phone and try opening the journal again.")
                 } actions: {
-                    Button("Try again") { store.open() }
+                    Button("Try again") { store.open(accountID: account.currentUserID) }
                         .buttonStyle(.borderedProminent)
                 }
                 .darkScreenBackground()
@@ -109,14 +119,9 @@ struct JournalRoot: View {
             }
         }
         .tint(Theme.mint)
-        .sheet(isPresented: $showingProfile) {
+        .fullScreenCover(isPresented: $showingProfile) {
             NavigationStack {
-                ProfileView()
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Close") { showingProfile = false }
-                        }
-                    }
+                ProfileView(onClose: { showingProfile = false })
             }
             .preferredColorScheme(.dark)
             .tint(Theme.mint)
@@ -137,8 +142,28 @@ struct JournalRoot: View {
         } message: {
             Text(store.issue ?? "")
         }
-        .task { store.refreshPlan() }
-        .onChange(of: scenePhase) { _, phase in if phase == .active { store.refreshPlan() } }
+        .task {
+            if FreshStartManager.shouldOfferOneTimeReset(hasLegacyData: store.hasLegacyPreV3Data) {
+                showingFreshStart = true
+            }
+            if let uid = account.currentUserID, store.activeAccountID != uid {
+                store.open(accountID: uid)
+            }
+            await account.refreshSessionIfNeeded()
+            store.refreshPlan()
+        }
+        .onChange(of: account.currentUserID) { _, newUID in
+            if let newUID {
+                store.open(accountID: newUID)
+                store.refreshPlan()
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task { await account.refreshSessionIfNeeded() }
+                store.refreshPlan()
+            }
+        }
         .onOpenURL { url in
             if url.scheme == "fitnessjournal" && url.host == "workout" {
                 if store.data.training.active != nil {

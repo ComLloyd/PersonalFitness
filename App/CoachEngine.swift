@@ -49,7 +49,7 @@ enum CoachTopic: String, CaseIterable {
     }
 }
 
-enum CoachEdit: Equatable {
+indirect enum CoachEdit: Equatable {
     case shorten(Date, Int)
     case swap(Date, String, String)
     case switchLocation(String)
@@ -61,6 +61,7 @@ enum CoachEdit: Equatable {
     case setExperience(TrainingExperience)
     case restrictMovements(Set<TrainingMovement>, add: Bool)
     case logCheckIn(sleepHours: Double?, energy: Int?)
+    case compound([CoachEdit], label: String)
 
     var launchesWorkout: Bool {
         if case .startInstantWorkout = self { return true }
@@ -82,11 +83,21 @@ enum CoachEdit: Equatable {
         case .setExperience(let exp): return "Switch to \(exp.rawValue)"
         case .restrictMovements(_, let add): return add ? "Protect joint & rebuild plan" : "Clear joint restrictions"
         case .logCheckIn: return "Log check-in & adapt today"
+        case .compound(_, let label): return label
         }
     }
 
     func apply(to data: inout AppData) -> Bool {
         switch self {
+        case .compound(let edits, _):
+            var any = false
+            for edit in edits {
+                if edit.apply(to: &data) {
+                    any = true
+                    data.refreshPlan(now: Date())
+                }
+            }
+            return any
         case .logCheckIn(let sleepHours, let energy):
             let now = Date()
             var day = data.activity.health(on: now)
@@ -229,6 +240,39 @@ enum CoachEngine {
             .filter { item in ([item.name] + item.aliases).contains { q.contains($0.lowercased()) } }
             .sorted { $0.name.count > $1.name.count }
             .first
+
+        // Multi-constraint compound detection (e.g. "I only have 20 minutes today and no dumbbells")
+        if topic != .medical && topic != .instantWorkout {
+            var compoundEdits: [CoachEdit] = []
+            var notes: [String] = []
+            if let mins = q.split(whereSeparator: { !$0.isNumber }).compactMap({ Int($0) }).first(where: { (10...90).contains($0) }),
+               (q.contains("min") || q.contains("only have") || q.contains("short")),
+               let targetDay = next {
+                compoundEdits.append(.shorten(targetDay.date, mins))
+                notes.append("trim \(targetDay.title) to \(mins) min")
+            }
+            if q.contains("no dumbbell") || q.contains("no weights") || q.contains("no equipment") || q.contains("bodyweight only") || q.contains("no gym") {
+                compoundEdits.append(.switchLocation("bodyweight"))
+                notes.append("switch to Bodyweight")
+            } else if q.contains("at home") && training.profile.locationID != "home" {
+                compoundEdits.append(.switchLocation("home"))
+                notes.append("switch to Home equipment")
+            }
+            var jointMoves: Set<TrainingMovement> = []
+            if q.contains("knee") { jointMoves.formUnion([.squat, .lunge]) }
+            if q.contains("shoulder") { jointMoves.insert(.overhead) }
+            if q.contains("lower back") || q.contains("back hurts") { jointMoves.insert(.hinge) }
+            if !jointMoves.isEmpty {
+                compoundEdits.append(.restrictMovements(jointMoves, add: true))
+                notes.append("protect sensitive joints")
+            }
+            if compoundEdits.count >= 2 {
+                return .init(
+                    text: "Got it — I can apply all \(compoundEdits.count) adjustments together: \(notes.joined(separator: ", ")). Tap below to update your plan (you can undo anytime).",
+                    edit: .compound(compoundEdits, label: "Apply all \(compoundEdits.count) adjustments")
+                )
+            }
+        }
 
         switch topic {
         case .instantWorkout:

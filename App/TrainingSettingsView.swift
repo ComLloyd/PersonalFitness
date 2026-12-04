@@ -48,12 +48,46 @@ struct TrainingSettingsView: View {
                     ForEach(TrainingExperience.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                 Stepper("Up to \(profile.maxMinutes) min per session", value: binding(\.maxMinutes), in: 5...120, step: 5)
-                NavigationLink("Available days") {
+                NavigationLink("Available days & per-day rules") {
                     List {
-                        ForEach(1...7, id: \.self) { n in
-                            Toggle(Calendar.current.weekdaySymbols[n - 1], isOn: membership(\.weekdays, n))
+                        Section {
+                            ForEach(1...7, id: \.self) { n in
+                                Toggle(Calendar.current.weekdaySymbols[n - 1], isOn: membership(\.weekdays, n))
+                            }
+                        } header: { Text("Training days") }
+                        Section {
+                            ForEach(1...7, id: \.self) { n in
+                                if profile.weekdays.contains(n) {
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        Text(Calendar.current.weekdaySymbols[n - 1])
+                                            .font(.subheadline.weight(.semibold))
+                                        Stepper(
+                                            "Max \(profile.minutes(forWeekday: n)) min",
+                                            value: Binding(
+                                                get: { profile.minutes(forWeekday: n) },
+                                                set: { mins in change { $0.dayMaxMinutes[n] = mins } }
+                                            ),
+                                            in: 10...120,
+                                            step: 5
+                                        )
+                                        Picker("Location", selection: Binding(
+                                            get: { profile.dayLocationIDs[n] ?? profile.locationID },
+                                            set: { loc in change { $0.dayLocationIDs[n] = loc } }
+                                        )) {
+                                            ForEach(profile.locations) { loc in
+                                                Text(loc.name).tag(loc.id)
+                                            }
+                                        }
+                                    }
+                                    .padding(.vertical, 4)
+                                }
+                            }
+                        } header: { Text("Per-day duration & location") } footer: {
+                            Text("Customize shorter weekday sessions, longer weekend sessions, or different equipment per day (e.g. Home on Monday, Full Gym on Saturday).")
                         }
-                    }.navigationTitle("Available days")
+                    }
+                    .darkListStyle()
+                    .navigationTitle("Schedule rules")
                 }
             }
 

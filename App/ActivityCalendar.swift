@@ -2,12 +2,28 @@ import SwiftUI
 import FitnessCore
 
 enum ActivityPeriod: String, CaseIterable, Hashable {
-    case week = "Week", month = "Month", year = "Year"
+    case ninetyDays = "Last 90 Days"
+    case week = "Week"
+    case month = "Month"
+    case year = "Year"
+
     var component: Calendar.Component {
-        switch self { case .week: return .weekOfYear; case .month: return .month; case .year: return .year }
+        switch self {
+        case .ninetyDays: return .month
+        case .week: return .weekOfYear
+        case .month: return .month
+        case .year: return .year
+        }
     }
+
     func interval(_ date: Date, in calendar: Calendar = .current) -> DateInterval {
-        calendar.dateInterval(of: component, for: date) ?? DateInterval(start: date, duration: 0)
+        if self == .ninetyDays {
+            let endDay = calendar.startOfDay(for: date)
+            let end = calendar.date(byAdding: .day, value: 1, to: endDay) ?? endDay
+            let start = calendar.date(byAdding: .day, value: -90, to: endDay) ?? endDay
+            return DateInterval(start: start, end: end)
+        }
+        return calendar.dateInterval(of: component, for: date) ?? DateInterval(start: date, duration: 0)
     }
 }
 
@@ -21,10 +37,14 @@ private enum ActivityColorMetric: String, CaseIterable {
 struct ActivityView: View {
     @EnvironmentObject var store: AppStore
     @State private var log = false
-    @State private var period = ActivityPeriod.year
+    @State private var period = ActivityPeriod.ninetyDays
     @State private var date = Date()
     @State private var mode = ActivityColorMetric.duration
     @State private var selectedDay: Date?
+    @State private var showingReports = false
+    @State private var showingHealth = false
+    @State private var showingWrapped = false
+    @State private var showingMilestones = false
 
     var body: some View {
         let index = ActivityIndex(training: store.data.training, activity: store.data.activity)
@@ -34,192 +54,235 @@ struct ActivityView: View {
 
         ZStack(alignment: .top) {
             Theme.bg.ignoresSafeArea()
+            AtmosphericHeaderBackdrop(height: 195, tintOpacity: 0.28)
 
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 16) {
-                    // Header + quick actions
+                VStack(alignment: .leading, spacing: 18) {
+                    // Header: Activity title + subtle secondary menu
                     HStack(alignment: .center) {
                         Text("Activity")
-                            .font(.system(size: 32, weight: .bold))
+                            .font(.system(size: 34, weight: .bold))
                             .foregroundStyle(Theme.textPrimary)
                         Spacer()
-                        HStack(spacing: 8) {
-                            NavigationLink { ActivityHealthView() } label: {
-                                Image(systemName: "heart.text.square")
-                                    .font(.system(size: 16, weight: .semibold))
-                                    .foregroundStyle(Theme.mint)
-                                    .frame(width: 38, height: 38)
-                                    .background(
-                                        Circle()
-                                            .fill(Color.white.opacity(0.06))
-                                            .overlay(Circle().strokeBorder(Theme.border, lineWidth: 1))
-                                    )
+                        Menu {
+                            Button { log = true } label: { Label("Log Activity", systemImage: "plus.circle") }
+                            Button { showingReports = true } label: { Label("Progress Reports & Records", systemImage: "chart.xyaxis.line") }
+                            if yearSummary.active {
+                                Button { showingWrapped = true } label: { Label("\(date.formatted(.dateTime.year())) Fitness Wrapped", systemImage: "sparkles") }
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Health and check-ins")
-
-                            Button { log = true } label: {
-                                HStack(spacing: 5) {
-                                    Image(systemName: "plus")
-                                        .font(.caption.weight(.bold))
-                                    Text("Log")
-                                        .font(.caption.weight(.bold))
+                            if store.data.preferences.showLevels {
+                                Button { showingMilestones = true } label: { Label("Levels & Milestones", systemImage: "medal") }
+                            }
+                            Button { showingHealth = true } label: { Label("Apple Health & Check-Ins", systemImage: "heart.text.square") }
+                            Divider()
+                            Menu("Color Heatmap By") {
+                                ForEach(ActivityColorMetric.allCases, id: \.self) { m in
+                                    Button {
+                                        mode = m
+                                    } label: {
+                                        if mode == m {
+                                            Label(m.rawValue, systemImage: "checkmark")
+                                        } else {
+                                            Text(m.rawValue)
+                                        }
+                                    }
                                 }
-                                .foregroundStyle(Color.black)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 9)
-                                .background(Capsule().fill(Theme.mint))
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Log activity")
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(Theme.mint)
+                                .frame(width: 38, height: 38)
+                                .background(
+                                    Circle()
+                                        .fill(Color.white.opacity(0.06))
+                                        .overlay(Circle().strokeBorder(Theme.border, lineWidth: 1))
+                                )
                         }
+                        .accessibilityLabel("Activity tools")
                     }
+                    .padding(.top, 54)
 
-                    // Centerpiece GitHub-style Activity Heatmap Card
-                    VStack(alignment: .leading, spacing: 14) {
-                        SegmentedGlassControl(selection: $period) { $0.rawValue }
+                    // Card 1: Streak Card (matches approved Activity mockup)
+                    ZStack(alignment: .bottomTrailing) {
+                        streakSparkline(index: index)
+                            .frame(width: 175, height: 64)
+                            .padding(.trailing, 8)
+                            .padding(.bottom, 6)
+                            .allowsHitTesting(false)
 
-                        ActivityPeriodHeader(period: period, date: $date)
+                        HStack(spacing: 0) {
+                            HStack(spacing: 14) {
+                                Image(systemName: "flame.fill")
+                                    .font(.system(size: 34, weight: .semibold))
+                                    .foregroundStyle(Theme.mint)
+                                    .shadow(color: Theme.mint.opacity(0.30), radius: 10)
 
-                        // Metric coloring pills
-                        HStack(spacing: 8) {
-                            ForEach(ActivityColorMetric.allCases, id: \.self) { m in
-                                let active = mode == m
-                                Button {
-                                    withAnimation(.easeInOut(duration: 0.18)) { mode = m }
-                                } label: {
-                                    Text(m.rawValue)
-                                        .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(active ? Color.black : Theme.textSecondary)
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 6)
-                                        .background(
-                                            Capsule()
-                                                .fill(active ? Theme.mint : Color.white.opacity(0.06))
-                                        )
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Streak")
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(Theme.textSecondary)
+                                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                                        Text("\(streak.current)")
+                                            .font(.system(size: 36, weight: .bold).monospacedDigit())
+                                            .foregroundStyle(Theme.textPrimary)
+                                        Text(streak.current == 1 ? "day" : "days")
+                                            .font(.subheadline)
+                                            .foregroundStyle(Theme.textSecondary)
+                                    }
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                            Rectangle()
+                                .fill(Color.white.opacity(0.10))
+                                .frame(width: 1, height: 48)
+                                .padding(.horizontal, 16)
+
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Best")
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(Theme.textSecondary)
+                                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                                    Text("\(streak.longest)")
+                                        .font(.system(size: 22, weight: .bold).monospacedDigit())
+                                        .foregroundStyle(Theme.textPrimary)
+                                    Text(streak.longest == 1 ? "day" : "days")
+                                        .font(.caption)
+                                        .foregroundStyle(Theme.textSecondary)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 22)
+                    }
+                    .glassCard(cornerRadius: 24, highlighted: true)
+
+                    // Card 2: Last 90 Days Heatmap Card (matches approved Activity mockup)
+                    VStack(alignment: .leading, spacing: 18) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "calendar")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Theme.mint)
+                                .frame(width: 30, height: 30)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .fill(Theme.mintTint)
+                                )
+
+                            Menu {
+                                ForEach(ActivityPeriod.allCases, id: \.self) { p in
+                                    Button {
+                                        withAnimation(.easeInOut(duration: 0.2)) { period = p }
+                                    } label: {
+                                        if period == p {
+                                            Label(p.rawValue, systemImage: "checkmark")
+                                        } else {
+                                            Text(p.rawValue)
+                                        }
+                                    }
+                                }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Text(periodLabel)
+                                        .font(.headline.weight(.semibold))
+                                        .foregroundStyle(Theme.textPrimary)
+                                    Image(systemName: "chevron.down")
+                                        .font(.caption2.weight(.bold))
+                                        .foregroundStyle(Theme.textSecondary)
+                                }
+                            }
+
+                            Spacer()
+
+                            HStack(spacing: 8) {
+                                Button { movePeriod(-1) } label: {
+                                    Image(systemName: "chevron.left")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(Theme.textPrimary)
+                                        .frame(width: 32, height: 32)
+                                        .background(Circle().fill(Color.white.opacity(0.06)))
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityLabel("Previous \(period.rawValue)")
+
+                                let atPresent = Calendar.current.isDateInToday(date) || period.interval(date).contains(Date())
+                                Button { movePeriod(1) } label: {
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(atPresent ? Theme.textTertiary : Theme.textPrimary)
+                                        .frame(width: 32, height: 32)
+                                        .background(Circle().fill(Color.white.opacity(0.06)))
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(atPresent)
+                                .accessibilityLabel("Next \(period.rawValue)")
                             }
-                            Spacer()
                         }
 
-                        ActivityHeatmap(
-                            index: index,
-                            recoveryDays: recoveryDays,
-                            period: period,
-                            date: date,
-                            mode: mode,
-                            metric: store.data.preferences.metric
-                        ) { day in
-                            selectedDay = day
+                        if period == .ninetyDays {
+                            NinetyDayHeatmapGrid(
+                                index: index,
+                                endDate: date,
+                                mode: mode
+                            ) { day in
+                                selectedDay = day
+                            }
+                        } else {
+                            ActivityHeatmap(
+                                index: index,
+                                recoveryDays: recoveryDays,
+                                period: period,
+                                date: date,
+                                mode: mode,
+                                metric: store.data.preferences.metric
+                            ) { day in
+                                selectedDay = day
+                            }
                         }
 
-                        // Compact legend
+                        // Compact Legend: Less □□□□□ More   □ Today
                         HStack(spacing: 8) {
                             Text("Less")
-                                .font(.caption2)
-                                .foregroundStyle(Theme.textTertiary)
-                            HStack(spacing: 3) {
+                                .font(.caption)
+                                .foregroundStyle(Theme.textSecondary)
+                            HStack(spacing: 4) {
                                 ForEach([0.0, 0.25, 0.5, 0.75, 1.0], id: \.self) { level in
-                                    RoundedRectangle(cornerRadius: 3)
+                                    RoundedRectangle(cornerRadius: 3.5, style: .continuous)
                                         .fill(level == 0 ? Color.white.opacity(0.07) : Theme.mint.opacity(0.22 + 0.74 * level))
-                                        .frame(width: 11, height: 11)
+                                        .frame(width: 13, height: 13)
                                 }
                             }
                             Text("More")
-                                .font(.caption2)
-                                .foregroundStyle(Theme.textTertiary)
+                                .font(.caption)
+                                .foregroundStyle(Theme.textSecondary)
+
                             Spacer()
-                            HStack(spacing: 4) {
-                                RoundedRectangle(cornerRadius: 3)
-                                    .strokeBorder(Theme.mint.opacity(0.45), lineWidth: 1)
-                                    .frame(width: 11, height: 11)
-                                Text("Recovery")
-                                    .font(.caption2)
-                                    .foregroundStyle(Theme.textTertiary)
+
+                            HStack(spacing: 6) {
+                                RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                                    .strokeBorder(Theme.mint, lineWidth: 1.5)
+                                    .frame(width: 13, height: 13)
+                                Text("Today")
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.textSecondary)
                             }
                         }
                     }
-                    .padding(16)
-                    .glassCard(cornerRadius: 22, highlighted: true)
-
-                    // Consistency Streaks Card
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack {
-                            Image(systemName: "flame.fill")
-                                .foregroundStyle(LinearGradient(colors: [Theme.emberBright, Theme.emberMid], startPoint: .top, endPoint: .bottom))
-                            Text("Consistency")
-                                .font(.headline)
-                                .foregroundStyle(Theme.textPrimary)
-                            Spacer()
-                            Text("\(streak.preservedRestDays) recovery days preserved")
-                                .font(.caption2)
-                                .foregroundStyle(Theme.textTertiary)
-                        }
-
-                        HStack(spacing: 10) {
-                            streakStat("Current streak", "\(streak.current)", unit: "days")
-                            streakStat("Longest", "\(streak.longest)", unit: "days")
-                            streakStat("Active days", "\(streak.activeDays)", unit: "total")
-                        }
-
-                        Text("Planned recovery days preserve your streak without encouraging excessive exercise.")
-                            .font(.caption2)
-                            .foregroundStyle(Theme.textTertiary)
-                    }
-                    .padding(16)
-                    .glassCard(cornerRadius: 20)
-
-                    // Reports, Wrapped & Milestones
-                    VStack(spacing: 10) {
-                        NavigationLink { ActivityReports() } label: {
-                            activityNavRow(
-                                icon: "chart.xyaxis.line",
-                                title: "Progress reports & records",
-                                subtitle: "Weekly/monthly comparisons, strength & pace trends"
-                            )
-                        }
-                        .buttonStyle(.plain)
-
-                        if yearSummary.active {
-                            NavigationLink { ActivityWrappedView(date: date) } label: {
-                                activityNavRow(
-                                    icon: "sparkles.rectangle.stack.fill",
-                                    title: "\(date.formatted(.dateTime.year())) Fitness Wrapped",
-                                    subtitle: "Animated highlights from your recorded year"
-                                )
-                            }
-                            .buttonStyle(.plain)
-                        }
-
-                        if store.data.preferences.showLevels {
-                            NavigationLink { ActivityMilestones() } label: {
-                                activityNavRow(
-                                    icon: "medal.fill",
-                                    title: "Levels & milestones",
-                                    subtitle: "Strength and endurance achievements from logged work"
-                                )
-                            }
-                            .buttonStyle(.plain)
-                        }
-
-                        NavigationLink { ActivityHealthView() } label: {
-                            activityNavRow(
-                                icon: "heart.text.square.fill",
-                                title: "Health & daily check-ins",
-                                subtitle: "Apple Health sync, XML import & heart-rate zones"
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
+                    .padding(18)
+                    .glassCard(cornerRadius: 24)
                 }
                 .padding(.horizontal, 18)
-                .padding(.top, 10)
                 .padding(.bottom, Theme.tabBarClearance)
             }
         }
         .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(item: $selectedDay) { day in ActivityDayDetail(date: day) }
+        .navigationDestination(isPresented: $showingReports) { ActivityReports() }
+        .navigationDestination(isPresented: $showingHealth) { ActivityHealthView() }
+        .navigationDestination(isPresented: $showingWrapped) { ActivityWrappedView(date: date) }
+        .navigationDestination(isPresented: $showingMilestones) { ActivityMilestones() }
         .sheet(isPresented: $log) {
             NavigationStack { ActivityLogView() }
                 .preferredColorScheme(.dark)
@@ -227,38 +290,138 @@ struct ActivityView: View {
         }
     }
 
-    private func streakStat(_ title: String, _ value: String, unit: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title)
-                .font(.caption2)
-                .foregroundStyle(Theme.textSecondary)
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(value)
-                    .font(.title3.weight(.bold))
-                    .monospacedDigit()
-                    .foregroundStyle(Theme.textPrimary)
-                Text(unit)
-                    .font(.caption2)
-                    .foregroundStyle(Theme.textTertiary)
-            }
+    private var periodLabel: String {
+        switch period {
+        case .ninetyDays: return "Last 90 Days"
+        case .week: return "Week"
+        case .month: return date.formatted(.dateTime.month(.abbreviated).year())
+        case .year: return date.formatted(.dateTime.year())
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(11)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.05)))
     }
 
-    private func activityNavRow(icon: String, title: String, subtitle: String) -> some View {
-        HStack(spacing: 12) {
-            WorkoutIconTile(symbol: icon, size: 38)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.textPrimary)
-                Text(subtitle).font(.caption).foregroundStyle(Theme.textSecondary)
+    private func movePeriod(_ amount: Int) {
+        let cal = Calendar.current
+        if period == .ninetyDays {
+            if let next = cal.date(byAdding: .day, value: amount * 30, to: date) {
+                date = min(next, Date())
             }
-            Spacer()
-            Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(Theme.textTertiary)
+        } else if let next = cal.date(byAdding: period.component, value: amount, to: date) {
+            date = min(next, Date())
         }
-        .padding(14)
-        .glassCard(cornerRadius: 18)
+    }
+
+    /// Subtle ascending mint sparkline representing recent 8-week consistency trend inside the Streak card.
+    private func streakSparkline(index: ActivityIndex) -> some View {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        var buckets: [Double] = []
+        for week in stride(from: 7, through: 0, by: -1) {
+            var count = 0.0
+            for d in 0..<7 {
+                if let day = cal.date(byAdding: .day, value: -(week * 7 + d), to: today),
+                   index.day(day).active {
+                    count += 1
+                }
+            }
+            buckets.append(count)
+        }
+        let maxVal = max(1, buckets.max() ?? 1)
+        let normalized = buckets.allSatisfy({ $0 == 0 })
+            ? [0.10, 0.16, 0.24, 0.20, 0.36, 0.42, 0.62, 0.85]
+            : buckets.map { max(0.08, $0 / maxVal) }
+
+        return Canvas { ctx, size in
+            guard normalized.count >= 2 else { return }
+            let stepX = size.width / CGFloat(normalized.count - 1)
+            var line = Path()
+            for (i, val) in normalized.enumerated() {
+                let pt = CGPoint(x: CGFloat(i) * stepX, y: size.height * (1 - CGFloat(val) * 0.85))
+                if i == 0 { line.move(to: pt) } else { line.addLine(to: pt) }
+            }
+            var fill = line
+            fill.addLine(to: CGPoint(x: size.width, y: size.height))
+            fill.addLine(to: CGPoint(x: 0, y: size.height))
+            fill.closeSubpath()
+
+            ctx.fill(
+                fill,
+                with: .linearGradient(
+                    Gradient(colors: [Theme.mint.opacity(0.22), Color.clear]),
+                    startPoint: CGPoint(x: size.width * 0.5, y: 0),
+                    endPoint: CGPoint(x: size.width * 0.5, y: size.height)
+                )
+            )
+            ctx.stroke(
+                line,
+                with: .linearGradient(
+                    Gradient(colors: [Theme.mint.opacity(0.25), Theme.mint.opacity(0.9)]),
+                    startPoint: CGPoint(x: 0, y: size.height),
+                    endPoint: CGPoint(x: size.width, y: 0)
+                ),
+                style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round)
+            )
+        }
+    }
+}
+
+/// Crisp 13×7 unnumbered rounded-square heatmap grid for Last 90 Days matching the approved Activity mockup.
+private struct NinetyDayHeatmapGrid: View {
+    let index: ActivityIndex
+    let endDate: Date
+    let mode: ActivityColorMetric
+    let onSelect: (Date) -> Void
+
+    private var gridDays: [Date] {
+        let cal = index.calendar
+        let end = cal.startOfDay(for: endDate)
+        return (0..<91).compactMap { offset in
+            cal.date(byAdding: .day, value: -(90 - offset), to: end)
+        }
+    }
+
+    var body: some View {
+        let days = gridDays
+        let maxVal = days.map { mode.amount(index.day($0)) }.max() ?? 0
+        let columns = 13
+        let rows = 7
+
+        GeometryReader { proxy in
+            let spacing: CGFloat = 4.5
+            let cellSize = max(14, (proxy.size.width - spacing * CGFloat(columns - 1)) / CGFloat(columns))
+
+            VStack(spacing: spacing) {
+                ForEach(0..<rows, id: \.self) { row in
+                    HStack(spacing: spacing) {
+                        ForEach(0..<columns, id: \.self) { col in
+                            let idx = col * rows + row
+                            if idx < days.count {
+                                let day = days[idx]
+                                let summary = index.day(day)
+                                let isToday = index.calendar.isDateInToday(day)
+                                let level = maxVal > 0 ? min(1, mode.amount(summary) / maxVal) : 0
+                                let fill: Color = summary.active
+                                    ? Theme.mint.opacity(0.25 + 0.72 * level)
+                                    : Color.white.opacity(0.065)
+
+                                Button { onSelect(day) } label: {
+                                    RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                                        .fill(fill)
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                                                .strokeBorder(isToday ? Theme.mint : Color.clear, lineWidth: isToday ? 1.8 : 0)
+                                        )
+                                        .shadow(color: isToday ? Theme.mint.opacity(0.45) : .clear, radius: 5)
+                                        .frame(width: cellSize, height: cellSize)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(day.formatted(date: .abbreviated, time: .omitted))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .frame(height: 174)
     }
 }
 
@@ -299,6 +462,7 @@ struct ActivityPeriodHeader: View {
 
     private var title: String {
         switch period {
+        case .ninetyDays: return "Last 90 Days"
         case .week:
             let bounds = period.interval(date)
             let end = Calendar.current.date(byAdding: .day, value: -1, to: bounds.end) ?? bounds.end

@@ -3,6 +3,7 @@ import XCTest
 final class JournalUITests: XCTestCase {
     func testCompleteDailyDriverJourney() {
         let app = XCUIApplication()
+        app.launchArguments += ["-UITestAuthSession"]
         app.launch()
 
         // 0. Complete AI-powered conversational onboarding & capture Onboarding + Program Review screenshots!
@@ -44,17 +45,22 @@ final class JournalUITests: XCTestCase {
         let todayTab = app.buttons["Today"].firstMatch
         XCTAssertTrue(todayTab.waitForExistence(timeout: 10))
 
-        // Open Profile from Today and capture the redesigned Personal Profile screen!
+        // Open Settings from Today and capture the redesigned Settings screen!
         let profileBtn = app.buttons["Profile and settings"].firstMatch
         if profileBtn.waitForExistence(timeout: 4) {
             profileBtn.tap()
-            usleep(350_000)
+            usleep(400_000)
             let profileShot = XCTAttachment(screenshot: app.screenshot())
-            profileShot.name = "Profile-simulator"
+            profileShot.name = "Settings-simulator"
             profileShot.lifetime = .keepAlways
             add(profileShot)
-            let closeBtn = app.buttons["Close"].firstMatch
-            if closeBtn.waitForExistence(timeout: 3) { closeBtn.tap() }
+            let closeBtn = app.buttons["Close settings"].firstMatch
+            if closeBtn.waitForExistence(timeout: 3) {
+                closeBtn.tap()
+            } else {
+                let fallbackClose = app.buttons["Close"].firstMatch
+                if fallbackClose.waitForExistence(timeout: 2) { fallbackClose.tap() }
+            }
         }
 
         // 1. Capture all 5 redesigned tabs in exact order
