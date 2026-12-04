@@ -9,7 +9,9 @@ struct OnboardingView: View {
             Form {
                 Section {
                     Label("Your training journal", systemImage: "figure.strengthtraining.traditional")
-                        .font(.title2.weight(.semibold)).padding(.vertical, 8)
+                        .font(.title2.weight(.semibold))
+                        .foregroundStyle(Theme.mint)
+                        .padding(.vertical, 8)
                     Text("Choose when, where and how you want to train. Your first week is built from these choices.").foregroundStyle(.secondary)
                 }
                 Section("Personalize your week") {
@@ -22,14 +24,24 @@ struct OnboardingView: View {
                     NavigationLink("Reminders") { ReminderSettings() }
                 }
                 Section {
-                    Button("Build my week") {
+                    Button {
                         store.update {
                             $0.preferences.onboarded = true
                             $0.refreshPlan(now: Date())
                         }
-                    }.frame(maxWidth: .infinity).fontWeight(.semibold)
+                    } label: {
+                        Text("Build my week")
+                            .font(.headline)
+                            .foregroundStyle(Color.black)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(Capsule().fill(Theme.mint))
+                    }
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
                 } footer: { Text("You can change every choice in Profile.") }
             }
+            .darkListStyle()
             .navigationTitle("Getting started").navigationBarTitleDisplayMode(.inline)
         }
     }
@@ -63,6 +75,7 @@ struct ProfileView: View {
                 NavigationLink("Transfer to another phone") { NearbyTransferView() }
             }
         }
+        .darkListStyle()
         .navigationTitle("Profile").navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -99,7 +112,7 @@ struct ReminderSettings: View {
             #if WORKOUT_LIVE
             Section { PreferenceSwitch(title: "Show active workout on Lock Screen", key: \.liveWorkout) }
             #endif
-        }.navigationTitle("Reminders").task { await checkPermission() }
+        }.darkListStyle().navigationTitle("Reminders").task { await checkPermission() }
     }
     private func checkPermission() async { permission = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus }
 }
@@ -132,7 +145,7 @@ struct BackupView: View {
                 Button("Import a backup") { importing = true }
                 Button("Recover the journal from before a restore") { undo = true }
             } footer: { Text("A backup includes workouts, meals, health readings and routes. Choose a private location in Files. Coach credentials stay in Keychain.") }
-        }.navigationTitle("Backups")
+        }.darkListStyle().navigationTitle("Backups")
         .fileExporter(isPresented: $export, document: document, contentType: .json, defaultFilename: "Fitness journal backup") { result in
             if case .failure(let error) = result { store.issue = error.localizedDescription }
         }

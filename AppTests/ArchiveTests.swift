@@ -60,4 +60,33 @@ final class ArchiveTests: XCTestCase {
         XCTAssertThrowsError(try db.restore(corrupt))
         XCTAssertTrue(try XCTUnwrap(db.load()).preferences.onboarded)
     }
+
+    func testLegacyV1ArchiveWithoutCoachHistoryDecodesCleanly() throws {
+        var clean = AppData()
+        clean.preferences.onboarded = true
+        var document = try XCTUnwrap(JSONSerialization.jsonObject(with: try Archive.encode(clean)) as? [String: Any])
+        var dataObj = try XCTUnwrap(document["data"] as? [String: Any])
+        dataObj.removeValue(forKey: "coachHistory")
+        document["data"] = dataObj
+        let legacyBytes = try JSONSerialization.data(withJSONObject: document)
+        let restored = try Archive.decode(legacyBytes)
+        XCTAssertTrue(restored.preferences.onboarded)
+        XCTAssertTrue(restored.coachHistory.isEmpty)
+    }
+
+    func testCoachEquipmentAndRescheduleEditsApplyDeterministically() throws {
+        var model = AppData()
+        model.training.profile.locationID = "gym"
+        model.training.profile.weekdays = [2, 4, 6]
+        model.refreshPlan(now: Date())
+        let equipReply = CoachEngine.reply(.equipment, question: "I don't have my usual equipment", data: model)
+        let equipEdit = try XCTUnwrap(equipReply.edit)
+        XCTAssertTrue(equipEdit.apply(to: &model.training))
+        XCTAssertEqual(model.training.profile.locationID, "bodyweight")
+
+        let reschedReply = CoachEngine.reply(.reschedule, question: "Reschedule my workout to Wednesday", data: model)
+        let reschedEdit = try XCTUnwrap(reschedReply.edit)
+        XCTAssertTrue(reschedEdit.apply(to: &model.training))
+        XCTAssertEqual(model.training.profile.weekdays.count, 3)
+    }
 }

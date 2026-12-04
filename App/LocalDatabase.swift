@@ -16,11 +16,31 @@ struct Preferences: Codable {
     var deviceCoach = true
 }
 
+struct CoachMessage: Identifiable, Codable, Equatable {
+    var id = UUID()
+    var isUser: Bool
+    var text: String
+    var source: String?
+    var timestamp = Date()
+}
+
 struct AppData: Codable {
     var training = TrainingState()
     var activity = ActivityState()
     var nutrition = NutritionState()
     var preferences = Preferences()
+    var coachHistory: [CoachMessage] = []
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        training = try c.decodeIfPresent(TrainingState.self, forKey: .training) ?? TrainingState()
+        activity = try c.decodeIfPresent(ActivityState.self, forKey: .activity) ?? ActivityState()
+        nutrition = try c.decodeIfPresent(NutritionState.self, forKey: .nutrition) ?? NutritionState()
+        preferences = try c.decodeIfPresent(Preferences.self, forKey: .preferences) ?? Preferences()
+        coachHistory = try c.decodeIfPresent([CoachMessage].self, forKey: .coachHistory) ?? []
+    }
 }
 
 enum StorageError: LocalizedError {

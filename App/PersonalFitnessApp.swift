@@ -4,20 +4,44 @@ import FitnessCore
 @main
 struct PersonalFitnessApp: App {
     @StateObject private var store = AppStore()
+
+    init() {
+        UITabBar.appearance().isHidden = true
+    }
+
     var body: some Scene {
-        WindowGroup { JournalRoot().environmentObject(store) }
+        WindowGroup {
+            JournalRoot()
+                .environmentObject(store)
+                .preferredColorScheme(.dark)
+        }
     }
 }
 
-enum JournalTab: String, CaseIterable {
-    case today = "Today", train = "Train", bodyMap = "Body", nutrition = "Nutrition", activity = "Activity"
+enum JournalTab: String, CaseIterable, Hashable {
+    case today = "Today"
+    case bodyMap = "Body"
+    case plan = "Plan"
+    case nutrient = "Nutrient"
+    case activity = "Activity"
+
     var icon: String {
         switch self {
         case .today: return "sun.max"
-        case .train: return "dumbbell"
         case .bodyMap: return "figure.stand"
-        case .nutrition: return "fork.knife"
-        case .activity: return "calendar"
+        case .plan: return "bubble.left.and.text.bubble.right"
+        case .nutrient: return "fork.knife"
+        case .activity: return "chart.bar"
+        }
+    }
+
+    var selectedIcon: String {
+        switch self {
+        case .today: return "sun.max.fill"
+        case .bodyMap: return "figure.stand"
+        case .plan: return "bubble.left.and.text.bubble.right.fill"
+        case .nutrient: return "fork.knife"
+        case .activity: return "chart.bar.fill"
         }
     }
 }
@@ -26,68 +50,122 @@ struct JournalRoot: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.scenePhase) private var scenePhase
     @State private var tab = JournalTab.today
-    @State private var panel: Panel?
-    private enum Panel: String, Identifiable { case profile, coach; var id: Self { self } }
+    @State private var planSection = PlanSegment.chat
+    @State private var showingProfile = false
+    @State private var showingLiveWorkout = false
+
     var body: some View {
         Group {
             if !store.available {
                 ContentUnavailableView {
                     Label("Journal unavailable", systemImage: "lock.doc")
-                } description: { Text(store.issue ?? "Unlock your phone and try opening the journal again.") }
-                actions: { Button("Try again") { store.open() } }
+                } description: {
+                    Text(store.issue ?? "Unlock your phone and try opening the journal again.")
+                } actions: {
+                    Button("Try again") { store.open() }
+                        .buttonStyle(.borderedProminent)
+                }
+                .darkScreenBackground()
             } else if !store.data.preferences.onboarded {
                 OnboardingView()
             } else {
-                TabView(selection: $tab) {
-                    ForEach(JournalTab.allCases, id: \.self) { item in
-                        NavigationStack {
-                            screen(item)
-                                .toolbar {
-                                    if item == .today {
-                                        ToolbarItem(placement: .topBarLeading) {
-                                            Button { panel = .profile } label: { Image(systemName: "person.crop.circle") }
-                                                .accessibilityLabel("Profile and settings")
-                                        }
-                                    }
-                                    ToolbarItem(placement: .topBarTrailing) {
-                                        Button { panel = .coach } label: { Image(systemName: "bubble.left.and.text.bubble.right") }
-                                            .accessibilityLabel("Open coach")
-                                    }
-                                }
+                ZStack(alignment: .bottom) {
+                    Group {
+                        switch tab {
+                        case .today:
+                            NavigationStack {
+                                TodayView(
+                                    onOpenProfile: { showingProfile = true },
+                                    onOpenCoach: {
+                                        planSection = .chat
+                                        tab = .plan
+                                    },
+                                    onOpenLiveWorkout: { showingLiveWorkout = true }
+                                )
+                            }
+                        case .bodyMap:
+                            NavigationStack { BodyView() }
+                        case .plan:
+                            NavigationStack {
+                                PlanHubView(
+                                    segment: $planSection,
+                                    onOpenLiveWorkout: { showingLiveWorkout = true }
+                                )
+                            }
+                        case .nutrient:
+                            NavigationStack { NutritionView() }
+                        case .activity:
+                            NavigationStack { ActivityView() }
                         }
-                        .tabItem { Label(item.rawValue, systemImage: item.icon) }.tag(item)
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                    LiquidGlassTabBar(selection: $tab)
                 }
+                .ignoresSafeArea(.keyboard, edges: .bottom)
+                .darkScreenBackground()
             }
         }
-        .tint(Color("AccentColor"))
-        .sheet(item: $panel) { selection in
+        .tint(Theme.mint)
+        .sheet(isPresented: $showingProfile) {
             NavigationStack {
-                Group {
-                    switch selection { case .profile: ProfileView(); case .coach: CoachView() }
-                }
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { panel = nil } } }
+                ProfileView()
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Close") { showingProfile = false }
+                        }
+                    }
             }
+            .preferredColorScheme(.dark)
+            .tint(Theme.mint)
+        }
+        .fullScreenCover(isPresented: $showingLiveWorkout) {
+            NavigationStack {
+                if let active = store.data.training.active {
+                    TrainingLiveView(workout: active, onClose: { showingLiveWorkout = false })
+                } else {
+                    Color.black.onAppear { showingLiveWorkout = false }
+                }
+            }
+            .preferredColorScheme(.dark)
+            .tint(Theme.mint)
         }
         .alert("Journal needs attention", isPresented: Binding(get: { store.issue != nil && store.available }, set: { if !$0 { store.issue = nil } })) {
             Button("OK") { store.issue = nil }
-        } message: { Text(store.issue ?? "") }
+        } message: {
+            Text(store.issue ?? "")
+        }
         .task { store.refreshPlan() }
         .onChange(of: scenePhase) { _, phase in if phase == .active { store.refreshPlan() } }
-        .onOpenURL { url in if url.scheme == "fitnessjournal" && url.host == "workout" { tab = .train } }
+        .onOpenURL { url in
+            if url.scheme == "fitnessjournal" && url.host == "workout" {
+                if store.data.training.active != nil {
+                    showingLiveWorkout = true
+                } else {
+                    planSection = .viewPlan
+                    tab = .plan
+                }
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in store.refreshPlan() }
-        .onReceive(NotificationCenter.default.publisher(for: .openTrainingTab)) { _ in tab = .train }
+        .onReceive(NotificationCenter.default.publisher(for: .openTrainingTab)) { _ in
+            if store.data.training.active != nil {
+                showingLiveWorkout = true
+            } else {
+                planSection = .viewPlan
+                tab = .plan
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .openCoachChat)) { _ in
+            planSection = .chat
+            tab = .plan
+        }
         .task(id: WorkoutPresentation(store.data)) { await WorkoutServices.sync(WorkoutPresentation(store.data)) }
         .task(id: ReminderSchedule(store.data)) { await ReminderService.sync(ReminderSchedule(store.data)) }
     }
-    @ViewBuilder private func screen(_ item: JournalTab) -> some View {
-        switch item {
-        case .today: TodayView()
-        case .train: TrainingView()
-        case .bodyMap: BodyView()
-        case .nutrition: NutritionView()
-        case .activity: ActivityView()
-        }
-    }
 }
-extension Notification.Name { static let openTrainingTab = Notification.Name("journal.openTrainingTab") }
+
+extension Notification.Name {
+    static let openTrainingTab = Notification.Name("journal.openTrainingTab")
+    static let openCoachChat = Notification.Name("journal.openCoachChat")
+}

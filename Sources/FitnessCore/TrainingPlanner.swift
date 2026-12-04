@@ -138,6 +138,77 @@ public extension TrainingState {
         overrides[planDate] = edit
         return true
     }
+
+    func estimatedIntensity(for day: TrainingPlanDay) -> TrainingIntensity {
+        guard !day.items.isEmpty else { return .low }
+        let movements = day.items.compactMap { exercise(id: $0.exerciseID)?.movement }
+        if movements.allSatisfy({ $0 == .mobility || $0 == .walk }) { return .low }
+        if day.title.lowercased().contains("light") || day.title.lowercased().contains("easy") { return .low }
+        let totalSets = day.items.map(\.sets).reduce(0, +)
+        let strengthCount = movements.filter(\.isStrength).count
+        if (strengthCount >= 4 && totalSets >= 12) || day.minutes >= 40 { return .high }
+        if strengthCount >= 2 || day.minutes >= 20 { return .moderate }
+        return .low
+    }
+
+    func programSummary(now: Date = Date(), calendar: Calendar = .current) -> TrainingProgramSummary {
+        let sortedGoals = TrainingGoal.allCases
+            .filter { (profile.goals[$0] ?? 0) > 0 }
+            .sorted { (profile.goals[$0] ?? 0) > (profile.goals[$1] ?? 0) }
+        let objectives = sortedGoals.isEmpty ? [.general] : sortedGoals
+        let primary = objectives.first ?? .general
+        let name: String
+        switch primary {
+        case .strength: name = objectives.count > 1 ? "Strength & Conditioning" : "Progressive Strength"
+        case .muscle: name = "Hypertrophy & Balance"
+        case .running: name = "Running Endurance"
+        case .walking: name = "Daily Walking Base"
+        case .cycling: name = "Cycling Conditioning"
+        case .endurance: name = "Hybrid Endurance"
+        case .mobility: name = "Mobility & Resilience"
+        case .bodyweight: name = "Bodyweight Mastery"
+        case .general: name = "Adaptive Fitness Block"
+        }
+        let totalWeeks = 4
+        let earliest = history.map(\.startedAt).min() ?? now
+        let weekDelta = max(0, (calendar.dateComponents([.day], from: calendar.startOfDay(for: earliest), to: calendar.startOfDay(for: now)).day ?? 0) / 7)
+        let currentWeek = (weekDelta % totalWeeks) + 1
+        let weekInterval = calendar.dateInterval(of: .weekOfYear, for: now) ?? DateInterval(start: now, duration: 7 * 86_400)
+        let completedThisWeek = Set(
+            history.filter { $0.startedAt >= weekInterval.start && $0.startedAt < weekInterval.end }
+                .map { calendar.startOfDay(for: $0.startedAt) }
+        ).count
+        let daysPerWeek = max(1, profile.weekdays.count)
+        return TrainingProgramSummary(
+            name: name,
+            objectives: objectives,
+            totalWeeks: totalWeeks,
+            currentWeek: currentWeek,
+            daysPerWeek: daysPerWeek,
+            completedThisWeek: completedThisWeek,
+            targetThisWeek: daysPerWeek
+        )
+    }
+
+    @discardableResult
+    mutating func switchLocation(id: String, now: Date = Date(), calendar: Calendar = .current) -> Bool {
+        guard profile.locations.contains(where: { $0.id == id }), profile.locationID != id else { return false }
+        profile.locationID = id
+        refreshPlan(now: now, calendar: calendar)
+        return true
+    }
+
+    @discardableResult
+    mutating func rescheduleNextSession(toWeekday weekday: Int, now: Date = Date(), calendar: Calendar = .current) -> Bool {
+        guard (1...7).contains(weekday), !profile.weekdays.contains(weekday) else { return false }
+        let today = calendar.startOfDay(for: now)
+        guard let next = plan.first(where: { $0.date >= today }), active?.planDate != next.date else { return false }
+        let oldWeekday = calendar.component(.weekday, from: next.date)
+        profile.weekdays.remove(oldWeekday)
+        profile.weekdays.insert(weekday)
+        refreshPlan(now: now, calendar: calendar)
+        return true
+    }
 }
 
 struct TrainingOverride: Codable, Equatable {

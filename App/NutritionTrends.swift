@@ -40,6 +40,8 @@ struct NutritionTrends: View {
                     Chart(recorded) { day in
                         if let number = value(day) {
                             BarMark(x: .value("Day", day.date, unit: .day), y: .value(unit, number))
+                                .foregroundStyle(Theme.mint)
+                                .cornerRadius(4)
                                 .accessibilityLabel(day.date.formatted(date: .complete, time: .omitted))
                                 .accessibilityValue("\(NutritionFoodEditor.string(number)) \(unit)")
                         }
@@ -65,6 +67,8 @@ struct NutritionTrends: View {
                     }
                 }
             }
-        }.navigationTitle("Nutrition trends")
+        }
+        .darkListStyle()
+        .navigationTitle("Nutrition trends")
     }
 }

@@ -69,4 +69,43 @@ final class TrainingTests: XCTestCase {
         XCTAssertLessThanOrEqual(s.plan.first!.minutes, 10)
         XCTAssertFalse(s.substitute(planDate: date, exerciseID: s.plan.first!.items.first!.exerciseID, with: "nonexistent"))
     }
+
+    func testRollingConsistencyIntensityRescheduleLocationAndSkip() {
+        var s = TrainingState()
+        s.profile.locationID = "gym"
+        s.profile.weekdays = [2, 4, 6]
+        s.refreshPlan(now: today, calendar: cal)
+        XCTAssertEqual(s.programSummary(now: today, calendar: cal).daysPerWeek, 3)
+        XCTAssertTrue([TrainingIntensity.low, .moderate, .high].contains(s.estimatedIntensity(for: s.plan.first!)))
+
+        // Empty journal has 0 rolling consistency even with recovery days
+        let emptyIndex = ActivityIndex(training: s, activity: ActivityState(), calendar: cal)
+        let recovery = Set((0..<7).compactMap { cal.date(byAdding: .day, value: -$0, to: cal.startOfDay(for: today)) })
+        XCTAssertEqual(emptyIndex.rollingConsistency(asOf: today, recoveryDays: recovery).consistentDays, 0)
+
+        // Switching location to bodyweight updates plan cleanly
+        XCTAssertTrue(s.switchLocation(id: "bodyweight", now: today, calendar: cal))
+        XCTAssertEqual(s.profile.locationID, "bodyweight")
+        XCTAssertTrue(s.plan.allSatisfy { day in day.items.allSatisfy { s.exercise(id: $0.exerciseID)?.equipment.isEmpty == true } })
+
+        // Rescheduling moves the next session without doubling up
+        XCTAssertTrue(s.rescheduleNextSession(toWeekday: 3, now: today, calendar: cal))
+        XCTAssertTrue(s.profile.weekdays.contains(3))
+        XCTAssertEqual(s.profile.weekdays.count, 3)
+
+        // Skipping an unlogged exercise preserves the remaining workout
+        XCTAssertTrue(s.startManual(ids: ["squat", "bridge"], now: today))
+        XCTAssertTrue(s.skipActiveExercise("bridge"))
+        XCTAssertEqual(s.active?.items.map(\.exerciseID), ["squat"])
+        XCTAssertFalse(s.skipActiveExercise("squat"))
+
+        // Logged workout + recovery days fill rolling 7-day consistency
+        XCTAssertTrue(s.log(exerciseID: "squat", reps: 10, kg: 0, seconds: 0, meters: 0, effort: 7, now: today))
+        XCTAssertTrue(s.finish(now: today.addingTimeInterval(600), calendar: cal))
+        let filledIndex = ActivityIndex(training: s, activity: ActivityState(), calendar: cal)
+        let window = filledIndex.rollingConsistency(asOf: today, recoveryDays: recovery)
+        XCTAssertTrue(window.todayConsistent)
+        XCTAssertEqual(window.consistentDays, 7)
+        XCTAssertEqual(window.progress, 1.0, accuracy: 0.001)
+    }
 }

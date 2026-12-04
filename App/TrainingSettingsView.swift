@@ -117,6 +117,7 @@ struct TrainingSettingsView: View {
                 Text("Use a recent, comfortable effort. Stop well before fatigue. You can skip either measure.")
             }
         }
+        .darkListStyle()
         .navigationTitle("Training preferences")
     }
 }

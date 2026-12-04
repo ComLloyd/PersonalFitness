@@ -94,6 +94,17 @@ public extension TrainingState {
         return true
     }
 
+    @discardableResult
+    mutating func skipActiveExercise(_ exerciseID: String) -> Bool {
+        guard var workout = active, workout.pausedAt == nil,
+              workout.items.count > 1 || !workout.sets.isEmpty,
+              let i = workout.items.firstIndex(where: { $0.exerciseID == exerciseID }),
+              !workout.sets.contains(where: { $0.exerciseID == exerciseID }) else { return false }
+        workout.items.remove(at: i)
+        active = workout
+        return true
+    }
+
     mutating func togglePause(now: Date = Date()) {
         guard var w = active, now >= w.startedAt else { return }
         if let paused = w.pausedAt {

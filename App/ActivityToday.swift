@@ -3,137 +3,599 @@ import FitnessCore
 
 struct TodayView: View {
     @EnvironmentObject var store: AppStore
+    var onOpenProfile: () -> Void
+    var onOpenCoach: () -> Void
+    var onOpenLiveWorkout: () -> Void
+
+    @State private var selectedPlanDay: TrainingPlanDay?
+    @State private var selectedSession: TrainingSession?
+    @State private var showHealth = false
+    @State private var deckOffset = 0
+    @State private var dragTranslation: CGFloat = 0
+
     private let calendar = Calendar.current
+
     var body: some View {
         let now = Date()
         let training = store.data.training
         let activity = store.data.activity
-        let index = ActivityIndex(training: training, activity: activity)
+        let index = ActivityIndex(training: training, activity: activity, calendar: calendar)
         let readiness = activity.readiness(on: now, index: index)
-        let health = activity.health(on: now)
+        let health = activity.health(on: now, calendar: calendar)
+        let consistency = index.rollingConsistency(asOf: now, recoveryDays: activity.recoveryDays)
         let today = calendar.startOfDay(for: now)
-        let next = training.plan.filter { !$0.items.isEmpty && $0.date > today && !calendar.isDate($0.date, inSameDayAs: now) }.sorted { $0.date < $1.date }
-        let day = training.plan.first { calendar.isDate($0.date, inSameDayAs: now) && !$0.items.isEmpty }
-        let finished = training.history.filter { calendar.isDate($0.startedAt, inSameDayAs: now) }
-        let week = ActivityPeriod.week.interval(now)
-        let nutrition = store.data.nutrition.summary(on: now)
-        List {
-            if training.active != nil {
-                Section {
-                    Button { NotificationCenter.default.post(name: .openTrainingTab, object: nil) } label: {
-                        Label("Resume your workout", systemImage: "play.circle.fill").font(.headline)
+        let todayPlan = training.plan.first { calendar.isDate($0.date, inSameDayAs: now) && !$0.items.isEmpty }
+        let finishedToday = training.history.filter { calendar.isDate($0.startedAt, inSameDayAs: now) }
+        let upcoming = training.plan
+            .filter { !$0.items.isEmpty && $0.date > today && !calendar.isDate($0.date, inSameDayAs: now) }
+            .sorted { $0.date < $1.date }
+        let heroDay: TrainingPlanDay? = {
+            if let todayPlan, !finishedToday.contains(where: { $0.planDate.map { calendar.isDate($0, inSameDayAs: now) } ?? false }) {
+                return todayPlan
+            }
+            return nil
+        }()
+        let deckItems = heroDay != nil ? upcoming : Array(upcoming.dropFirst())
+        let promotedHero = heroDay ?? (finishedToday.isEmpty ? upcoming.first : nil)
+
+        ZStack(alignment: .top) {
+            Theme.bg.ignoresSafeArea()
+            AtmosphericHeaderBackdrop(height: 195, opacity: 0.62)
+                .ignoresSafeArea(edges: .top)
+
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 18) {
+                    headerSection(now: now, consistency: consistency)
+
+                    DailyHealthSummaryCard(
+                        health: health,
+                        readinessScore: readiness.score,
+                        onTap: { showHealth = true }
+                    )
+
+                    VStack(spacing: 0) {
+                        heroWorkoutCard(
+                            now: now,
+                            active: training.active,
+                            todayPlan: promotedHero,
+                            isTodayScheduled: heroDay != nil,
+                            finishedToday: finishedToday,
+                            training: training
+                        )
+                        .zIndex(20)
+
+                        if !deckItems.isEmpty {
+                            UpcomingWorkoutDeck(
+                                items: deckItems,
+                                training: training,
+                                now: now,
+                                deckOffset: $deckOffset,
+                                dragTranslation: $dragTranslation,
+                                onSelect: { selectedPlanDay = $0 }
+                            )
+                            .padding(.top, -8)
+                            .zIndex(10)
+                        }
+                    }
+
+                    Button(action: onOpenCoach) {
+                        HStack(alignment: .top, spacing: 12) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(Theme.mint)
+                                .padding(.top, 2)
+
+                            Rectangle()
+                                .fill(Color.white.opacity(0.16))
+                                .frame(width: 1, height: 34)
+
+                            Text(CoachEngine.todayInsight(data: store.data, now: now))
+                                .font(.subheadline)
+                                .foregroundStyle(Color.white.opacity(0.84))
+                                .multilineTextAlignment(.leading)
+                                .lineSpacing(3)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .padding(.horizontal, 4)
+                        .padding(.top, 6)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Coach insight")
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 8)
+                .padding(.bottom, Theme.tabBarClearance)
+            }
+        }
+        .toolbar(.hidden, for: .navigationBar)
+        .navigationDestination(item: $selectedPlanDay) { day in
+            TrainingPlanView(day: day, onStartLive: onOpenLiveWorkout)
+        }
+        .navigationDestination(item: $selectedSession) { session in
+            TrainingRecap(session: session)
+        }
+        .navigationDestination(isPresented: $showHealth) {
+            ActivityHealthView()
+        }
+        .onChange(of: deckItems.count) { _, count in
+            if deckOffset >= max(1, count) { deckOffset = 0 }
+        }
+    }
+
+    @ViewBuilder
+    private func headerSection(now: Date, consistency: ConsistencyWindow) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Button(action: onOpenProfile) {
+                    Image(systemName: "person.crop.circle")
+                        .font(.system(size: 20, weight: .medium))
+                        .foregroundStyle(Theme.mint)
+                        .frame(width: 40, height: 40)
+                        .background(
+                            Circle()
+                                .fill(Color(red: 0.07, green: 0.11, blue: 0.10).opacity(0.82))
+                                .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+                        )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Profile and settings")
+
+                Spacer()
+            }
+
+            HStack(alignment: .center, spacing: 10) {
+                Text("Today")
+                    .font(.system(size: 34, weight: .bold))
+                    .foregroundStyle(Theme.textPrimary)
+
+                Image(systemName: consistency.todayConsistent ? "flame.fill" : "flame")
+                    .font(.system(size: 21, weight: .semibold))
+                    .foregroundStyle(
+                        consistency.todayConsistent
+                            ? AnyShapeStyle(LinearGradient(colors: [Theme.emberBright, Theme.emberMid, Theme.emberDeep], startPoint: .top, endPoint: .bottom))
+                            : AnyShapeStyle(Color.white.opacity(0.32))
+                    )
+                    .shadow(color: consistency.todayConsistent ? Theme.emberMid.opacity(0.65) : .clear, radius: 7)
+                    .accessibilityLabel(consistency.todayConsistent ? "Daily consistency complete" : "Daily session pending")
+
+                Rectangle()
+                    .fill(Color.white.opacity(0.22))
+                    .frame(width: 1, height: 18)
+
+                Text(now.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Theme.textSecondary)
+
+                Spacer()
+            }
+
+            ContinuousFireDivider(progress: consistency.progress, intensity: consistency.intensity)
+        }
+    }
+
+    @ViewBuilder
+    private func heroWorkoutCard(
+        now: Date,
+        active: TrainingWorkout?,
+        todayPlan: TrainingPlanDay?,
+        isTodayScheduled: Bool,
+        finishedToday: [TrainingSession],
+        training: TrainingState
+    ) -> some View {
+        if let active {
+            cinematicCard(
+                title: active.title,
+                subtitle: "In progress · \(active.completedCount)/\(active.targetCount) sets",
+                intensity: .high,
+                icon: "dumbbell.fill",
+                imageName: "WorkoutStrength",
+                playSymbol: "play.fill",
+                playLabel: "Resume workout",
+                onCardTap: onOpenLiveWorkout,
+                onPlayTap: onOpenLiveWorkout
+            )
+        } else if let day = todayPlan {
+            let intensity = training.estimatedIntensity(for: day)
+            let dayNote = isTodayScheduled ? "" : " · \(day.date.formatted(.dateTime.weekday(.abbreviated)))"
+            cinematicCard(
+                title: day.title,
+                subtitle: "\(day.minutes) min · \(day.items.count) exercises · \(intensity.rawValue)\(dayNote)",
+                intensity: intensity,
+                icon: WorkoutVisuals.icon(for: day, in: training),
+                imageName: WorkoutVisuals.imageName(for: day, in: training),
+                playSymbol: "play.fill",
+                playLabel: "Start workout",
+                onCardTap: { selectedPlanDay = day },
+                onPlayTap: {
+                    if isTodayScheduled {
+                        var started = false
+                        store.update { started = $0.training.startPlanned(on: day.date) }
+                        if started { onOpenLiveWorkout() } else { selectedPlanDay = day }
+                    } else {
+                        selectedPlanDay = day
                     }
                 }
+            )
+        } else if let latest = finishedToday.last {
+            cinematicCard(
+                title: latest.title,
+                subtitle: "Completed · \(latest.sets.count) confirmed sets",
+                intensity: .moderate,
+                icon: "checkmark.circle.fill",
+                imageName: "WorkoutStrength",
+                playSymbol: "checkmark",
+                playLabel: "View completed workout",
+                onCardTap: { selectedSession = latest },
+                onPlayTap: { selectedSession = latest }
+            )
+        } else {
+            cinematicCard(
+                title: "Active Recovery",
+                subtitle: "Planned recovery day · Mobility or easy movement",
+                intensity: .low,
+                icon: "leaf.fill",
+                imageName: "WorkoutCardio",
+                playSymbol: "calendar",
+                playLabel: "View weekly plan",
+                onCardTap: { NotificationCenter.default.post(name: .openTrainingTab, object: nil) },
+                onPlayTap: { NotificationCenter.default.post(name: .openTrainingTab, object: nil) }
+            )
+        }
+    }
+
+    private func cinematicCard(
+        title: String,
+        subtitle: String,
+        intensity: TrainingIntensity,
+        icon: String,
+        imageName: String,
+        playSymbol: String,
+        playLabel: String,
+        onCardTap: @escaping () -> Void,
+        onPlayTap: @escaping () -> Void
+    ) -> some View {
+        ZStack(alignment: .bottomTrailing) {
+            Button(action: onCardTap) {
+                HStack(spacing: 14) {
+                    WorkoutIconTile(symbol: icon, size: 48)
+
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text(title)
+                            .font(.title3.weight(.bold))
+                            .foregroundStyle(Theme.textPrimary)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+
+                        HStack(spacing: 8) {
+                            Text(subtitle)
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(Theme.textSecondary)
+                                .lineLimit(1)
+                            IntensityBars(intensity: intensity)
+                        }
+                    }
+                    .padding(.trailing, 54)
+
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 26)
+                .frame(maxWidth: .infinity, minHeight: 146, alignment: .leading)
+                .background {
+                    ZStack {
+                        Color(red: 0.045, green: 0.072, blue: 0.064)
+                        GeometryReader { geo in
+                            Image(imageName)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: geo.size.width, height: geo.size.height)
+                                .clipped()
+                                .opacity(0.68)
+                                .overlay(
+                                    LinearGradient(
+                                        colors: [
+                                            Color(red: 0.045, green: 0.078, blue: 0.068),
+                                            Color(red: 0.045, green: 0.074, blue: 0.065).opacity(0.84),
+                                            Color.black.opacity(0.18)
+                                        ],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                }
+                .overlay(
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [Theme.mint.opacity(0.42), Color.white.opacity(0.10), Theme.mint.opacity(0.18)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 1.1
+                        )
+                )
+                .shadow(color: Color.black.opacity(0.55), radius: 18, y: 10)
             }
-            Section(now.formatted(.dateTime.weekday(.wide).month(.wide).day())) {
-                if let score = readiness.score {
-                    HStack(spacing: 16) {
-                        ZStack {
-                            Circle().stroke(Color.secondary.opacity(0.15), lineWidth: 6)
-                            Circle().trim(from: 0, to: Double(score) / 100).stroke(.teal, style: StrokeStyle(lineWidth: 6, lineCap: .round)).rotationEffect(.degrees(-90))
-                            Text("\(score)").font(.title3.bold()).monospacedDigit()
-                        }.frame(width: 60, height: 60).accessibilityHidden(true)
+            .buttonStyle(.plain)
+
+            Button(action: onPlayTap) {
+                ZStack {
+                    Circle()
+                        .fill(Theme.mint)
+                        .frame(width: 48, height: 48)
+                        .shadow(color: Theme.mint.opacity(0.38), radius: 10, y: 2)
+                    Image(systemName: playSymbol)
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(Color.black)
+                        .offset(x: playSymbol == "play.fill" ? 1.5 : 0)
+                }
+            }
+            .buttonStyle(.plain)
+            .padding(16)
+            .accessibilityLabel(playLabel)
+        }
+    }
+}
+
+private struct DailyHealthSummaryCard: View {
+    let health: HealthDay
+    let readinessScore: Int?
+    let onTap: () -> Void
+
+    private var sleepValue: String {
+        guard let hours = health.sleepHours else { return "—" }
+        let totalMinutes = Int((hours * 60).rounded())
+        let h = totalMinutes / 60
+        let m = totalMinutes % 60
+        return "\(h) h \(m) m"
+    }
+
+    private var sleepContext: String {
+        guard let hours = health.sleepHours else { return "Sleep · Unavailable" }
+        if hours >= 7.5 { return "Sleep · High" }
+        if hours >= 6.0 { return "Sleep · Usual" }
+        return "Sleep · Low"
+    }
+
+    private var stepsValue: String {
+        guard let steps = health.steps else { return "—" }
+        return steps.formatted()
+    }
+
+    private var stepsContext: String {
+        guard let steps = health.steps else { return "Steps · Unavailable" }
+        if steps >= 8_000 { return "Steps · High" }
+        if steps >= 4_000 { return "Steps · Active" }
+        return "Steps · Light"
+    }
+
+    var body: some View {
+        let fraction = readinessScore.map { min(1.0, max(0.0, Double($0) / 100.0)) } ?? 0.0
+        let ringColor = Theme.readinessColor(readinessScore)
+
+        Button(action: onTap) {
+            ZStack(alignment: .bottomTrailing) {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(Theme.cardGradient)
+
+                Image("MountainHeader")
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 160, height: 112)
+                    .clipped()
+                    .opacity(0.24)
+                    .mask(
+                        LinearGradient(colors: [.clear, .black.opacity(0.7), .black], startPoint: .leading, endPoint: .trailing)
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .allowsHitTesting(false)
+
+                HStack(spacing: 0) {
+                    HStack(alignment: .top, spacing: 11) {
+                        Image(systemName: "bed.double.fill")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(Theme.mint)
+                            .padding(.top, 5)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(sleepValue)
+                                .font(.system(size: 21, weight: .bold, design: .rounded))
+                                .foregroundStyle(Theme.textPrimary)
+                                .monospacedDigit()
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                            Text(sleepContext)
+                                .font(.caption)
+                                .foregroundStyle(Theme.textSecondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    Rectangle()
+                        .fill(Color.white.opacity(0.10))
+                        .frame(width: 1, height: 42)
+                        .padding(.horizontal, 12)
+
+                    HStack(alignment: .top, spacing: 11) {
+                        Image(systemName: "shoeprints.fill")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(Theme.mint)
+                            .padding(.top, 5)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(stepsValue)
+                                .font(.system(size: 21, weight: .bold, design: .rounded))
+                                .foregroundStyle(Theme.textPrimary)
+                                .monospacedDigit()
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                            Text(stepsContext)
+                                .font(.caption)
+                                .foregroundStyle(Theme.textSecondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 20)
+                .padding(.bottom, 26)
+
+                if let score = readinessScore {
+                    Text("\(score)%")
+                        .font(.caption.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(ringColor)
+                        .padding(.trailing, 14)
+                        .padding(.bottom, 9)
+                }
+            }
+            .frame(minHeight: 108)
+            .overlay(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
+            )
+            .overlay(
+                Group {
+                    if fraction > 0 {
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .trim(from: 0, to: fraction)
+                            .stroke(
+                                ringColor.opacity(0.80),
+                                style: StrokeStyle(lineWidth: 1.75, lineCap: .round)
+                            )
+                            .shadow(color: ringColor.opacity(0.32), radius: 4)
+                    }
+                }
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Daily health summary")
+        .accessibilityValue(
+            "Sleep \(sleepValue), Steps \(stepsValue)" +
+            (readinessScore.map { ", Estimated readiness \($0) percent" } ?? ", Readiness unavailable")
+        )
+    }
+}
+
+private struct UpcomingWorkoutDeck: View {
+    let items: [TrainingPlanDay]
+    let training: TrainingState
+    let now: Date
+    @Binding var deckOffset: Int
+    @Binding var dragTranslation: CGFloat
+    let onSelect: (TrainingPlanDay) -> Void
+
+    private let calendar = Calendar.current
+
+    private var ordered: [TrainingPlanDay] {
+        guard !items.isEmpty else { return [] }
+        let start = ((deckOffset % items.count) + items.count) % items.count
+        return Array(items[start...]) + Array(items[..<start])
+    }
+
+    var body: some View {
+        let visible = Array(ordered.prefix(4))
+        VStack(spacing: -10) {
+            ForEach(Array(visible.enumerated()), id: \.element.id) { idx, day in
+                let depth = CGFloat(idx)
+                let horizontalInset = depth * 7.5
+                let opacity = max(0.45, 1.0 - depth * 0.16)
+                let intensity = training.estimatedIntensity(for: day)
+
+                Button {
+                    if idx == 0 {
+                        onSelect(day)
+                    } else {
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                            deckOffset = (deckOffset + idx) % items.count
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 13) {
+                        WorkoutIconTile(symbol: WorkoutVisuals.icon(for: day, in: training), size: 40)
+
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Estimated readiness").font(.headline)
-                            Text(score < 55 ? "Make room for recovery" : score < 75 ? "Check in before training" : "Ready for your planned session").font(.subheadline).foregroundStyle(.secondary)
+                            Text(day.title)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Theme.textPrimary)
+                                .lineLimit(1)
+
+                            HStack(spacing: 6) {
+                                Text("\(day.minutes) min · \(intensity.rawValue)")
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.textSecondary)
+                                IntensityBars(intensity: intensity)
+                            }
                         }
-                    }.padding(.vertical, 5).accessibilityElement(children: .combine).accessibilityValue("\(score) of 100")
-                    ForEach(readiness.reasons, id: \.self) { Text($0).font(.callout) }
-                    NavigationLink("Update check-in") { ActivityCheckIn(date: now) }
-                } else {
-                    NavigationLink { ActivityCheckIn(date: now) } label: {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text("How is your energy today?").font(.headline)
-                            Text("A quick check-in gives your plan a starting point for today’s readiness estimate.").font(.subheadline).foregroundStyle(.secondary)
-                        }.padding(.vertical, 4)
-                    }
-                }
-            }
-            Section("Today’s training") {
-                if !finished.isEmpty {
-                    ForEach(finished) { session in NavigationLink { ActivitySessionDetail(session: session) } label: {
-                        Label(session.title, systemImage: "checkmark.circle.fill").foregroundStyle(.teal)
-                    } }
-                }
-                if let day, !finished.contains(where: { $0.planDate.map { calendar.isDate($0, inSameDayAs: now) } ?? false }) {
-                    NavigationLink { TrainingPlanView(day: day) } label: {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(day.title).font(.headline)
-                            Text("\(day.minutes) min · \(day.items.count) exercises").font(.subheadline).foregroundStyle(.secondary)
-                            if !day.reason.isEmpty { Text(day.reason).font(.footnote).foregroundStyle(.secondary) }
-                        }.padding(.vertical, 3)
-                    }
-                } else if finished.isEmpty {
-                    Label("Recovery day", systemImage: "leaf")
-                    Text("Your next planned session will appear below. Choose comfortable movement if it fits your day.").font(.callout).foregroundStyle(.secondary)
-                }
-            }
-            CoachInsightView()
-            Section("This week") {
-                let scheduled = activity.scheduledDays.filter { $0 >= week.start && $0 < week.end }
-                let completed = Set(training.history.compactMap(\.planDate).map { calendar.startOfDay(for: $0) })
-                let done = scheduled.filter { completed.contains($0) }.count
-                if !scheduled.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        LabeledContent("Scheduled workouts", value: "\(done) of \(scheduled.count) complete")
-                        ProgressView(value: Double(done), total: Double(scheduled.count)).tint(.teal)
-                    }.padding(.vertical, 2)
-                }
-                let streak = index.streak(asOf: now, recoveryDays: activity.recoveryDays)
-                if streak.current > 0 { LabeledContent("Consistency streak", value: "\(streak.current) active days") }
-                let total = index.summary(in: week)
-                if total.active { LabeledContent("Active time", value: ActivityUnits.time(total.seconds)) }
-                NavigationLink("View progress reports") { ActivityReports() }
-            }
-            let recovering = BodyAnalytics.analyze(training, asOf: now)
-                .compactMap { key, est -> (String, Int)? in
-                    guard let pct = est.recoveryPercent, pct < 80 else { return nil }
-                    return (key, pct)
-                }
-                .sorted { $0.1 < $1.1 }
-            if !recovering.isEmpty {
-                Section {
-                    ForEach(Array(recovering.prefix(3)), id: \.0) { key, pct in
-                        NavigationLink { MuscleDetail(key: key) } label: {
-                            LabeledContent(ActivityAnatomy.names[key] ?? key, value: "\(pct)% est. recovery")
+
+                        Spacer(minLength: 8)
+
+                        HStack(spacing: 4) {
+                            Text(dayLabel(day.date))
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(Theme.textSecondary)
+                            Image(systemName: "chevron.right")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(Theme.textTertiary)
                         }
                     }
-                } header: { Text("Recovery insights") } footer: {
-                    Text("Estimated from recent confirmed sets. Use soreness and energy alongside these values.")
+                    .padding(.horizontal, 15)
+                    .padding(.vertical, 14)
+                    .background(
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        Color(red: 0.068 - Double(depth) * 0.008, green: 0.094 - Double(depth) * 0.010, blue: 0.088 - Double(depth) * 0.009),
+                                        Color(red: 0.036, green: 0.048, blue: 0.045)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                    .strokeBorder(Color.white.opacity(max(0.04, 0.11 - Double(depth) * 0.022)), lineWidth: 1)
+                            )
+                            .shadow(color: Color.black.opacity(0.45), radius: 10, y: 5)
+                    )
+                    .opacity(opacity)
+                    .padding(.horizontal, horizontalInset)
+                    .offset(y: idx == 0 ? dragTranslation * 0.18 : dragTranslation * 0.08)
                 }
+                .buttonStyle(.plain)
+                .zIndex(Double(visible.count - idx))
             }
-            if health.hasValues || index.day(now).activities > 0 {
-                Section("Activity & recovery") {
-                    if let sleep = health.sleepHours { LabeledContent("Sleep", value: "\(ActivityUnits.number(sleep)) hr") }
-                    if let steps = health.steps { LabeledContent("Steps", value: steps.formatted()) }
-                    if index.day(now).activities > 0 { LabeledContent("Activities", value: "\(index.day(now).activities)") }
-                    NavigationLink("View day log") { ActivityDayDetail(date: now) }
-                }
-            }
-            if nutrition.foodCount > 0 || nutrition.waterML > 0 {
-                Section("Nutrition logged") {
-                    if nutrition.foodCount > 0 {
-                        LabeledContent("Food items", value: "\(nutrition.foodCount)")
-                        if let protein = nutrition.nutrients.proteinGrams { LabeledContent("Protein logged", value: "\(ActivityUnits.number(protein)) g") }
+        }
+        .gesture(
+            DragGesture(minimumDistance: 16)
+                .onChanged { value in
+                    if abs(value.translation.height) > abs(value.translation.width) {
+                        dragTranslation = max(-36, min(36, value.translation.height))
                     }
-                    if nutrition.waterML > 0 { LabeledContent("Water logged", value: store.data.preferences.metric ? "\(ActivityUnits.number(nutrition.waterML)) mL" : "\(ActivityUnits.number(nutrition.waterML / 29.5735)) fl oz") }
                 }
-            }
-            if !next.isEmpty {
-                Section("Upcoming sessions") {
-                    ForEach(Array(next.prefix(2))) { plan in NavigationLink { TrainingPlanView(day: plan) } label: {
-                        VStack(alignment: .leading) { Text(plan.title); Text("\(plan.date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())) · \(plan.minutes) min").font(.caption).foregroundStyle(.secondary) }
-                    } }
-                }
-            }
-            let recent = index.records.filter { now.timeIntervalSince($0.date) <= 7 * 86400 }.suffix(3)
-            if !recent.isEmpty {
-                Section("Recent records") { ForEach(recent.reversed()) { mark in
-                    NavigationLink { ActivityDayDetail(date: mark.date) } label: {
-                        VStack(alignment: .leading) { Text(mark.name); Text(ActivityUnits.performance(mark.value, unit: mark.unit, metric: store.data.preferences.metric)).font(.caption).foregroundStyle(.secondary) }
+                .onEnded { value in
+                    let threshold: CGFloat = 28
+                    withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) {
+                        if value.translation.height < -threshold && items.count > 1 {
+                            deckOffset = (deckOffset + 1) % items.count
+                        } else if value.translation.height > threshold && items.count > 1 {
+                            deckOffset = (deckOffset - 1 + items.count) % items.count
+                        }
+                        dragTranslation = 0
                     }
-                } }
-            }
-        }.navigationTitle("Today")
+                }
+        )
+        .sensoryFeedback(.selection, trigger: deckOffset)
+    }
+
+    private func dayLabel(_ date: Date) -> String {
+        if calendar.isDateInTomorrow(date) { return "Tomorrow" }
+        return date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
     }
 }

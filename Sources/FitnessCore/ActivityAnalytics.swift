@@ -35,6 +35,24 @@ public struct ActivityStreak {
     public var preservedRestDays = 0
 }
 
+public struct ConsistencyWindow {
+    public var consistentDays: Int
+    public var totalDays: Int
+    public var todayConsistent: Bool
+    public var todayIsRecovery: Bool
+    public var progress: Double
+    public var intensity: Double
+    public init(consistentDays: Int = 0, totalDays: Int = 7, todayConsistent: Bool = false,
+                todayIsRecovery: Bool = false, progress: Double = 0, intensity: Double = 0) {
+        self.consistentDays = consistentDays
+        self.totalDays = totalDays
+        self.todayConsistent = todayConsistent
+        self.todayIsRecovery = todayIsRecovery
+        self.progress = progress
+        self.intensity = intensity
+    }
+}
+
 public struct PerformancePoint: Identifiable {
     public var id: UUID
     public var date: Date
@@ -139,6 +157,45 @@ public struct ActivityIndex {
         }
         result.current = rolling
         return result
+    }
+
+    public func rollingConsistency(asOf date: Date, recoveryDays: Set<Date>) -> ConsistencyWindow {
+        let today = calendar.startOfDay(for: date)
+        let windowDates = (0..<7).compactMap { calendar.date(byAdding: .day, value: -$0, to: today) }.reversed()
+        let activeInWindow = windowDates.filter { day($0).active }
+        let hasHistory = !totals.isEmpty
+        var consistent = 0
+        var effortSum = 0.0
+        var effortCount = 0
+        var activeMinutes = 0.0
+        for d in windowDates {
+            let totals = day(d)
+            if totals.active {
+                consistent += 1
+                activeMinutes += totals.seconds / 60
+                if let e = totals.effort {
+                    effortSum += e
+                    effortCount += 1
+                }
+            } else if hasHistory && recoveryDays.contains(d) {
+                consistent += 1
+            }
+        }
+        let todayActive = day(today).active
+        let todayRecovery = hasHistory && !todayActive && recoveryDays.contains(today)
+        let todayConsistent = todayActive || todayRecovery
+        let progress = Double(consistent) / 7.0
+        let effortFactor = effortCount > 0 ? (effortSum / Double(effortCount)) / 10.0 : 0.45
+        let timeFactor = min(1.0, activeMinutes / 180.0)
+        let rawIntensity = consistent == 0 ? 0.0 : min(1.0, max(0.25, effortFactor * 0.65 + timeFactor * 0.35))
+        return ConsistencyWindow(
+            consistentDays: consistent,
+            totalDays: 7,
+            todayConsistent: todayConsistent,
+            todayIsRecovery: todayRecovery,
+            progress: progress,
+            intensity: activeInWindow.isEmpty && !hasHistory ? 0 : rawIntensity
+        )
     }
 }
 

@@ -38,6 +38,7 @@ struct ActivityHealthView: View {
             if let message { Text(message).font(.callout) }
             Section { NavigationLink("Heart rate zone boundaries") { ActivityZones() } }
         }
+        .darkListStyle()
         .navigationTitle("Health & check-ins")
         .fileImporter(isPresented: $picker, allowedContentTypes: [.xml], allowsMultipleSelection: false) { result in
             do {

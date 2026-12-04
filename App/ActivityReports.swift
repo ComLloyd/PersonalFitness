@@ -24,7 +24,7 @@ struct ActivityReports: View {
                 Picker("Report period", selection: $period) { ForEach(ActivityPeriod.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
                 ActivityPeriodHeader(period: period, date: $date)
                 if period == .year, total.active {
-                    NavigationLink { ActivityWrapped(date: date) } label: { Label("Your Fitness Wrapped", systemImage: "sparkles.rectangle.stack") }
+                    NavigationLink { ActivityWrappedView(date: date) } label: { Label("Your Fitness Wrapped", systemImage: "sparkles.rectangle.stack") }
                 }
             }
             Section("Activity over time") {
@@ -72,7 +72,7 @@ struct ActivityReports: View {
             if !marks.isEmpty {
                 Section("Personal records") { ForEach(marks.reversed()) { mark in VStack(alignment: .leading) { Text(mark.name); Text("\(ActivityUnits.performance(mark.value, unit: mark.unit, metric: metric)) · \(mark.date.formatted(.dateTime.month(.abbreviated).day()))").font(.caption).foregroundStyle(.secondary) } } }
             }
-        }.navigationTitle("Progress reports")
+        }.darkListStyle().navigationTitle("Progress reports")
     }
     private func comparison(_ title: String, _ now: String, _ before: String) -> some View {
         LabeledContent { VStack(alignment: .trailing) { Text(now); Text("\(before) previously").font(.caption).foregroundStyle(.secondary) } } label: { Text(title) }
@@ -135,7 +135,7 @@ struct ActivityExerciseDetail: View {
                 } else { Text("No comparable sets logged.").foregroundStyle(.secondary) }
                 if exercise.tracking == .loadReps { Text("Estimated one-rep maximum uses confirmed sets of 1–10 repetitions. The first session sets the baseline.").font(.caption).foregroundStyle(.secondary) }
             }
-        }.navigationTitle(exercise.name)
+        }.darkListStyle().navigationTitle(exercise.name)
     }
 }
 
@@ -169,18 +169,18 @@ struct ActivityMilestones: View {
                 milestone("Distance milestone", Int(distance / 1000), 50, unit: "km")
             }
             Text("Levels reflect logged training and active days. Recovery days preserve your consistency.").font(.footnote).foregroundStyle(.secondary)
-        }.navigationTitle("Levels & milestones")
+        }.darkListStyle().navigationTitle("Levels & milestones")
     }
     private func milestone(_ title: String, _ value: Int, _ target: Int, unit: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Label(title, systemImage: value >= target ? "checkmark.seal.fill" : "circle.dashed").font(.headline)
-            ProgressView(value: Double(min(value, target)), total: Double(target)).tint(.teal)
+            ProgressView(value: Double(min(value, target)), total: Double(target)).tint(Theme.mint)
             Text("\(min(value, target)) of \(target) \(unit)").font(.caption).foregroundStyle(.secondary)
         }.padding(.vertical, 4)
     }
 }
 
-private struct ActivityWrapped: View {
+struct ActivityWrappedView: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let date: Date
@@ -193,21 +193,60 @@ private struct ActivityWrapped: View {
         let records = index.records.filter { $0.date >= range.start && $0.date < range.end }.count
         let slides = [("calendar", "\(active)", "active days"), ("clock", ActivityUnits.time(summary.seconds), "of logged movement"),
                       ("figure.strengthtraining.traditional", "\(summary.sets)", "completed sets"), ("rosette", "\(records)", "new exercise records")]
-        VStack(spacing: 16) {
-            Text(date.formatted(.dateTime.year())).font(.title2.weight(.semibold)).foregroundStyle(.secondary)
-            TabView(selection: $page) {
-                ForEach(slides.indices, id: \.self) { i in
-                    VStack(spacing: 16) {
-                        Image(systemName: slides[i].0).font(.system(size: 55, weight: .light)).foregroundStyle(.teal).accessibilityHidden(true)
-                        Text(slides[i].1).font(.system(.largeTitle, design: .rounded, weight: .bold)).contentTransition(.numericText())
-                        Text(slides[i].2).font(.title3)
-                    }.tag(i).accessibilityElement(children: .combine)
+        ZStack {
+            Theme.bg.ignoresSafeArea()
+            AtmosphericHeaderBackdrop(height: 220, opacity: 0.45)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .ignoresSafeArea()
+            VStack(spacing: 18) {
+                Text(date.formatted(.dateTime.year()))
+                    .font(.title2.weight(.semibold))
+                    .foregroundStyle(Theme.mint)
+                TabView(selection: $page) {
+                    ForEach(slides.indices, id: \.self) { i in
+                        VStack(spacing: 18) {
+                            Image(systemName: slides[i].0)
+                                .font(.system(size: 56, weight: .light))
+                                .foregroundStyle(Theme.mint)
+                                .accessibilityHidden(true)
+                            Text(slides[i].1)
+                                .font(.system(size: 48, weight: .bold, design: .rounded))
+                                .foregroundStyle(Theme.textPrimary)
+                                .contentTransition(.numericText())
+                            Text(slides[i].2)
+                                .font(.title3)
+                                .foregroundStyle(Theme.textSecondary)
+                        }
+                        .padding(28)
+                        .frame(maxWidth: .infinity)
+                        .glassCard(cornerRadius: 28, highlighted: true)
+                        .padding(.horizontal, 18)
+                        .tag(i)
+                        .accessibilityElement(children: .combine)
+                    }
                 }
-            }.tabViewStyle(.page(indexDisplayMode: .never))
-            Text("\(page+1) of \(slides.count)").font(.caption).foregroundStyle(.secondary)
-            Button(page == slides.count - 1 ? "Replay" : "Next highlight") {
-                withAnimation(reduceMotion ? nil : .easeInOut) { page = (page + 1) % slides.count }
-            }.buttonStyle(.borderedProminent)
-        }.padding().navigationTitle("Fitness Wrapped")
+                .tabViewStyle(.page(indexDisplayMode: .never))
+                Text("\(page + 1) of \(slides.count)")
+                    .font(.caption)
+                    .foregroundStyle(Theme.textTertiary)
+                Button {
+                    withAnimation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.85)) {
+                        page = (page + 1) % slides.count
+                    }
+                } label: {
+                    Text(page == slides.count - 1 ? "Replay" : "Next highlight")
+                        .font(.headline)
+                        .foregroundStyle(Color.black)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(Capsule().fill(Theme.mint))
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 24)
+            }
+            .padding(.vertical)
+        }
+        .navigationTitle("Fitness Wrapped")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

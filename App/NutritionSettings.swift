@@ -35,6 +35,7 @@ public struct NutritionSettingsView: View {
             }
             if failed { Text("Preferences could not be saved.").foregroundStyle(.red) }
         }
+        .darkListStyle()
         .navigationTitle("Dietary preferences").navigationBarTitleDisplayMode(.inline)
         .onAppear {
             if !loaded {

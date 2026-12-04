@@ -30,6 +30,32 @@ public enum TrainingTracking: String, CaseIterable, Codable {
     case reps = "Repetitions", loadReps = "Weight and repetitions", time = "Duration", distanceTime = "Distance and duration"
 }
 
+public enum TrainingIntensity: String, CaseIterable, Codable, Equatable {
+    case low = "Low", moderate = "Moderate", high = "High"
+    public var bars: Int {
+        switch self {
+        case .low: return 2
+        case .moderate: return 3
+        case .high: return 4
+        }
+    }
+}
+
+public struct TrainingProgramSummary: Equatable {
+    public var name: String
+    public var objectives: [TrainingGoal]
+    public var totalWeeks: Int
+    public var currentWeek: Int
+    public var daysPerWeek: Int
+    public var completedThisWeek: Int
+    public var targetThisWeek: Int
+    public var progressFraction: Double {
+        let total = max(1, totalWeeks * max(1, daysPerWeek))
+        let done = max(0, (currentWeek - 1) * max(1, daysPerWeek) + completedThisWeek)
+        return min(1.0, Double(done) / Double(total))
+    }
+}
+
 public struct TrainingExercise: Identifiable, Codable, Equatable {
     public var id: String
     public var name: String
@@ -105,7 +131,7 @@ public struct TrainingContext: Codable, Equatable {
     }
 }
 
-public struct TrainingPrescription: Identifiable, Codable, Equatable {
+public struct TrainingPrescription: Identifiable, Codable, Equatable, Hashable {
     public var id: String { exerciseID }
     public var exerciseID: String
     public var sets: Int
@@ -116,7 +142,7 @@ public struct TrainingPrescription: Identifiable, Codable, Equatable {
     public var note: String
 }
 
-public struct TrainingPlanDay: Identifiable, Codable, Equatable {
+public struct TrainingPlanDay: Identifiable, Codable, Equatable, Hashable {
     public var id: Date { date }
     public var date: Date
     public var title: String
@@ -125,7 +151,7 @@ public struct TrainingPlanDay: Identifiable, Codable, Equatable {
     public var reason: String
 }
 
-public struct TrainingSet: Identifiable, Codable, Equatable {
+public struct TrainingSet: Identifiable, Codable, Equatable, Hashable {
     public var id = UUID()
     public var exerciseID: String
     public var reps: Int
@@ -146,7 +172,7 @@ public struct TrainingSet: Identifiable, Codable, Equatable {
     }
 }
 
-public struct TrainingSession: Identifiable, Codable, Equatable {
+public struct TrainingSession: Identifiable, Codable, Equatable, Hashable {
     public var id: UUID
     public var title: String
     public var startedAt: Date
