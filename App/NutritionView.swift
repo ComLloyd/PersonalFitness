@@ -507,7 +507,8 @@ private struct NutritionEntryLabel: View {
                 Text(entry.portion.food.name)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(Theme.textPrimary)
-                Text("\(NutritionFoodEditor.string(entry.portion.amount)) \(entry.portion.food.unit.rawValue)" + (entry.recipeName.map { " · \($0)" } ?? ""))
+                let unitText = (entry.portion.food.unit == .servings && entry.portion.amount == 1) ? "serving" : entry.portion.food.unit.rawValue
+                Text("\(NutritionFoodEditor.string(entry.portion.amount)) \(unitText)" + (entry.recipeName.map { " · \($0)" } ?? ""))
                     .font(.caption)
                     .foregroundStyle(Theme.textSecondary)
             }

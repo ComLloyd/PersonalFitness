@@ -346,7 +346,8 @@ struct NutritionFoodPicker: View {
                         Text(food.name)
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(Theme.textPrimary)
-                        let basis = "\(NutritionFoodEditor.string(food.referenceAmount)) \(food.unit.rawValue)"
+                        let unitText = (food.unit == .servings && food.referenceAmount == 1) ? "serving" : food.unit.rawValue
+                        let basis = "\(NutritionFoodEditor.string(food.referenceAmount)) \(unitText)"
                         Text(food.brand.map { "\(basis) · \($0)" } ?? basis)
                             .font(.caption)
                             .foregroundStyle(.secondary)

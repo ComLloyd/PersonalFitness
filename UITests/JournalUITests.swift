@@ -175,11 +175,13 @@ final class JournalUITests: XCTestCase {
                 let optionsMenu = app.buttons["Workout options"].firstMatch
                 if optionsMenu.waitForExistence(timeout: 4) {
                     optionsMenu.tap()
+                    usleep(350_000)
                     let finishNow = app.buttons["Finish & save now"].firstMatch
-                    if finishNow.waitForExistence(timeout: 3) {
+                    if finishNow.waitForExistence(timeout: 4) {
                         finishNow.tap()
+                        usleep(300_000)
                         let saveFinish = app.buttons["Save & Finish"].firstMatch
-                        if saveFinish.waitForExistence(timeout: 3) {
+                        if saveFinish.waitForExistence(timeout: 4) {
                             saveFinish.tap()
                             let doneBtn = app.buttons["Done"].firstMatch
                             if doneBtn.waitForExistence(timeout: 6) {

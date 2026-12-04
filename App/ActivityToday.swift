@@ -101,7 +101,7 @@ struct TodayView: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .padding(.horizontal, 4)
-                        .padding(.top, 6)
+                        .padding(.top, 12)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Coach insight")
@@ -505,21 +505,21 @@ private struct UpcomingWorkoutDeck: View {
     }
 
     var body: some View {
-        let visible = Array(ordered.prefix(4))
+        let visible = Array(ordered.prefix(3))
         let dragProgress = max(-1.0, min(1.0, Double(-dragTranslation / 64.0)))
-        let totalHeight = cardHeight + CGFloat(max(0, visible.count - 1)) * stepY + (visible.count >= 3 ? 16 : 6)
+        let totalHeight = cardHeight + CGFloat(max(0, visible.count - 1)) * stepY + (visible.count >= 2 ? 18 : 6)
 
         ZStack(alignment: .top) {
             // Subtle bottom depth plate matching the layered deck mockup
-            if visible.count >= 3 {
+            if visible.count >= 2 {
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(Color(red: 0.032, green: 0.044, blue: 0.041).opacity(0.62))
+                    .fill(Color(red: 0.032, green: 0.044, blue: 0.041).opacity(0.68))
                     .overlay(
                         RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.04), lineWidth: 1)
+                            .strokeBorder(Color.white.opacity(0.05), lineWidth: 1)
                     )
                     .frame(height: 36)
-                    .scaleEffect(x: 0.84, y: 1.0)
+                    .scaleEffect(x: 0.86, y: 1.0)
                     .offset(y: CGFloat(visible.count) * stepY - 12)
                     .allowsHitTesting(false)
             }

@@ -377,7 +377,9 @@ private struct ActivityHeatmap: View {
                 }
                 .frame(height: 142)
                 .onAppear {
-                    let target = index.calendar.startOfDay(for: min(Date(), bounds.end.addingTimeInterval(-86_400)))
+                    let padded = Date().addingTimeInterval(21 * 86_400)
+                    let lastDay = bounds.end.addingTimeInterval(-86_400)
+                    let target = index.calendar.startOfDay(for: min(padded, lastDay))
                     proxy.scrollTo(target, anchor: .trailing)
                 }
             }
