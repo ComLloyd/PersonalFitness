@@ -409,6 +409,8 @@ struct TrainingLiveView: View {
                     confirmCurrentSet(timedElapsed: max(1, total - secondsLeft))
                 }
             )
+
+            nextUpStrip(state: state)
         }
     }
 
@@ -572,12 +574,14 @@ struct TrainingLiveView: View {
 
             transportControls(
                 paused: paused,
-                primaryLabel: "Confirm \(adjustedReps) Reps",
+                primaryLabel: (isGuided && paced >= adjustedReps) ? "Confirm \(adjustedReps) Reps · Next" : "Confirm \(adjustedReps) Reps",
                 primaryIcon: "checkmark",
                 onPrimary: {
                     confirmCurrentSet(timedElapsed: 0)
                 }
             )
+
+            nextUpStrip(state: state)
         }
     }
 
@@ -753,6 +757,27 @@ struct TrainingLiveView: View {
             }
         }
         .frame(height: 6)
+    }
+
+    @ViewBuilder
+    private func nextUpStrip(state: TrainingState) -> some View {
+        if let upcoming = machine.upcomingItem(in: workout),
+           let nextEx = state.exercise(id: upcoming.item.exerciseID) {
+            HStack(spacing: 6) {
+                Text("NEXT")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .tracking(0.8)
+                    .foregroundStyle(Theme.mint)
+                Text(nextEx.name)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(1)
+                Text("· Set \(upcoming.setNumber)/\(upcoming.item.sets)")
+                    .font(.caption2)
+                    .foregroundStyle(Theme.textTertiary)
+            }
+            .padding(.top, 2)
+        }
     }
 
     private var effortQuickRow: some View {

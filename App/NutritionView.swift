@@ -137,6 +137,22 @@ public struct NutritionView: View {
                     // Prominent Calorie + Macro Summary Card
                     calorieSummaryCard(summary: summary)
 
+                    if let todayWorkout = store.data.training.history.last(where: { calendar.isDate($0.startedAt, inSameDayAs: date) }) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "sparkles")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Theme.mint)
+                            Text("\(todayWorkout.title) logged — prioritize protein and hydration for recovery.")
+                                .font(.caption)
+                                .foregroundStyle(Theme.textSecondary)
+                                .lineLimit(2)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.mintTint))
+                    }
+
                     // Primary Log Food Button + Smaller Barcode Scanner Button to its right
                     HStack(spacing: 10) {
                         Button {

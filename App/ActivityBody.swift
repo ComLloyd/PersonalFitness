@@ -62,6 +62,7 @@ private enum BodySide: String, CaseIterable {
 
 struct BodyView: View {
     @EnvironmentObject var store: AppStore
+    var onStartLiveWorkout: () -> Void = {}
     @State private var side = BodySide.front
     @State private var mode = BodyMode.recovery
     @State private var selectedMuscle: String?
@@ -349,25 +350,58 @@ struct BodyView: View {
                     .lineLimit(2)
             }
 
-            Button {
-                detailDestination = key
-            } label: {
-                HStack {
-                    Text("View detailed analytics & history")
+            HStack(spacing: 10) {
+                let needsRest = (estimate?.recoveryPercent ?? 100) < 60
+                Button {
+                    let focus = adaptiveFocus(for: key, needsRest: needsRest)
+                    var started = false
+                    store.update {
+                        started = $0.training.startAdaptiveSession(
+                            focus: focus,
+                            minutes: needsRest ? 12 : min(30, $0.training.profile.maxMinutes),
+                            forceReplaceActive: $0.training.isStaleActive()
+                        )
+                    }
+                    if started { onStartLiveWorkout() }
+                } label: {
+                    Label(needsRest ? "12m Recovery" : "Train Now", systemImage: needsRest ? "leaf.fill" : "play.fill")
                         .font(.subheadline.weight(.semibold))
-                    Spacer()
-                    Image(systemName: "arrow.right")
-                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Color.black)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 11)
+                        .background(Capsule().fill(Theme.mint))
                 }
-                .foregroundStyle(Color.black)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 11)
-                .background(Capsule().fill(Theme.mint))
+                .buttonStyle(.plain)
+
+                Button {
+                    detailDestination = key
+                } label: {
+                    Text("Analytics")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.textPrimary)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 11)
+                        .background(Capsule().fill(Color.white.opacity(0.08)))
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
         }
         .padding(16)
         .glassCard(cornerRadius: 20, highlighted: true)
+    }
+
+    private func adaptiveFocus(for muscleKey: String, needsRest: Bool) -> AdaptiveFocus {
+        if needsRest { return .mobility }
+        switch muscleKey {
+        case "chest", "frontDelts", "sideDelts", "rearDelts", "biceps", "triceps", "forearms", "lats", "traps", "rhomboids":
+            return .upper
+        case "quadriceps", "hamstrings", "glutes", "calves", "tibialis", "hipFlexors", "adductors", "abductors":
+            return .lower
+        case "abdominals", "obliques", "spinalErectors":
+            return .core
+        default:
+            return .fullBody
+        }
     }
 
     private func miniStat(_ label: String, _ value: String) -> some View {

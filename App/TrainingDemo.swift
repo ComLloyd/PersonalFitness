@@ -263,6 +263,60 @@ struct TrainingDemo: View {
                 backLeg = [pt(90 - stride * 18, 111 - max(0, cos(angle)) * 8), pt(90 - stride * 14, 84 - bounce), hip]
             }
 
+        case .kbSwing:
+            foot = pt(102, 111); ankle = pt(88, 108)
+            knee = pt(91 + 4 * (1 - t), 85 + 3 * (1 - t))
+            hip = pt(88 - 22 * (1 - t), 60 + 10 * (1 - t))
+            shoulder = pt(90 + 12 * (1 - t), 34 + 22 * (1 - t))
+            head = pt(shoulder.x + 4 + 5 * (1 - t), shoulder.y - 13 + 5 * (1 - t))
+            elbow = pt(shoulder.x + 14 * t - 2 * (1 - t), shoulder.y + 18 * (1 - t) + 2 * t)
+            hand = pt(elbow.x + 16 * t - 4 * (1 - t), elbow.y + 14 * (1 - t) - 2 * t)
+            c.fill(Path(ellipseIn: CGRect(x: hand.x - 5.5, y: hand.y - 5.5, width: 11, height: 11)), with: .color(Theme.mint))
+
+        case .mountainClimbers:
+            let drive = sin(cycle * 2 * .pi)
+            foot = pt(42 + max(0, drive) * 34, 111 - max(0, drive) * 8)
+            ankle = pt(foot.x + 3, foot.y - 4)
+            knee = pt(64 + max(0, drive) * 30, 96 - max(0, drive) * 6)
+            hip = pt(84, 84)
+            shoulder = pt(118, 78)
+            head = pt(132, 72)
+            elbow = pt(118, 95); hand = pt(118, 111)
+            backLeg = [pt(42 + max(0, -drive) * 34, 111 - max(0, -drive) * 8), pt(64 + max(0, -drive) * 30, 96 - max(0, -drive) * 6), hip]
+
+        case .jumpingJacks:
+            let open = t
+            foot = pt(90 + 18 * open, 111 - 5 * sin(open * .pi))
+            ankle = pt(90 + 15 * open, 106 - 5 * sin(open * .pi))
+            knee = pt(90 + 10 * open, 83 - 5 * sin(open * .pi))
+            hip = pt(90, 60 - 5 * sin(open * .pi))
+            shoulder = pt(90, 34 - 5 * sin(open * .pi))
+            head = pt(90, 20 - 5 * sin(open * .pi))
+            elbow = pt(90 + 14 + 6 * open, 48 - 22 * open)
+            hand = pt(90 + 18 + 10 * open, 62 - 48 * open)
+            backLeg = [pt(90 - 18 * open, 111 - 5 * sin(open * .pi)), pt(90 - 10 * open, 83 - 5 * sin(open * .pi)), hip]
+            backArm = [shoulder, pt(90 - 14 - 6 * open, 48 - 22 * open), pt(90 - 18 - 10 * open, 62 - 48 * open)]
+
+        case .crunch:
+            foot = pt(138, 111); ankle = pt(128, 108); knee = pt(116, 84)
+            hip = pt(84, 107)
+            shoulder = pt(50 + 14 * t, 105 - 20 * t)
+            head = pt(36 + 16 * t, 101 - 24 * t)
+            elbow = pt(52 + 18 * t, 96 - 18 * t)
+            hand = pt(44 + 18 * t, 94 - 22 * t)
+
+        case .dips:
+            stroke([pt(42, 82), pt(74, 82)], Color.white.opacity(0.34), width: 3.5)
+            stroke([pt(46, 82), pt(46, 114)], Color.white.opacity(0.24), width: 2)
+            stroke([pt(70, 82), pt(70, 114)], Color.white.opacity(0.24), width: 2)
+            let drop = 16 * t
+            foot = pt(132, 111); ankle = pt(122, 108); knee = pt(106, 88 + drop * 0.4)
+            hip = pt(84, 84 + drop)
+            shoulder = pt(74, 58 + drop)
+            head = pt(76, 44 + drop)
+            elbow = pt(60 - 4 * t, 70 + drop * 0.4)
+            hand = pt(68, 82)
+
         case .mobility:
             // Smooth cat-cow / thoracic mobility flow
             foot = pt(54, 111); ankle = pt(62, 110); knee = pt(70, 108)
@@ -303,6 +357,11 @@ struct TrainingDemo: View {
         case plank(isBirdDog: Bool)
         case isolation(isArm: Bool)
         case cardio(isBike: Bool)
+        case kbSwing
+        case mountainClimbers
+        case jumpingJacks
+        case crunch
+        case dips
         case mobility
     }
 
@@ -313,24 +372,29 @@ struct TrainingDemo: View {
         case "goblet", "kb-squat", "bar-squat": return .squat(.loaded)
         case "squat": return .squat(.air)
         case "step-up": return .lunge(isStep: true)
-        case "reverse-lunge", "split-squat", "side-lunge", "db-lunge": return .lunge(isStep: false)
+        case "reverse-lunge", "split-squat", "side-lunge", "db-lunge", "bulgarian-split": return .lunge(isStep: false)
         case "single-bridge": return .bridge(singleLeg: true)
         case "bridge": return .bridge(singleLeg: false)
+        case "kb-swing": return .kbSwing
         case "db-rdl", "kb-deadlift", "bar-rdl": return .hinge(loaded: true)
-        case "hip-hinge": return .hinge(loaded: false)
+        case "hip-hinge", "hamstring-stretch": return .hinge(loaded: false)
         case "wall-push": return .wallPush
         case "knee-push": return .floorPush(kneeling: true)
-        case "pushup", "incline-push": return .floorPush(kneeling: false)
-        case "floor-press", "bench-press", "bar-bench": return .benchPress
-        case "pulldown", "chinup": return .verticalPull
-        case "row", "band-row", "cable-row", "prone-w", "band-pull": return .row
-        case "db-overhead", "wall-slide": return .overheadPress
+        case "pushup", "incline-push", "burpee": return .floorPush(kneeling: false)
+        case "dips": return .dips
+        case "floor-press", "bench-press", "bar-bench", "db-incline-press": return .benchPress
+        case "pulldown", "chinup", "pullup": return .verticalPull
+        case "row", "band-row", "cable-row", "prone-w", "band-pull", "face-pull": return .row
+        case "db-overhead", "wall-slide", "db-arnold-press": return .overheadPress
+        case "mountain-climbers": return .mountainClimbers
+        case "jumping-jacks": return .jumpingJacks
+        case "bicycle-crunch", "russian-twist": return .crunch
         case "bird-dog", "dead-bug": return .plank(isBirdDog: true)
         case "plank", "side-plank": return .plank(isBirdDog: false)
-        case "curl", "lateral-raise", "pressdown": return .isolation(isArm: true)
+        case "curl", "lateral-raise", "pressdown", "tricep-pushdown", "hammer-curl": return .isolation(isArm: true)
         case "calf", "toe-lift", "clamshell", "hip-abduction": return .isolation(isArm: false)
         case "bike": return .cardio(isBike: true)
-        case "walk", "march", "run-walk", "jog": return .cardio(isBike: false)
+        case "walk", "march", "run-walk", "jog", "farmer-carry": return .cardio(isBike: false)
         default:
             switch movement {
             case .squat: return .squat(.air)

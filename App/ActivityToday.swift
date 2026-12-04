@@ -10,6 +10,7 @@ struct TodayView: View {
     @State private var selectedPlanDay: TrainingPlanDay?
     @State private var selectedSession: TrainingSession?
     @State private var showHealth = false
+    @State private var showQuickCheckIn = false
     @State private var deckOffset = 0
     @State private var dragTranslation: CGFloat = 0
 
@@ -87,7 +88,7 @@ struct TodayView: View {
                     DailyHealthSummaryCard(
                         health: health,
                         readinessScore: readiness.score,
-                        onTap: { showHealth = true }
+                        onTap: { showQuickCheckIn = true }
                     )
 
                     VStack(spacing: 0) {
@@ -153,6 +154,17 @@ struct TodayView: View {
         }
         .navigationDestination(isPresented: $showHealth) {
             ActivityHealthView()
+        }
+        .sheet(isPresented: $showQuickCheckIn) {
+            NavigationStack {
+                QuickAdaptiveCheckInSheet {
+                    showQuickCheckIn = false
+                    showHealth = true
+                }
+            }
+            .presentationDetents([.medium, .large])
+            .preferredColorScheme(.dark)
+            .tint(Theme.mint)
         }
         .onChange(of: deckItems.count) { _, count in
             if deckOffset >= max(1, count) { deckOffset = 0 }
@@ -668,5 +680,145 @@ private struct UpcomingWorkoutDeck: View {
     private func dayLabel(_ date: Date) -> String {
         if calendar.isDateInTomorrow(date) { return "Tomorrow" }
         return date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+    }
+}
+
+private struct QuickAdaptiveCheckInSheet: View {
+    @EnvironmentObject var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    let onOpenFullHealth: () -> Void
+
+    @State private var energy: Int = 3
+    @State private var sleepHours: Double = 7.5
+    @State private var includeSleep = true
+    @State private var stepsText = ""
+    @State private var loaded = false
+
+    private let energyLabels = ["Drained", "Low", "Usual", "Good", "Peak"]
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("ADAPTIVE CHECK-IN")
+                        .font(.caption2.weight(.bold))
+                        .tracking(1.0)
+                        .foregroundStyle(Theme.mint)
+                    Text("How does your body feel today?")
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(Theme.textPrimary)
+                    Text("Updates readiness and dynamically adapts today's workout load.")
+                        .font(.caption)
+                        .foregroundStyle(Theme.textSecondary)
+                }
+
+                // 1-tap Energy selector
+                HStack(spacing: 6) {
+                    ForEach(1...5, id: \.self) { level in
+                        let selected = energy == level
+                        Button {
+                            energy = level
+                        } label: {
+                            VStack(spacing: 3) {
+                                Text("\(level)")
+                                    .font(.headline.monospacedDigit())
+                                Text(energyLabels[level - 1])
+                                    .font(.system(size: 9.5, weight: .semibold))
+                            }
+                            .foregroundStyle(selected ? Color.black : Theme.textSecondary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 11)
+                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(selected ? Theme.mint : Color.white.opacity(0.06)))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                // Sleep stepper
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Last night's sleep")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.textPrimary)
+                        Text(includeSleep ? "\(sleepHours.formatted(.number.precision(.fractionLength(1)))) hours" : "Not logged")
+                            .font(.caption)
+                            .foregroundStyle(Theme.mint)
+                    }
+                    Spacer()
+                    Stepper("", value: $sleepHours, in: 3.0...12.0, step: 0.5)
+                        .labelsHidden()
+                        .onChange(of: sleepHours) { _, _ in includeSleep = true }
+                }
+                .padding(14)
+                .glassCard(cornerRadius: 16)
+
+                HStack {
+                    Text("Steps (optional)")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.textSecondary)
+                    Spacer()
+                    TextField("e.g. 6500", text: $stepsText)
+                        .keyboardType(.numberPad)
+                        .multilineTextAlignment(.trailing)
+                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(Theme.textPrimary)
+                        .frame(width: 110)
+                }
+                .padding(14)
+                .glassCard(cornerRadius: 16)
+
+                Button {
+                    let now = Date()
+                    var day = HealthDay(now, source: .manual)
+                    day.energy = energy
+                    if includeSleep { day.sleepHours = sleepHours }
+                    if let steps = Int(stepsText.trimmingCharacters(in: .whitespacesAndNewlines)), (0...500_000).contains(steps) {
+                        day.steps = steps
+                    }
+                    if store.update({ data in
+                        data.activity.saveHealth(day)
+                        data.refreshPlan(now: now)
+                    }) {
+                        AppSoundEngine.shared.play(.confirm, prefs: store.data.preferences.audioCoach)
+                        dismiss()
+                    }
+                } label: {
+                    Text("Save & Adapt Today")
+                        .font(.headline)
+                        .foregroundStyle(Color.black)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(Capsule().fill(Theme.mint))
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    onOpenFullHealth()
+                } label: {
+                    HStack {
+                        Image(systemName: "heart.text.square")
+                        Text("Open Apple Health Sync & XML Import")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .foregroundStyle(Theme.mint)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(20)
+        }
+        .darkScreenBackground()
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+        }
+        .onAppear {
+            guard !loaded else { return }
+            loaded = true
+            let existing = store.data.activity.health(on: Date())
+            if let e = existing.energy { energy = e }
+            if let s = existing.sleepHours { sleepHours = s; includeSleep = true }
+            if let st = existing.steps { stepsText = "\(st)" }
+        }
     }
 }

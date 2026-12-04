@@ -84,7 +84,9 @@ struct JournalRoot: View {
                                 )
                             }
                         case .bodyMap:
-                            NavigationStack { BodyView() }
+                            NavigationStack {
+                                BodyView(onStartLiveWorkout: { showingLiveWorkout = true })
+                            }
                         case .plan:
                             NavigationStack {
                                 PlanHubView(

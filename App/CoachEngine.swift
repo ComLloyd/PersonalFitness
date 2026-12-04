@@ -9,7 +9,8 @@ enum CoachTopic: String, CaseIterable {
         let q = text.lowercased()
         func has(_ words: [String]) -> Bool { words.contains { q.contains($0) } }
         if has(["diagnos", "faint", "dizz", "illness", "starv", "weight loss", "deficit", "chest pain", "sharp pain"]) { return .medical }
-        if has(["build me a", "give me a", "start a", "quick workout", "workout right now", "train legs", "train upper", "train core", "mobility flow", "start workout", "do a workout"]) {
+        if has(["rest day today", "take today off", "skip today's workout", "need a rest day"]) { return .reschedule }
+        if has(["build me a", "give me a", "start a", "quick workout", "workout right now", "train legs", "train upper", "train core", "train chest", "train back", "train arms", "train shoulders", "hit chest", "hit legs", "hit back", "blast my abs", "mobility flow", "start workout", "do a workout"]) {
             return .instantWorkout
         }
         if has(["slept ", "hours of sleep", "feel tired", "exhausted", "low energy", "high energy", "feeling great", "sore today"]) {
