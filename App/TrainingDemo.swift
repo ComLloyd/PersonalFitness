@@ -185,27 +185,34 @@ struct TrainingDemo: View {
             return CGPoint(x: origin.x + cos(rad) * length, y: origin.y + sin(rad) * length)
         }
 
+        /// Sharp, chiseled, faceted athletic limb segment (beveled polygon instead of soft pill capsule).
         func drawSegment(from a: CGPoint, to b: CGPoint, startW: CGFloat, endW: CGFloat, fill: Color, strokeRim: Bool = true) {
             let dx = b.x - a.x
             let dy = b.y - a.y
             let len = max(0.001, hypot(dx, dy))
-            let nx = -dy / len
-            let ny = dx / len
+            let ux = dx / len
+            let uy = dy / len
+            let nx = -uy
+            let ny = ux
             let sR = startW / 2
             let eR = endW / 2
+            let capA = min(3.5, sR * 0.42)
+            let capB = min(3.5, eR * 0.42)
 
             var path = Path()
-            path.move(to: CGPoint(x: a.x + nx * sR, y: a.y + ny * sR))
+            path.move(to: CGPoint(x: a.x - ux * capA, y: a.y - uy * capA))
+            path.addLine(to: CGPoint(x: a.x + nx * sR, y: a.y + ny * sR))
             path.addLine(to: CGPoint(x: b.x + nx * eR, y: b.y + ny * eR))
-            path.addArc(center: b, radius: eR, startAngle: Angle(radians: atan2(ny, nx)), endAngle: Angle(radians: atan2(-ny, -nx)), clockwise: true)
+            path.addLine(to: CGPoint(x: b.x + ux * capB, y: b.y + uy * capB))
+            path.addLine(to: CGPoint(x: b.x - nx * eR, y: b.y - ny * eR))
             path.addLine(to: CGPoint(x: a.x - nx * sR, y: a.y - ny * sR))
-            path.addArc(center: a, radius: sR, startAngle: Angle(radians: atan2(-ny, -nx)), endAngle: Angle(radians: atan2(ny, nx)), clockwise: true)
             path.closeSubpath()
 
             c.fill(path, with: .color(fill))
-            if strokeRim { c.stroke(path, with: .color(rim), lineWidth: 0.75) }
+            if strokeRim { c.stroke(path, with: .color(rim), lineWidth: 0.8) }
         }
 
+        /// Draws a sharp, faceted anatomical muscle diamond/plate oriented cleanly along a bone segment.
         func drawMuscleBelly(along a: CGPoint, to b: CGPoint, position: CGFloat, lateralOffset: CGFloat, length: CGFloat, thickness: CGFloat, keys: [String]) {
             let dx = b.x - a.x
             let dy = b.y - a.y
@@ -220,9 +227,18 @@ struct TrainingDemo: View {
             c.drawLayer { layer in
                 layer.translateBy(x: center.x, y: center.y)
                 layer.rotate(by: Angle(radians: Double(angle)))
-                let belly = Path(ellipseIn: CGRect(x: -length / 2, y: -thickness / 2, width: length, height: thickness))
-                layer.fill(belly, with: .color(muscleColor(keys)))
-                layer.stroke(belly, with: .color(active ? mintRim : Color.white.opacity(0.14)), lineWidth: active ? 0.9 : 0.45)
+                let hl = length / 2
+                let ht = thickness / 2
+                var facet = Path()
+                facet.move(to: CGPoint(x: -hl, y: 0))
+                facet.addLine(to: CGPoint(x: -hl * 0.35, y: -ht))
+                facet.addLine(to: CGPoint(x: hl * 0.45, y: -ht * 0.82))
+                facet.addLine(to: CGPoint(x: hl, y: 0))
+                facet.addLine(to: CGPoint(x: hl * 0.45, y: ht * 0.82))
+                facet.addLine(to: CGPoint(x: -hl * 0.35, y: ht))
+                facet.closeSubpath()
+                layer.fill(facet, with: .color(muscleColor(keys)))
+                layer.stroke(facet, with: .color(active ? mintRim : Color.white.opacity(0.18)), lineWidth: active ? 1.0 : 0.5)
             }
         }
 
@@ -477,11 +493,19 @@ struct TrainingDemo: View {
         drawMuscleBelly(along: shoulder, to: hip, position: 0.30, lateralOffset: -3.8, length: 16, thickness: 6.8, keys: ["lats", "upperBack", "spinalErectors", "traps"])
         drawMuscleBelly(along: shoulder, to: hip, position: 0.66, lateralOffset: 2.8, length: 14, thickness: 5.8, keys: ["abdominals", "obliques", "hipFlexors"])
 
-        // 4. Connected Neck + Head
-        drawSegment(from: shoulder, to: lerp(shoulder, head, 0.55), startW: 6.6, endW: 5.4, fill: baseBody, strokeRim: false)
-        let headRect = CGRect(x: head.x - 7.4, y: head.y - 8.2, width: 14.8, height: 16.4)
-        c.fill(Path(ellipseIn: headRect), with: .color(Color(red: 0.19, green: 0.235, blue: 0.225)))
-        c.stroke(Path(ellipseIn: headRect), with: .color(Color.white.opacity(0.32)), lineWidth: 0.85)
+        // 4. Connected Neck + Sharp Athletic Head Silhouette
+        drawSegment(from: shoulder, to: lerp(shoulder, head, 0.55), startW: 6.4, endW: 5.0, fill: baseBody, strokeRim: false)
+        var headPoly = Path()
+        headPoly.move(to: pt(head.x - 4.5, head.y - 8.2))
+        headPoly.addLine(to: pt(head.x + 5.2, head.y - 7.6))
+        headPoly.addLine(to: pt(head.x + 7.4, head.y - 2.0))
+        headPoly.addLine(to: pt(head.x + 6.4, head.y + 4.8))
+        headPoly.addLine(to: pt(head.x + 1.5, head.y + 8.0))
+        headPoly.addLine(to: pt(head.x - 5.2, head.y + 6.5))
+        headPoly.addLine(to: pt(head.x - 7.2, head.y - 0.5))
+        headPoly.closeSubpath()
+        c.fill(headPoly, with: .color(Color(red: 0.19, green: 0.235, blue: 0.225)))
+        c.stroke(headPoly, with: .color(Color.white.opacity(0.36)), lineWidth: 0.9)
 
         // 5. Front Arm + muscle overlays (Deltoid, Biceps, Triceps, Forearms)
         drawSegment(from: shoulder, to: elbow, startW: 9.8, endW: 7.4, fill: baseBody)

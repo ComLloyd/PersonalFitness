@@ -283,8 +283,8 @@ public struct GuidedWorkoutMachine: Equatable {
     }
 
     public mutating func extendRecovery(by extraSeconds: Int) {
-        guard case .recovery(let left, let total, let nextEx, let nextSet) = phase, extraSeconds > 0 else { return }
-        let updatedLeft = min(600, left + extraSeconds)
+        guard case .recovery(let left, let total, let nextEx, let nextSet) = phase, extraSeconds != 0 else { return }
+        let updatedLeft = max(5, min(600, left + extraSeconds))
         phase = .recovery(secondsLeft: updatedLeft, total: max(total, updatedLeft), nextExerciseIndex: nextEx, nextSetNumber: nextSet)
         if updatedLeft > 10 { announcedTenSeconds = false }
         if updatedLeft > 3 { announcedCountdown.removeAll() }

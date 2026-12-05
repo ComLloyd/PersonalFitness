@@ -26,6 +26,7 @@ struct TrainingLiveView: View {
     @State private var showAudioSettings = false
     @State private var showExerciseQueue = false
     @State private var showExactEditor = false
+    @State private var showPlateCalculator = false
     @State private var showDiscardConfirm = false
     @State private var showEndEarlyConfirm = false
     @State private var completedSession: TrainingSession?
@@ -179,6 +180,14 @@ struct TrainingLiveView: View {
                 .tint(Theme.mint)
             }
         }
+        .sheet(isPresented: $showPlateCalculator) {
+            PlateCalculatorSheet(
+                metric: metric,
+                targetWeight: max(metric ? 20 : 45, adjustedWeightDisplay)
+            )
+            .preferredColorScheme(.dark)
+            .tint(Theme.mint)
+        }
         .confirmationDialog("Finish workout with \(workout.completedCount) confirmed sets?", isPresented: $showEndEarlyConfirm, titleVisibility: .visible) {
             Button("Save & Finish") { finalizeWorkout() }
         } message: {
@@ -266,6 +275,16 @@ struct TrainingLiveView: View {
                         }
                     }
                     Button("Adjust reps & weight…", systemImage: "slider.horizontal.3") { showExactEditor = true }
+                    Button("Barbell plate calculator", systemImage: "circle.grid.cross") { showPlateCalculator = true }
+                    if let item = currentItem {
+                        Button("Add extra set (+1)", systemImage: "plus.circle") {
+                            store.update { state in
+                                if let idx = state.training.active?.items.firstIndex(where: { $0.exerciseID == item.exerciseID }) {
+                                    state.training.active?.items[idx].sets += 1
+                                }
+                            }
+                        }
+                    }
                     if !workout.sets.isEmpty {
                         Button("Finish & save now", systemImage: "checkmark.circle") { showEndEarlyConfirm = true }
                     }
@@ -415,6 +434,13 @@ struct TrainingLiveView: View {
                     .foregroundStyle(Theme.textPrimary)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
+
+                if let exID = item?.exerciseID,
+                   let prev = state.history.reversed().flatMap(\.sets).first(where: { $0.exerciseID == exID }) {
+                    Text("Last: \(TrainingFormat.result(prev, metric: metric))")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(Theme.textSecondary)
+                }
             }
 
             if let exercise {
@@ -478,10 +504,13 @@ struct TrainingLiveView: View {
                         Image(systemName: "minus").font(.caption.weight(.bold)).frame(width: 30, height: 30).background(Circle().fill(Color.white.opacity(0.08)))
                     }
                     .buttonStyle(.plain)
-                    Text("\(adjustedWeightDisplay.formatted(.number.precision(.fractionLength(0...1)))) \(metric ? "kg" : "lb")")
-                        .font(.subheadline.weight(.bold).monospacedDigit())
-                        .foregroundStyle(Theme.textPrimary)
-                        .frame(minWidth: 74)
+                    Button { showPlateCalculator = true } label: {
+                        Text("\(adjustedWeightDisplay.formatted(.number.precision(.fractionLength(0...1)))) \(metric ? "kg" : "lb")")
+                            .font(.subheadline.weight(.bold).monospacedDigit())
+                            .foregroundStyle(Theme.textPrimary)
+                            .frame(minWidth: 74)
+                    }
+                    .buttonStyle(.plain)
                     Button { adjustedWeightDisplay = min(metric ? 500 : 1100, adjustedWeightDisplay + step) } label: {
                         Image(systemName: "plus").font(.caption.weight(.bold)).foregroundStyle(Theme.mint).frame(width: 30, height: 30).background(Circle().fill(Theme.mintTint))
                     }
@@ -583,13 +612,28 @@ struct TrainingLiveView: View {
                             .foregroundStyle(Theme.textSecondary)
                     }
 
-                    TrainingDemo(exercise: nextExercise, showControls: false, forcedPaused: paused, canvasHeight: 150)
+                    TrainingDemo(exercise: nextExercise, showControls: false, forcedPaused: paused, frameless: true, canvasHeight: 155)
                 }
                 .padding(14)
                 .glassCard(cornerRadius: 20)
             }
 
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
+                Button {
+                    machine.extendRecovery(by: -15)
+                    if case .recovery(let left, _, _, _) = machine.phase {
+                        setLiveActivityRest(seconds: left)
+                    }
+                } label: {
+                    Text("-15s")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(Theme.textSecondary)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 14)
+                        .background(Capsule().fill(Color.white.opacity(0.07)))
+                }
+                .buttonStyle(.plain)
+
                 Button {
                     machine.extendRecovery(by: 15)
                     if case .recovery(let left, _, _, _) = machine.phase {
@@ -597,10 +641,10 @@ struct TrainingLiveView: View {
                     }
                 } label: {
                     Text("+15s")
-                        .font(.headline)
+                        .font(.subheadline.weight(.bold))
                         .foregroundStyle(Theme.textPrimary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 15)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 14)
                         .background(Capsule().fill(Color.white.opacity(0.09)))
                 }
                 .buttonStyle(.plain)
@@ -611,7 +655,7 @@ struct TrainingLiveView: View {
                     Image(systemName: paused ? "play.fill" : "pause.fill")
                         .font(.headline)
                         .foregroundStyle(Theme.textPrimary)
-                        .frame(width: 54, height: 54)
+                        .frame(width: 50, height: 50)
                         .background(Circle().fill(Color.white.opacity(0.09)))
                 }
                 .buttonStyle(.plain)
@@ -626,7 +670,7 @@ struct TrainingLiveView: View {
                         .font(.headline)
                         .foregroundStyle(Color.black)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 15)
+                        .padding(.vertical, 14)
                         .background(Capsule().fill(Theme.mint))
                 }
                 .buttonStyle(.plain)
