@@ -2,7 +2,7 @@ import Foundation
 
 /// Original coaching cues. Source references and weighting conventions are in docs/Exercise-library.md.
 public enum TrainingLibrary {
-    public static let exercises: [TrainingExercise] = [
+    public static let coreExercises: [TrainingExercise] = [
         TrainingExercise(id: "squat", name: "Bodyweight squat", aliases: ["Air squat"], movement: .squat,
             equipment: [], primaryMuscles: ["quadriceps", "glutes"],
             muscles: ["quadriceps": 0.5, "glutes": 0.3, "hamstrings": 0.1, "abdominals": 0.1], difficulty: .beginner,
@@ -545,6 +545,7 @@ public enum TrainingLibrary {
             instructions: "Drive explosively with legs first, lean slightly back, then pull the handle to your lower ribs. Reverse smoothly.",
             mistake: "Don't pull with your arms before legs finish driving.", tracking: .distanceTime)
     ]
+    public static let exercises: [TrainingExercise] = coreExercises + ExerciseEncyclopedia.expandedExercises
     public static let byID = Dictionary(uniqueKeysWithValues: exercises.map { ($0.id, $0) })
     public static let muscleIDs = Set(exercises.flatMap { $0.muscles.keys })
 }

@@ -2,8 +2,20 @@ import XCTest
 @testable import FitnessCore
 
 final class NextGenTests: XCTestCase {
+    func testExerciseEncyclopediaHasOver2000ValidExercises() {
+        let all = TrainingLibrary.exercises
+        XCTAssertGreaterThanOrEqual(all.count, 2000, "Expected 2,000+ exercises, got \(all.count)")
+        XCTAssertEqual(Set(all.map(\.id)).count, all.count, "Duplicate exercise IDs found")
+        for ex in all {
+            XCTAssertFalse(ex.name.isEmpty)
+            XCTAssertFalse(ex.instructions.isEmpty)
+            let total = ex.muscles.values.reduce(0, +)
+            XCTAssertEqual(total, 1.0, accuracy: 0.01, "Muscle weights for \(ex.id) must sum to 1.0")
+        }
+    }
+
     func testAllWorkoutCatalogTemplatesUseValidExerciseIDs() {
-        XCTAssertGreaterThanOrEqual(WorkoutCatalog.templates.count, 20)
+        XCTAssertGreaterThanOrEqual(WorkoutCatalog.templates.count, 45)
         for template in WorkoutCatalog.templates {
             XCTAssertFalse(template.exerciseIDs.isEmpty, "Template \(template.id) has no exercises")
             for id in template.exerciseIDs {

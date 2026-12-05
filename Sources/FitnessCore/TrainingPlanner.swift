@@ -89,6 +89,20 @@ public extension TrainingState {
             if chosen.isEmpty, let alternative = effectiveAvailable.first(where: { $0.movement == .walk || $0.movement == .mobility }) {
                 chosen = [alternative]
             }
+            // Enforce logical workout flow: primary compounds -> unilateral -> isolation -> core -> conditioning -> mobility
+            chosen.sort { a, b in
+                func order(_ m: TrainingMovement) -> Int {
+                    switch m {
+                    case .squat, .hinge, .push, .pull, .overhead: return 0
+                    case .lunge: return 1
+                    case .isolation: return 2
+                    case .core: return 3
+                    case .sport, .run, .cycle, .walk: return 4
+                    case .mobility: return 5
+                    }
+                }
+                return order(a.movement) < order(b.movement)
+            }
             var items: [TrainingPrescription] = []
             let fixed = min(300, max(60, budget * 12))
             var room = budget * 60 - fixed
@@ -421,17 +435,19 @@ private extension TrainingState {
         }
         let ordinal = calendar.ordinality(of: .day, in: .era, for: day) ?? 0
         var scores: [String: Double] = [:]
-        let rehabOrGentle: Set<String> = ["wall-push", "chair-squat", "toe-lift", "hip-hinge", "prone-w", "march", "knee-push", "ankle-rock"]
+            let rehabOrGentle: Set<String> = ["wall-push", "chair-squat", "toe-lift", "hip-hinge", "prone-w", "march", "knee-push", "ankle-rock"]
+        let coreIDs = Set(TrainingLibrary.coreExercises.map(\.id))
         let prefersGentle = !profile.restricted.isEmpty || goal == .mobility
         for e in available {
             let fatigue = e.muscles.reduce(0.0) { $0 + $1.value * (load[$1.key] ?? 0) }
             let prefer = profile.preferred.contains(e.id) ? 25.0 : 0.0
+            let coreStaple = coreIDs.contains(e.id) ? 6.5 : 0.0
             let continuity = familiar.contains(e.id) ? 2.0 : 0.0
             let rotation = e.id.utf8.reduce(ordinal / 7 % 997) { ($0 * 31 + Int($1)) % 997 }
             let strength = (goal == .strength || goal == .muscle) && e.tracking == .loadReps ? 5.0 : 0.0
             let compoundBoost = !e.equipment.isEmpty && e.movement.isStrength ? 2.5 : 0.0
             let gentlePenalty = (!prefersGentle && rehabOrGentle.contains(e.id)) ? -9.0 : 0.0
-            scores[e.id] = prefer + continuity + strength + compoundBoost + gentlePenalty - fatigue + Double(rotation) / 997
+            scores[e.id] = prefer + coreStaple + continuity + strength + compoundBoost + gentlePenalty - fatigue + Double(rotation) / 997
         }
         return scores
     }

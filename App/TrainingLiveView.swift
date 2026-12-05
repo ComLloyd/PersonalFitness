@@ -310,7 +310,7 @@ struct TrainingLiveView: View {
             }
 
             if let exercise {
-                TrainingDemo(exercise: exercise, showControls: false, forcedPaused: paused, canvasHeight: 235)
+                TrainingDemo(exercise: exercise, showControls: false, forcedPaused: paused, frameless: true, canvasHeight: 260)
             }
 
             ZStack {
@@ -371,35 +371,16 @@ struct TrainingLiveView: View {
             }
 
             if let exercise {
-                TrainingDemo(exercise: exercise, showControls: false, forcedPaused: paused, canvasHeight: 235)
+                TrainingDemo(exercise: exercise, showControls: false, forcedPaused: paused, frameless: true, canvasHeight: 265)
             }
 
-            ZStack {
-                Circle()
-                    .stroke(Color.white.opacity(0.08), lineWidth: 6)
-                    .frame(width: 136, height: 136)
-                Circle()
-                    .trim(from: 0, to: machine.currentPhaseProgress())
-                    .stroke(paused ? Color.orange : Theme.mint, style: StrokeStyle(lineWidth: 6, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .frame(width: 136, height: 136)
-                    .animation(.linear(duration: 0.25), value: machine.currentPhaseProgress())
-                VStack(spacing: 2) {
-                    Text(formatClock(secondsLeft))
-                        .font(.system(size: 40, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(paused ? Color.orange : Theme.textPrimary)
-                        .contentTransition(.numericText())
-                    Text(paused ? "PAUSED" : "ACTIVE")
-                        .font(.system(size: 9.5, weight: .bold))
-                        .tracking(1.1)
-                        .foregroundStyle(paused ? Color.orange : Theme.mint)
-                }
-            }
+            Text(formatClock(secondsLeft))
+                .font(.system(size: 62, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(paused ? Color.orange : Theme.textPrimary)
+                .contentTransition(.numericText())
 
             phaseProgressBar
-
-            effortQuickRow
 
             transportControls(
                 paused: paused,
@@ -409,8 +390,6 @@ struct TrainingLiveView: View {
                     confirmCurrentSet(timedElapsed: max(1, total - secondsLeft))
                 }
             )
-
-            nextUpStrip(state: state)
         }
     }
 
@@ -418,78 +397,51 @@ struct TrainingLiveView: View {
         let item = machine.currentItem(in: workout)
         let exercise = item.flatMap { state.exercise(id: $0.exerciseID) }
         let isGuided = machine.repPacingEnabled && !machine.selfPacedMode
-        let cycleFrac = cadence > 0 ? (elapsed.truncatingRemainder(dividingBy: cadence) / cadence) : 0
-        let tempoCue: String = {
-            if paused { return "PAUSED" }
-            if !isGuided { return "SELF-PACED" }
-            if paced >= adjustedReps { return "TARGET REACHED" }
-            if cycleFrac < 0.45 { return "CONTROLLED LOWER" }
-            if cycleFrac < 0.62 { return "HOLD & BRACE" }
-            return "DRIVE UP"
-        }()
 
-        return VStack(spacing: 14) {
-            VStack(spacing: 5) {
+        return VStack(spacing: 18) {
+            VStack(spacing: 6) {
                 Button {
                     showExerciseQueue = true
                 } label: {
-                    HStack(spacing: 5) {
-                        Text("SET \(machine.setNumber) OF \(item?.sets ?? 1) · EXERCISE \(machine.exerciseIndex + 1)/\(workout.items.count)")
-                            .font(.caption.weight(.bold))
-                            .tracking(0.9)
-                            .foregroundStyle(Theme.mint)
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(Theme.mint.opacity(0.8))
-                    }
+                    Text("SET \(machine.setNumber) OF \(item?.sets ?? 1)")
+                        .font(.caption.weight(.bold))
+                        .tracking(1.2)
+                        .foregroundStyle(Theme.mint)
                 }
                 .buttonStyle(.plain)
 
                 Text(exercise?.name ?? "Exercise")
-                    .font(.system(size: 27, weight: .bold))
+                    .font(.system(size: 32, weight: .bold))
                     .foregroundStyle(Theme.textPrimary)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
-
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(paused ? Color.orange : Theme.mint)
-                        .frame(width: 7, height: 7)
-                        .scaleEffect(isGuided && !paused && cycleFrac > 0.62 ? 1.35 : 0.9)
-                        .animation(.easeInOut(duration: 0.25), value: tempoCue)
-                    Text(tempoCue)
-                        .font(.caption2.weight(.bold))
-                        .tracking(1.0)
-                        .foregroundStyle(paused ? Color.orange : Theme.mint)
-                }
-                .padding(.horizontal, 11)
-                .padding(.vertical, 4)
-                .background(Capsule().fill(Color.white.opacity(0.06)))
             }
 
             if let exercise {
-                TrainingDemo(exercise: exercise, showControls: false, forcedPaused: paused, canvasHeight: 220)
+                TrainingDemo(exercise: exercise, showControls: false, forcedPaused: paused, frameless: true, canvasHeight: 270)
             }
 
-            // Large distance-readable rep counter with quick +/- adjustment
-            HStack(spacing: 22) {
+            // Clean, giant distance-readable rep counter
+            HStack(spacing: 28) {
                 Button {
                     adjustedReps = max(1, adjustedReps - 1)
                 } label: {
                     Image(systemName: "minus")
-                        .font(.title3.weight(.bold))
-                        .foregroundStyle(Theme.textPrimary)
-                        .frame(width: 46, height: 46)
-                        .background(Circle().fill(Color.white.opacity(0.09)))
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(Theme.textSecondary)
+                        .frame(width: 42, height: 42)
+                        .background(Circle().fill(Color.white.opacity(0.06)))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Decrease repetitions")
 
-                VStack(spacing: 2) {
-                    if machine.repPacingEnabled && !machine.selfPacedMode && paced > 0 {
-                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Button {
+                    machine.selfPacedMode.toggle()
+                } label: {
+                    if isGuided && paced > 0 {
+                        HStack(alignment: .firstTextBaseline, spacing: 5) {
                             Text("\(paced)")
-                                .font(.system(size: 56, weight: .bold, design: .rounded))
+                                .font(.system(size: 62, weight: .bold, design: .rounded))
                                 .foregroundStyle(Theme.mint)
                                 .monospacedDigit()
                             Text("/ \(adjustedReps)")
@@ -499,28 +451,20 @@ struct TrainingLiveView: View {
                         }
                     } else {
                         Text("\(adjustedReps)")
-                            .font(.system(size: 58, weight: .bold, design: .rounded))
+                            .font(.system(size: 64, weight: .bold, design: .rounded))
                             .foregroundStyle(Theme.textPrimary)
                             .monospacedDigit()
                     }
-                    Button {
-                        machine.selfPacedMode.toggle()
-                    } label: {
-                        Text((machine.repPacingEnabled && !machine.selfPacedMode) ? "GUIDED PACE · TAP FOR SELF-PACED" : "SELF-PACED · TAP FOR GUIDED")
-                            .font(.system(size: 9.5, weight: .semibold))
-                            .tracking(0.6)
-                            .foregroundStyle(Theme.textSecondary)
-                    }
-                    .buttonStyle(.plain)
                 }
+                .buttonStyle(.plain)
 
                 Button {
                     adjustedReps = min(200, adjustedReps + 1)
                 } label: {
                     Image(systemName: "plus")
-                        .font(.title3.weight(.bold))
+                        .font(.title3.weight(.semibold))
                         .foregroundStyle(Theme.mint)
-                        .frame(width: 46, height: 46)
+                        .frame(width: 42, height: 42)
                         .background(Circle().fill(Theme.mintTint))
                 }
                 .buttonStyle(.plain)
@@ -545,43 +489,16 @@ struct TrainingLiveView: View {
                 }
             }
 
-            if store.data.preferences.audioCoach.motionRepAssist && motionAssist.isAvailable {
-                HStack(spacing: 10) {
-                    Label("Sensor count: \(motionAssist.detectedReps)", systemImage: "waveform.path")
-                        .font(.caption.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(Theme.mint)
-                    Spacer()
-                    if motionAssist.detectedReps > 0 && motionAssist.detectedReps != adjustedReps {
-                        Button("Use \(motionAssist.detectedReps)") {
-                            adjustedReps = motionAssist.detectedReps
-                        }
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(Color.black)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Capsule().fill(Theme.mint))
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(Capsule().fill(Color.white.opacity(0.06)))
-            }
-
             phaseProgressBar
-
-            effortQuickRow
 
             transportControls(
                 paused: paused,
-                primaryLabel: (isGuided && paced >= adjustedReps) ? "Confirm \(adjustedReps) Reps · Next" : "Confirm \(adjustedReps) Reps",
+                primaryLabel: "Confirm \(adjustedReps) Reps",
                 primaryIcon: "checkmark",
                 onPrimary: {
                     confirmCurrentSet(timedElapsed: 0)
                 }
             )
-
-            nextUpStrip(state: state)
         }
     }
 

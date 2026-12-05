@@ -342,6 +342,271 @@ public enum WorkoutCatalog {
             equipment: [],
             exerciseIDs: ["chair-squat", "wall-push", "bridge", "bird-dog", "toe-lift", "march"],
             symbol: "heart.fill"
+        ),
+        // MARK: - Structured Splits & Specialty Workouts (48 Total)
+        WorkoutTemplate(
+            id: "ppl-push-a-heavy",
+            title: "Push A · Heavy Chest & Shoulders",
+            subtitle: "Barbell bench, incline press, OHP, lateral raises & tricep pushdown",
+            minutes: 50,
+            difficulty: .intermediate,
+            categories: [.push, .upper, .strength, .gym],
+            equipment: [.barbell, .bench, .rack, .dumbbells, .cable],
+            exerciseIDs: ["bar-bench", "incline-barbell", "db-overhead", "cable-fly", "cable-lateral-raise", "pressdown"],
+            symbol: "dumbbell.fill"
+        ),
+        WorkoutTemplate(
+            id: "ppl-pull-a-heavy",
+            title: "Pull A · Back Width & Biceps",
+            subtitle: "Pull-ups, barbell rows, seated cable row, face pulls & curls",
+            minutes: 50,
+            difficulty: .intermediate,
+            categories: [.pull, .upper, .strength, .gym],
+            equipment: [.pullupBar, .barbell, .cable, .dumbbells],
+            exerciseIDs: ["pullup", "barbell-row", "seated-cable-row", "face-pull", "incline-db-curl", "hammer-curl"],
+            symbol: "figure.climbing"
+        ),
+        WorkoutTemplate(
+            id: "ppl-legs-a-heavy",
+            title: "Legs A · Quad & Posterior Power",
+            subtitle: "Back squat, barbell RDL, leg press, hamstring curl & calves",
+            minutes: 55,
+            difficulty: .intermediate,
+            categories: [.lower, .strength, .gym],
+            equipment: [.barbell, .rack, .cable],
+            exerciseIDs: ["bar-squat", "bar-rdl", "leg-press", "leg-extension", "leg-curl", "calf"],
+            symbol: "figure.strengthtraining.traditional"
+        ),
+        WorkoutTemplate(
+            id: "ppl-push-b-hypertrophy",
+            title: "Push B · Hypertrophy & Delts",
+            subtitle: "Incline DB press, barbell OHP, dips, flys & overhead tricep stretch",
+            minutes: 45,
+            difficulty: .intermediate,
+            categories: [.push, .upper, .strength, .gym],
+            equipment: [.dumbbells, .bench, .barbell, .rack],
+            exerciseIDs: ["db-incline-press", "barbell-ohp", "dips", "db-fly", "lateral-raise", "overhead-tricep"],
+            symbol: "figure.arms.open"
+        ),
+        WorkoutTemplate(
+            id: "ppl-pull-b-thickness",
+            title: "Pull B · Upper Back Thickness",
+            subtitle: "Chest-supported rows, lat pulldown, straight-arm pulldown & rear delts",
+            minutes: 45,
+            difficulty: .intermediate,
+            categories: [.pull, .upper, .strength, .gym],
+            equipment: [.dumbbells, .bench, .cable],
+            exerciseIDs: ["chest-supported-row", "pulldown", "straight-arm-pulldown", "rear-delt-fly", "shrugs", "cable-curl"],
+            symbol: "figure.strengthtraining.functional"
+        ),
+        WorkoutTemplate(
+            id: "ppl-legs-b-glutes",
+            title: "Legs B · Glutes & Hamstrings",
+            subtitle: "Barbell hip thrust, DB RDL, walking lunges, leg curl & core",
+            minutes: 50,
+            difficulty: .intermediate,
+            categories: [.lower, .strength, .gym],
+            equipment: [.barbell, .bench, .dumbbells, .cable],
+            exerciseIDs: ["hip-thrust", "db-rdl", "walking-lunge", "leg-curl", "calf", "hanging-leg-raise"],
+            symbol: "figure.step.training"
+        ),
+        WorkoutTemplate(
+            id: "arnold-chest-back",
+            title: "Chest & Back Superset",
+            subtitle: "Classic antagonist pairing for maximum pump and balance",
+            minutes: 50,
+            difficulty: .advanced,
+            categories: [.upper, .strength, .gym],
+            equipment: [.barbell, .bench, .rack, .dumbbells, .cable, .pullupBar],
+            exerciseIDs: ["bar-bench", "pullup", "db-incline-press", "seated-cable-row", "cable-fly", "straight-arm-pulldown"],
+            symbol: "flame.fill"
+        ),
+        WorkoutTemplate(
+            id: "arnold-shoulders-arms",
+            title: "Shoulders & Arms Sculpt",
+            subtitle: "3D delts paired with heavy bicep and tricep supersets",
+            minutes: 45,
+            difficulty: .intermediate,
+            categories: [.upper, .strength, .gym, .home],
+            equipment: [.dumbbells, .bench, .cable],
+            exerciseIDs: ["db-arnold-press", "cable-lateral-raise", "rear-delt-fly", "incline-db-curl", "skull-crusher", "hammer-curl", "pressdown"],
+            symbol: "dumbbell.fill"
+        ),
+        WorkoutTemplate(
+            id: "upper-a-strength",
+            title: "Upper Body A · Heavy Compound",
+            subtitle: "Bench press, barbell row, OHP, pulldown & arms",
+            minutes: 50,
+            difficulty: .intermediate,
+            categories: [.upper, .strength, .gym],
+            equipment: [.barbell, .bench, .rack, .cable, .dumbbells],
+            exerciseIDs: ["bar-bench", "barbell-row", "barbell-ohp", "pulldown", "curl", "pressdown"],
+            symbol: "dumbbell.fill"
+        ),
+        WorkoutTemplate(
+            id: "upper-b-hypertrophy",
+            title: "Upper Body B · Volume & Detail",
+            subtitle: "Incline DB press, seated cable row, lateral raise & triceps",
+            minutes: 45,
+            difficulty: .intermediate,
+            categories: [.upper, .strength, .gym],
+            equipment: [.dumbbells, .bench, .cable],
+            exerciseIDs: ["db-incline-press", "seated-cable-row", "db-flat-press", "face-pull", "lateral-raise", "overhead-tricep"],
+            symbol: "figure.strengthtraining.functional"
+        ),
+        WorkoutTemplate(
+            id: "lower-a-quads",
+            title: "Lower Body A · Squat Focus",
+            subtitle: "Back squat, goblet squat, leg extension, leg curl & calves",
+            minutes: 50,
+            difficulty: .intermediate,
+            categories: [.lower, .strength, .gym],
+            equipment: [.barbell, .rack, .dumbbells, .cable],
+            exerciseIDs: ["bar-squat", "walking-lunge", "leg-extension", "leg-curl", "calf", "cable-crunch"],
+            symbol: "figure.strengthtraining.traditional"
+        ),
+        WorkoutTemplate(
+            id: "lower-b-posterior",
+            title: "Lower Body B · Hinge & Glutes",
+            subtitle: "Barbell RDL, hip thrust, Bulgarian split squat & core",
+            minutes: 50,
+            difficulty: .intermediate,
+            categories: [.lower, .strength, .gym],
+            equipment: [.barbell, .bench, .dumbbells],
+            exerciseIDs: ["bar-rdl", "hip-thrust", "bulgarian-split", "leg-press", "calf", "plank"],
+            symbol: "figure.strengthtraining.traditional"
+        ),
+        WorkoutTemplate(
+            id: "db-only-full-body",
+            title: "Dumbbell-Only Full Body",
+            subtitle: "Complete home gym hypertrophy using just dumbbells",
+            minutes: 40,
+            difficulty: .beginner,
+            categories: [.fullBody, .strength, .home],
+            equipment: [.dumbbells],
+            exerciseIDs: ["goblet", "db-rdl", "floor-press", "row", "db-overhead", "hammer-curl"],
+            symbol: "dumbbell.fill"
+        ),
+        WorkoutTemplate(
+            id: "db-only-upper",
+            title: "Dumbbell-Only Upper Body",
+            subtitle: "Press, row, shoulders & arms with zero machines",
+            minutes: 35,
+            difficulty: .beginner,
+            categories: [.upper, .strength, .home],
+            equipment: [.dumbbells, .bench],
+            exerciseIDs: ["bench-press", "chest-supported-row", "db-arnold-press", "lateral-raise", "preacher-curl", "skull-crusher"],
+            symbol: "dumbbell.fill"
+        ),
+        WorkoutTemplate(
+            id: "db-only-lower",
+            title: "Dumbbell-Only Lower Body",
+            subtitle: "Goblet squats, RDLs, walking lunges & calves at home",
+            minutes: 35,
+            difficulty: .beginner,
+            categories: [.lower, .strength, .home],
+            equipment: [.dumbbells],
+            exerciseIDs: ["goblet", "db-rdl", "walking-lunge", "bulgarian-split", "calf", "farmer-carry"],
+            symbol: "figure.step.training"
+        ),
+        WorkoutTemplate(
+            id: "calisthenics-upper-mastery",
+            title: "Calisthenics Upper Mastery",
+            subtitle: "Pull-ups, dips, pike push-ups, diamond push-ups & hollow hold",
+            minutes: 35,
+            difficulty: .intermediate,
+            categories: [.upper, .bodyweight, .strength, .home],
+            equipment: [.pullupBar, .bench],
+            exerciseIDs: ["pullup", "dips", "pike-pushup", "inverted-row", "diamond-pushup", "hollow-hold"],
+            symbol: "figure.gymnastics"
+        ),
+        WorkoutTemplate(
+            id: "calisthenics-full-body-zero-gear",
+            title: "Zero-Gear Athletic Calisthenics",
+            subtitle: "Push-ups, pike press, jump squats, lunges & core anywhere",
+            minutes: 30,
+            difficulty: .beginner,
+            categories: [.fullBody, .bodyweight, .home, .strength],
+            equipment: [],
+            exerciseIDs: ["pushup", "pike-pushup", "squat", "reverse-lunge", "diamond-pushup", "hollow-hold"],
+            symbol: "figure.strengthtraining.functional"
+        ),
+        WorkoutTemplate(
+            id: "chest-triceps-blast",
+            title: "Chest & Triceps Builder",
+            subtitle: "Focused pressing volume and full-stretch tricep finishers",
+            minutes: 40,
+            difficulty: .intermediate,
+            categories: [.push, .upper, .strength, .gym],
+            equipment: [.dumbbells, .bench, .cable],
+            exerciseIDs: ["bench-press", "db-incline-press", "cable-fly", "dips", "overhead-tricep", "pressdown"],
+            symbol: "flame.fill"
+        ),
+        WorkoutTemplate(
+            id: "back-biceps-builder",
+            title: "Back & Biceps Builder",
+            subtitle: "Pull-ups, rows, pulldowns, incline curls & hammer curls",
+            minutes: 40,
+            difficulty: .intermediate,
+            categories: [.pull, .upper, .strength, .gym],
+            equipment: [.pullupBar, .cable, .dumbbells, .bench],
+            exerciseIDs: ["pullup", "seated-cable-row", "pulldown", "rear-delt-fly", "incline-db-curl", "hammer-curl"],
+            symbol: "figure.climbing"
+        ),
+        WorkoutTemplate(
+            id: "abs-core-gym-15",
+            title: "Weighted Abs & Hanging Core",
+            subtitle: "Hanging leg raises, cable crunches, hollow hold & side plank",
+            minutes: 15,
+            difficulty: .intermediate,
+            categories: [.core, .short, .gym],
+            equipment: [.pullupBar, .cable],
+            exerciseIDs: ["hanging-leg-raise", "cable-crunch", "hollow-hold", "side-plank"],
+            symbol: "figure.core.training"
+        ),
+        WorkoutTemplate(
+            id: "sprint-athletic-conditioning",
+            title: "Sprint & Athletic Conditioning",
+            subtitle: "Explosive strides, jump squats, mountain climbers & core",
+            minutes: 25,
+            difficulty: .advanced,
+            categories: [.running, .cardio, .bodyweight],
+            equipment: [],
+            exerciseIDs: ["worlds-greatest", "sprint-intervals", "jump-squat", "mountain-climbers", "hamstring-stretch"],
+            symbol: "figure.run"
+        ),
+        WorkoutTemplate(
+            id: "rowing-full-body-metcon",
+            title: "Rowing & Strength Metcon",
+            subtitle: "Erg intervals paired with push-ups, squats & carries",
+            minutes: 30,
+            difficulty: .intermediate,
+            categories: [.cardio, .fullBody, .gym],
+            equipment: [.cable, .dumbbells],
+            exerciseIDs: ["rower", "goblet", "pushup", "farmer-carry", "plank"],
+            symbol: "figure.rower"
+        ),
+        WorkoutTemplate(
+            id: "quick-15-dumbbell-pump",
+            title: "15-Minute Dumbbell Upper Pump",
+            subtitle: "Fast high-density upper-body session when short on time",
+            minutes: 15,
+            difficulty: .beginner,
+            categories: [.short, .upper, .home],
+            equipment: [.dumbbells],
+            exerciseIDs: ["floor-press", "row", "db-overhead", "hammer-curl", "overhead-tricep"],
+            symbol: "bolt.fill"
+        ),
+        WorkoutTemplate(
+            id: "barbell-5x5-foundation",
+            title: "Barbell 5×5 Strength Classic",
+            subtitle: "Squat, bench press, barbell row & hanging core",
+            minutes: 50,
+            difficulty: .intermediate,
+            categories: [.fullBody, .strength, .gym],
+            equipment: [.barbell, .rack, .bench, .pullupBar],
+            exerciseIDs: ["bar-squat", "bar-bench", "barbell-row", "barbell-ohp", "hanging-leg-raise"],
+            symbol: "figure.strengthtraining.traditional"
         )
     ]
 
