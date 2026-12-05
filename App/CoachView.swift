@@ -436,26 +436,29 @@ struct CoachView: View {
 
         var topic = CoachTopic.local(question, training: store.data.training)
         var source = "Offline coach"
-        if topic != .medical {
-            if cloud, let key = CoachKey.read() {
-                do {
-                    topic = try await CloudCoach.shared.topic(for: question, key: key)
-                    source = "OpenRouter · local journal"
-                } catch {
-                    source = "Offline coach · \(error.localizedDescription)"
-                }
-            } else if store.data.preferences.deviceCoach, let intent = await CoachModels.device(question), intent != .help {
-                topic = intent
-                source = "Apple Intelligence · local journal"
-            }
+        let hasCloudKey = (CoachKey.read()?.isEmpty == false)
+        if topic != .medical && !hasCloudKey && store.data.preferences.deviceCoach,
+           let intent = await CoachModels.device(question), intent != .help {
+            topic = intent
+            source = "Apple Intelligence · local journal"
         }
 
         var reply = CoachEngine.reply(topic, question: question, data: store.data)
-        if reply.edit == nil && topic != .medical && !cloud && store.data.preferences.deviceCoach && CoachModels.available {
+        if topic != .medical {
             let ctx = CoachEngine.contextBrief(data: store.data)
-            if let synthesized = await CoachModels.synthesize(question: question, context: ctx) {
-                reply = CoachReply(text: synthesized, edit: nil)
-                source = "Apple Intelligence · local journal"
+            if let key = CoachKey.read(), !key.isEmpty {
+                do {
+                    let aiText = try await CloudCoach.shared.respond(question: question, context: ctx, key: key)
+                    reply = CoachReply(text: aiText, edit: reply.edit)
+                    source = "AI Coach · OpenRouter"
+                } catch {
+                    // Keep deterministic reply seamlessly when offline
+                }
+            } else if store.data.preferences.deviceCoach && CoachModels.available && reply.edit == nil {
+                if let synthesized = await CoachModels.synthesize(question: question, context: ctx) {
+                    reply = CoachReply(text: synthesized, edit: reply.edit)
+                    source = "Apple Intelligence · local journal"
+                }
             }
         }
         let aiMessage = CoachMessage(isUser: false, text: reply.text, source: source, timestamp: Date())

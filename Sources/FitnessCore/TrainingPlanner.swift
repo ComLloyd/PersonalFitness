@@ -117,17 +117,11 @@ public extension TrainingState {
             }
             else if isDeloadWeek { title = "Deload Full-Body" }
             else if easy { title = "Light Recovery Session" }
-            else if goal == .muscle {
-                title = slot.isMultiple(of: 2) ? "Upper Hypertrophy" : "Lower & Posterior Focus"
-            }
-            else if goal == .strength {
-                title = slot.isMultiple(of: 2) ? "Full-Body Strength" : "Power & Hinge Strength"
-            }
             else if goal == .bodyweight {
                 title = slot.isMultiple(of: 2) ? "Bodyweight Strength" : "Calisthenics & Core"
             }
             else {
-                title = slot.isMultiple(of: 2) ? "Full-Body Strength" : "Balanced Conditioning"
+                title = splitDayLabel(slot: slot)
             }
             var generated = TrainingPlanDay(date: day, title: title, minutes: total, items: items, reason: reason)
             if let limit = overrides[day]?.minuteCap { generated = capped(generated, minutes: min(limit, budget)) }
@@ -427,13 +421,17 @@ private extension TrainingState {
         }
         let ordinal = calendar.ordinality(of: .day, in: .era, for: day) ?? 0
         var scores: [String: Double] = [:]
+        let rehabOrGentle: Set<String> = ["wall-push", "chair-squat", "toe-lift", "hip-hinge", "prone-w", "march", "knee-push", "ankle-rock"]
+        let prefersGentle = !profile.restricted.isEmpty || goal == .mobility
         for e in available {
             let fatigue = e.muscles.reduce(0.0) { $0 + $1.value * (load[$1.key] ?? 0) }
             let prefer = profile.preferred.contains(e.id) ? 25.0 : 0.0
             let continuity = familiar.contains(e.id) ? 2.0 : 0.0
             let rotation = e.id.utf8.reduce(ordinal / 7 % 997) { ($0 * 31 + Int($1)) % 997 }
-            let strength = goal == .strength && e.tracking == .loadReps ? 4.0 : 0.0
-            scores[e.id] = prefer + continuity + strength - fatigue + Double(rotation) / 997
+            let strength = (goal == .strength || goal == .muscle) && e.tracking == .loadReps ? 5.0 : 0.0
+            let compoundBoost = !e.equipment.isEmpty && e.movement.isStrength ? 2.5 : 0.0
+            let gentlePenalty = (!prefersGentle && rehabOrGentle.contains(e.id)) ? -9.0 : 0.0
+            scores[e.id] = prefer + continuity + strength + compoundBoost + gentlePenalty - fatigue + Double(rotation) / 997
         }
         return scores
     }

@@ -1,8 +1,9 @@
 import SwiftUI
 import FitnessCore
 
-/// Universal procedural kinematic demonstrations covering every exercise in FitnessCore (and custom exercises by movement).
-/// Smooth, clean, anatomically coherent motion rendered locally with zero network or third-party assets.
+/// Sleek athletic biomechanical visualizer with tapered anatomical segments, active target-muscle mint glow,
+/// rendered equipment (barbell, dumbbells, bench, pull-up bar, cable), smooth eased tempo kinematics,
+/// and an optional 1-tap form video link.
 struct TrainingDemo: View {
     static let supported: Set<String> = Set(TrainingLibrary.exercises.map(\.id))
 
@@ -13,9 +14,10 @@ struct TrainingDemo: View {
     var canvasHeight: CGFloat? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openURL) private var openURL
     @State private var playing = true
     @State private var freeze: Date?
-    @ScaledMetric private var defaultHeight = 172.0
+    @ScaledMetric private var defaultHeight = 196.0
 
     init(exerciseID: String, movement: TrainingMovement = .squat, showControls: Bool = true, forcedPaused: Bool = false, canvasHeight: CGFloat? = nil) {
         self.exerciseID = exerciseID
@@ -33,382 +35,412 @@ struct TrainingDemo: View {
         self.canvasHeight = canvasHeight
     }
 
+    private var exercise: TrainingExercise? { TrainingLibrary.byID[exerciseID] }
+
     var body: some View {
         let isPaused = reduceMotion || !playing || forcedPaused
+        let targetNames = (exercise?.primaryMuscles.sorted() ?? []).prefix(2).map { TrainingFormat.muscle($0) }.joined(separator: " · ")
+
         VStack(alignment: .leading, spacing: 8) {
-            TimelineView(.animation(minimumInterval: 1 / 30.0, paused: isPaused)) { time in
-                Canvas { canvas, size in
-                    let scale = min(size.width / 180, size.height / 130)
-                    canvas.translateBy(x: (size.width - 180 * scale) / 2, y: (size.height - 130 * scale) / 2)
-                    canvas.scaleBy(x: scale, y: scale)
-                    let seconds = (freeze ?? time.date).timeIntervalSinceReferenceDate
-                    let phase = CGFloat(reduceMotion ? 0.85 : (1 - cos(seconds * .pi / 1.45)) / 2)
-                    let cycle = CGFloat(reduceMotion ? 0.5 : (seconds * 1.35).truncatingRemainder(dividingBy: 1.0))
-                    draw(in: &canvas, t: phase, cycle: cycle)
+            ZStack(alignment: .topLeading) {
+                TimelineView(.animation(minimumInterval: 1 / 45.0, paused: isPaused)) { time in
+                    Canvas { canvas, size in
+                        let vw: CGFloat = 220
+                        let vh: CGFloat = 152
+                        let scale = min(size.width / vw, size.height / vh)
+                        canvas.translateBy(x: (size.width - vw * scale) / 2, y: (size.height - vh * scale) / 2)
+                        canvas.scaleBy(x: scale, y: scale)
+
+                        let seconds = (freeze ?? time.date).timeIntervalSinceReferenceDate
+                        // Smooth athletic tempo: 1.5s eccentric -> brief pause -> 1.1s concentric
+                        let raw = reduceMotion ? 0.85 : (1 - cos(seconds * .pi / 1.4)) / 2
+                        let phase = CGFloat(raw)
+                        let cycle = CGFloat(reduceMotion ? 0.5 : (seconds * 1.25).truncatingRemainder(dividingBy: 1.0))
+                        drawAthlete(in: &canvas, t: phase, cycle: cycle)
+                    }
+                }
+                .frame(height: canvasHeight ?? defaultHeight)
+                .background(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .fill(
+                            RadialGradient(
+                                colors: [Theme.mint.opacity(0.11), Color(red: 0.03, green: 0.045, blue: 0.042)],
+                                center: .center,
+                                startRadius: 10,
+                                endRadius: 185
+                            )
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .strokeBorder(Color.white.opacity(0.07), lineWidth: 1)
+                        )
+                )
+                .accessibilityHidden(true)
+
+                if !targetNames.isEmpty {
+                    Text(targetNames.uppercased())
+                        .font(.system(size: 9.5, weight: .bold))
+                        .tracking(0.8)
+                        .foregroundStyle(Theme.mint)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(Color.black.opacity(0.55)))
+                        .padding(10)
                 }
             }
-            .frame(height: canvasHeight ?? defaultHeight)
-            .background(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(
-                        RadialGradient(
-                            colors: [Theme.mint.opacity(0.08), Color(red: 0.035, green: 0.052, blue: 0.048)],
-                            center: .center,
-                            startRadius: 8,
-                            endRadius: 150
-                        )
-                    )
-            )
-            .accessibilityHidden(true)
 
-            if showControls && !reduceMotion {
-                Button {
-                    playing.toggle()
-                    freeze = playing ? nil : Date()
-                } label: {
-                    Label(playing ? "Pause demo" : "Play demo", systemImage: playing ? "pause.circle" : "play.circle")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Theme.mint)
+            if showControls {
+                HStack(spacing: 14) {
+                    if !reduceMotion {
+                        Button {
+                            playing.toggle()
+                            freeze = playing ? nil : Date()
+                        } label: {
+                            Label(playing ? "Pause" : "Play", systemImage: playing ? "pause.circle.fill" : "play.circle.fill")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Theme.mint)
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    Spacer()
+
+                    if let name = exercise?.name,
+                       let encoded = "\(name) proper form tutorial".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+                       let url = URL(string: "https://www.youtube.com/results?search_query=\(encoded)") {
+                        Button {
+                            openURL(url)
+                        } label: {
+                            Label("Watch form video", systemImage: "play.rectangle.fill")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Theme.textSecondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
-                .buttonStyle(.plain)
             }
         }
     }
 
-    private func draw(in c: inout GraphicsContext, t: CGFloat, cycle: CGFloat) {
+    // MARK: - Sculpted Athletic Silhouette Renderer
+
+    private enum HighlightZone { case legs, chest, back, shoulders, arms, core }
+
+    private func activeZone() -> HighlightZone {
+        switch movement {
+        case .squat, .lunge, .hinge, .walk, .run, .cycle: return .legs
+        case .push: return .chest
+        case .pull: return .back
+        case .overhead: return .shoulders
+        case .isolation:
+            let id = exerciseID.lowercased()
+            if id.contains("leg") || id.contains("calf") { return .legs }
+            if id.contains("fly") && !id.contains("rear") { return .chest }
+            if id.contains("lateral") || id.contains("rear") || id.contains("shrug") { return .shoulders }
+            return .arms
+        case .core: return .core
+        case .mobility, .sport: return .core
+        }
+    }
+
+    private func drawAthlete(in c: inout GraphicsContext, t: CGFloat, cycle: CGFloat) {
+        let zone = activeZone()
+        let bodyFill = Color(red: 0.24, green: 0.29, blue: 0.28)
+        let backFill = Color(red: 0.14, green: 0.18, blue: 0.17)
+        let rimColor = Color.white.opacity(0.28)
+        let glowIntensity = 0.45 + 0.50 * Double(t)
+        let muscleGlow = Theme.mint.opacity(glowIntensity)
+
         func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
-        func stroke(_ pts: [CGPoint], _ color: Color, width: CGFloat) {
+
+        /// Draws a tapered anatomical limb capsule between two points with realistic muscular taper.
+        func drawLimb(from a: CGPoint, to b: CGPoint, startW: CGFloat, endW: CGFloat, fill: Color, rim: Bool = true) {
+            let dx = b.x - a.x
+            let dy = b.y - a.y
+            let len = max(0.001, hypot(dx, dy))
+            let nx = -dy / len
+            let ny = dx / len
+            let sR = startW / 2
+            let eR = endW / 2
+
             var path = Path()
-            guard let first = pts.first else { return }
-            path.move(to: first)
-            for p in pts.dropFirst() { path.addLine(to: p) }
-            c.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
-        }
-        func joint(_ p: CGPoint, r: CGFloat = 2.6) {
-            c.fill(Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)), with: .color(Color.white.opacity(0.75)))
-        }
-        func drawHead(_ h: CGPoint) {
-            c.fill(Path(ellipseIn: CGRect(x: h.x - 6.5, y: h.y - 6.5, width: 13, height: 13)), with: .color(.white))
+            path.move(to: CGPoint(x: a.x + nx * sR, y: a.y + ny * sR))
+            path.addLine(to: CGPoint(x: b.x + nx * eR, y: b.y + ny * eR))
+            path.addArc(center: b, radius: eR, startAngle: Angle(radians: atan2(ny, nx)), endAngle: Angle(radians: atan2(-ny, -nx)), clockwise: false)
+            path.addLine(to: CGPoint(x: a.x - nx * sR, y: a.y - ny * sR))
+            path.addArc(center: a, radius: sR, startAngle: Angle(radians: atan2(-ny, -nx)), endAngle: Angle(radians: atan2(ny, nx)), clockwise: false)
+            path.closeSubpath()
+
+            c.fill(path, with: .color(fill))
+            if rim {
+                c.stroke(path, with: .color(rimColor), lineWidth: 0.7)
+            }
         }
 
-        // Studio floor reference line
-        stroke([pt(12, 114), pt(168, 114)], Color.white.opacity(0.16), width: 1.4)
+        func drawHead(_ center: CGPoint) {
+            let r: CGFloat = 8.2
+            let headRect = CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)
+            c.fill(Path(ellipseIn: headRect), with: .color(Color(red: 0.30, green: 0.36, blue: 0.34)))
+            c.stroke(Path(ellipseIn: headRect), with: .color(Color.white.opacity(0.35)), lineWidth: 0.9)
+        }
 
-        let family = animationFamily()
+        func drawFloor(y: CGFloat = 132) {
+            let shadow = Path(ellipseIn: CGRect(x: 42, y: y - 3, width: 136, height: 7))
+            c.fill(shadow, with: .color(Color.black.opacity(0.45)))
+            var line = Path()
+            line.move(to: pt(20, y))
+            line.addLine(to: pt(200, y))
+            c.stroke(line, with: .color(Color.white.opacity(0.14)), lineWidth: 1.2)
+        }
+
+        func drawDumbbell(at p: CGPoint) {
+            let plate1 = Path(roundedRect: CGRect(x: p.x - 7, y: p.y - 4.5, width: 4.5, height: 9), cornerRadius: 1.5)
+            let plate2 = Path(roundedRect: CGRect(x: p.x + 2.5, y: p.y - 4.5, width: 4.5, height: 9), cornerRadius: 1.5)
+            let handle = Path(roundedRect: CGRect(x: p.x - 3, y: p.y - 1.5, width: 6, height: 3), cornerRadius: 1)
+            c.fill(handle, with: .color(Color.white.opacity(0.65)))
+            c.fill(plate1, with: .color(Theme.mint))
+            c.fill(plate2, with: .color(Theme.mint))
+        }
+
+        func drawBarbell(at p: CGPoint) {
+            let outer = Path(ellipseIn: CGRect(x: p.x - 10, y: p.y - 10, width: 20, height: 20))
+            let inner = Path(ellipseIn: CGRect(x: p.x - 4, y: p.y - 4, width: 8, height: 8))
+            c.fill(outer, with: .color(Theme.mint.opacity(0.28)))
+            c.stroke(outer, with: .color(Theme.mint), lineWidth: 2.2)
+            c.fill(inner, with: .color(Color.white.opacity(0.85)))
+        }
+
+        func drawBench(x1: CGFloat, x2: CGFloat, y: CGFloat) {
+            let pad = Path(roundedRect: CGRect(x: x1, y: y, width: x2 - x1, height: 6), cornerRadius: 3)
+            c.fill(pad, with: .color(Color.white.opacity(0.22)))
+            var legs = Path()
+            legs.move(to: pt(x1 + 8, y + 6)); legs.addLine(to: pt(x1 + 8, 132))
+            legs.move(to: pt(x2 - 8, y + 6)); legs.addLine(to: pt(x2 - 8, 132))
+            c.stroke(legs, with: .color(Color.white.opacity(0.18)), style: StrokeStyle(lineWidth: 2.6, lineCap: .round))
+        }
+
+        drawFloor()
+
+        let id = exerciseID.lowercased()
+        let hasBarbell = exercise?.equipment.contains(.barbell) == true
+        let hasDumbbell = exercise?.equipment.contains(.dumbbells) == true || exercise?.equipment.contains(.kettlebell) == true
+        let hasBench = exercise?.equipment.contains(.bench) == true
+        let hasPullup = exercise?.equipment.contains(.pullupBar) == true
+
+        // Compute kinematic pose points
         let foot, ankle, knee, hip, shoulder, elbow, hand, head: CGPoint
-        var backLeg: [CGPoint]? = nil
-        var backArm: [CGPoint]? = nil
+        var backKnee: CGPoint? = nil
+        var backAnkle: CGPoint? = nil
 
-        switch family {
-        case .squat(let variant):
-            if variant == .chair {
-                stroke([pt(50, 84), pt(74, 84)], Color.white.opacity(0.32), width: 3)
-                stroke([pt(52, 84), pt(52, 114)], Color.white.opacity(0.24), width: 2)
-                stroke([pt(72, 84), pt(72, 114)], Color.white.opacity(0.24), width: 2)
-            } else if variant == .wallSit {
-                stroke([pt(62, 18), pt(62, 114)], Color.white.opacity(0.30), width: 3)
+        switch movement {
+        case .squat:
+            let d = id.contains("wall-sit") ? 0.90 + 0.04 * t : t
+            if id.contains("wall-sit") {
+                var wall = Path(); wall.move(to: pt(72, 20)); wall.addLine(to: pt(72, 132))
+                c.stroke(wall, with: .color(Color.white.opacity(0.25)), lineWidth: 3)
             }
-            let depth: CGFloat = variant == .wallSit ? 0.92 + 0.04 * t : t
-            foot = pt(106, 111); ankle = pt(91, 108)
-            knee = pt(93 + 14 * depth, 84 + 6 * depth)
-            hip = pt(90 - 18 * depth, 60 + 23 * depth)
-            shoulder = pt(92 - (variant == .wallSit ? 20 * depth : 6 * depth), 32 + 23 * depth)
+            ankle = pt(112, 126); foot = pt(126, 129)
+            knee = pt(115 + 18 * d, 95 + 7 * d)
+            hip = pt(108 - 22 * d, 68 + 26 * d)
+            shoulder = pt(110 - (id.contains("wall-sit") ? 26 * d : 6 * d), 34 + 26 * d)
             head = pt(shoulder.x + 2, shoulder.y - 14)
-            if variant == .loaded {
-                elbow = pt(shoulder.x + 8, shoulder.y + 15)
-                hand = pt(shoulder.x + 14, shoulder.y + 6)
-                c.fill(Path(ellipseIn: CGRect(x: hand.x - 4.5, y: hand.y - 4.5, width: 9, height: 9)), with: .color(Theme.mint.opacity(0.85)))
+            if hasBarbell {
+                elbow = pt(shoulder.x - 4, shoulder.y + 16)
+                hand = pt(shoulder.x - 2, shoulder.y - 2)
+                drawBarbell(at: pt(shoulder.x - 2, shoulder.y - 2))
+            } else if hasDumbbell {
+                elbow = pt(shoulder.x + 9, shoulder.y + 16)
+                hand = pt(shoulder.x + 17, shoulder.y + 6)
+                drawDumbbell(at: hand)
             } else {
-                elbow = pt(shoulder.x + 9 + 5 * depth, shoulder.y + 14 - 4 * depth)
-                hand = pt(elbow.x + 10 + 7 * depth, elbow.y + 10 - 12 * depth)
+                elbow = pt(shoulder.x + 14 * d + 6, shoulder.y + 14 - 8 * d)
+                hand = pt(shoulder.x + 28 * d + 10, shoulder.y + 12 - 14 * d)
             }
 
-        case .lunge(let isStep):
-            if isStep {
-                stroke([pt(96, 98), pt(124, 98)], Color.white.opacity(0.32), width: 3.5)
-                stroke([pt(98, 98), pt(98, 114)], Color.white.opacity(0.24), width: 2)
-                stroke([pt(122, 98), pt(122, 114)], Color.white.opacity(0.24), width: 2)
-            }
-            let lift = isStep ? (1 - t) * 14 : 0
-            foot = pt(114, isStep ? 96 : 111); ankle = pt(103, isStep ? 93 : 108)
-            knee = pt(105 + 4 * t, (isStep ? 72 : 84) + 4 * t - lift)
-            hip = pt(88 - 2 * t, 60 + 21 * t - lift)
-            shoulder = pt(90 - 2 * t, 32 + 21 * t - lift)
-            head = pt(shoulder.x + 1, shoulder.y - 14)
-            elbow = pt(shoulder.x + 4, shoulder.y + 16)
-            hand = pt(elbow.x + 3, elbow.y + 14)
-            backLeg = [pt(56 - 6 * t, 111), pt(68 - 4 * t, 88 + 18 * t - lift * 0.5), hip]
+        case .lunge:
+            let d = t
+            ankle = pt(134, 126); foot = pt(148, 129)
+            knee = pt(135 + 8 * d, 95 + 6 * d)
+            hip = pt(110, 68 + 24 * d)
+            shoulder = pt(112, 34 + 24 * d)
+            head = pt(shoulder.x + 2, shoulder.y - 14)
+            backKnee = pt(92, 98 + 22 * d)
+            backAnkle = pt(74, 124)
+            elbow = pt(shoulder.x + 2, shoulder.y + 20)
+            hand = pt(shoulder.x + 4, shoulder.y + 38)
+            if hasDumbbell { drawDumbbell(at: hand) }
 
-        case .bridge(let singleLeg):
-            foot = pt(140, 111); ankle = pt(130, 108)
-            knee = pt(116 + 2 * t, 82 - 8 * t)
-            hip = pt(82 + 2 * t, 106 - 22 * t)
-            shoulder = pt(48, 107); head = pt(32, 103)
-            elbow = pt(62, 110); hand = pt(82, 110)
-            if singleLeg {
-                backLeg = [hip, pt(114, 78 - 18 * t), pt(138, 60 - 20 * t)]
-            }
-
-        case .hinge(let loaded):
-            foot = pt(106, 111); ankle = pt(90, 108)
-            knee = pt(91 + 3 * t, 85 + 2 * t)
-            hip = pt(89 - 20 * t, 61 + 8 * t)
-            shoulder = pt(90 + 10 * t, 33 + 22 * t)
-            head = pt(shoulder.x + 6 + 6 * t, shoulder.y - 13 + 7 * t)
-            elbow = pt(shoulder.x + 2, shoulder.y + 17)
-            hand = pt(elbow.x, elbow.y + 16)
-            if loaded {
-                c.fill(Path(ellipseIn: CGRect(x: hand.x - 5, y: hand.y - 5, width: 10, height: 10)), with: .color(Theme.mint.opacity(0.85)))
-            }
-
-        case .wallPush:
-            stroke([pt(136, 16), pt(136, 114)], Color.white.opacity(0.32), width: 3)
-            foot = pt(68, 111); ankle = pt(58, 108); knee = pt(67 + 3 * t, 88 + 2 * t)
-            hip = pt(78 + 7 * t, 66 + 4 * t); shoulder = pt(92 + 16 * t, 40 + 6 * t)
-            head = pt(shoulder.x + 5, shoulder.y - 13)
-            elbow = pt(112 - 2 * t, 44 + 16 * t); hand = pt(133, 44)
-
-        case .floorPush(let kneeling):
-            foot = pt(32, 111); ankle = pt(36, 106)
-            knee = kneeling ? pt(64, 110) : pt(60, 97 + 4 * t)
-            hip = kneeling ? pt(76, 86 + 11 * t) : pt(86, 86 + 10 * t)
-            shoulder = pt(118, 72 + 20 * t)
-            head = pt(133, 66 + 20 * t)
-            elbow = pt(112 - 5 * t, 90 + 7 * t)
-            hand = pt(120, 111)
-
-        case .benchPress:
-            stroke([pt(46, 98), pt(118, 98)], Color.white.opacity(0.32), width: 3.5)
-            stroke([pt(56, 98), pt(56, 114)], Color.white.opacity(0.24), width: 2)
-            stroke([pt(108, 98), pt(108, 114)], Color.white.opacity(0.24), width: 2)
-            foot = pt(138, 111); ankle = pt(128, 108); knee = pt(122, 86)
-            hip = pt(96, 93); shoulder = pt(64, 93); head = pt(46, 91)
-            elbow = pt(68, 94 - 16 * t)
-            hand = pt(68, 80 - 30 * t)
-            c.fill(Path(ellipseIn: CGRect(x: hand.x - 5, y: hand.y - 5, width: 10, height: 10)), with: .color(Theme.mint.opacity(0.85)))
-
-        case .row:
-            foot = pt(108, 111); ankle = pt(94, 108); knee = pt(96, 86)
-            hip = pt(74, 68); shoulder = pt(104, 52); head = pt(118, 44)
-            elbow = pt(102 - 14 * t, 74 - 16 * t)
-            hand = pt(106 - 8 * t, 90 - 20 * t)
-            c.fill(Path(ellipseIn: CGRect(x: hand.x - 4.5, y: hand.y - 4.5, width: 9, height: 9)), with: .color(Theme.mint.opacity(0.85)))
-
-        case .verticalPull:
-            stroke([pt(66, 18), pt(114, 18)], Color.white.opacity(0.35), width: 3)
-            let lift = 22 * t
-            foot = pt(88, 104 - lift); ankle = pt(88, 99 - lift); knee = pt(92, 80 - lift)
-            hip = pt(90, 62 - lift); shoulder = pt(90, 38 - lift); head = pt(90, 26 - lift)
-            elbow = pt(74 - 6 * t, 30 - lift * 0.4); hand = pt(84, 19)
-            backArm = [shoulder, pt(106 + 6 * t, 30 - lift * 0.4), pt(96, 19)]
-
-        case .overheadPress:
-            foot = pt(98, 111); ankle = pt(88, 108); knee = pt(89, 84)
-            hip = pt(88, 60); shoulder = pt(88, 34); head = pt(89, 20)
-            elbow = pt(96, 44 - 16 * t)
-            hand = pt(94, 30 - 20 * t)
-            c.fill(Path(ellipseIn: CGRect(x: hand.x - 4.5, y: hand.y - 4.5, width: 9, height: 9)), with: .color(Theme.mint.opacity(0.85)))
-
-        case .plank(let isBirdDog):
-            if isBirdDog {
-                foot = pt(56, 111); ankle = pt(64, 110); knee = pt(72, 108)
-                hip = pt(72, 80); shoulder = pt(108, 78); head = pt(122, 72)
-                elbow = pt(108, 94); hand = pt(108, 111)
-                backLeg = [hip, pt(72 - 24 * t, 82 - 4 * t), pt(72 - 42 * t, 80 - 6 * t)]
-                backArm = [shoulder, pt(108 + 20 * t, 76 - 6 * t), pt(108 + 38 * t, 72 - 8 * t)]
+        case .hinge:
+            if id.contains("bridge") || id.contains("thrust") {
+                if hasBench { drawBench(x1: 52, x2: 92, y: 98) }
+                ankle = pt(154, 126); foot = pt(168, 129)
+                knee = pt(146, 94)
+                shoulder = pt(78, hasBench ? 96 : 122)
+                head = pt(62, shoulder.y - 4)
+                hip = pt(114, (hasBench ? 116 : 124) - 24 * t)
+                elbow = pt(96, shoulder.y + 6)
+                hand = pt(114, hip.y - 4)
+                if hasBarbell { drawBarbell(at: hand) }
             } else {
-                let breath = 1.5 * t
-                foot = pt(34, 111); ankle = pt(38, 106); knee = pt(64, 99 + breath)
-                hip = pt(88, 92 + breath); shoulder = pt(118, 89 + breath)
-                head = pt(133, 86 + breath); elbow = pt(116, 109); hand = pt(134, 111)
+                let d = t
+                ankle = pt(106, 126); foot = pt(120, 129)
+                knee = pt(109 + 4 * d, 96)
+                hip = pt(104 - 16 * d, 68 + 4 * d)
+                shoulder = pt(108 + 24 * d, 34 + 26 * d)
+                head = pt(shoulder.x + 12 * d + 2, shoulder.y - 13 + 7 * d)
+                elbow = pt(shoulder.x + 2, shoulder.y + 18)
+                hand = pt(shoulder.x + 4, shoulder.y + 38)
+                if hasBarbell { drawBarbell(at: hand) }
+                else if hasDumbbell { drawDumbbell(at: hand) }
             }
 
-        case .isolation(let isArm):
-            if isArm {
-                foot = pt(98, 111); ankle = pt(88, 108); knee = pt(89, 84)
-                hip = pt(88, 60); shoulder = pt(88, 34); head = pt(89, 20)
-                elbow = pt(90, 52)
-                hand = pt(92 + 12 * t, 68 - 26 * t)
-                c.fill(Path(ellipseIn: CGRect(x: hand.x - 4.5, y: hand.y - 4.5, width: 9, height: 9)), with: .color(Theme.mint.opacity(0.85)))
+        case .push:
+            if hasBench || id.contains("floor-press") {
+                let benchY: CGFloat = hasBench ? 102 : 124
+                if hasBench { drawBench(x1: 60, x2: 148, y: benchY) }
+                shoulder = pt(92, benchY - 4)
+                head = pt(74, benchY - 6)
+                hip = pt(136, benchY - 2)
+                knee = pt(158, benchY + 6)
+                ankle = pt(160, 126); foot = pt(172, 129)
+                elbow = pt(92, benchY - 12 - 14 * t)
+                hand = pt(92, benchY - 24 - 30 * t)
+                if hasBarbell { drawBarbell(at: hand) }
+                else { drawDumbbell(at: hand) }
             } else {
-                // Calf raise / lower isolation
-                let rise = 9 * t
-                foot = pt(100, 111); ankle = pt(88, 106 - rise); knee = pt(88, 82 - rise)
-                hip = pt(86, 59 - rise); shoulder = pt(88, 33 - rise); head = pt(89, 19 - rise)
-                elbow = pt(90, 49 - rise); hand = pt(92, 63 - rise)
+                // Athletic floor push-up
+                let drop = 20 * t
+                foot = pt(56, 128); ankle = pt(60, 124)
+                knee = pt(86, 114 + drop * 0.45)
+                hip = pt(112, 102 + drop * 0.72)
+                shoulder = pt(144, 86 + drop)
+                head = pt(160, 80 + drop)
+                hand = pt(146, 128)
+                elbow = pt(136 - 8 * t, 108 + drop * 0.6)
             }
 
-        case .cardio(let isBike):
-            let angle = cycle * 2 * .pi
-            if isBike {
-                c.stroke(Path(ellipseIn: CGRect(x: 42, y: 80, width: 32, height: 32)), with: .color(Color.white.opacity(0.28)), lineWidth: 2)
-                c.stroke(Path(ellipseIn: CGRect(x: 112, y: 80, width: 32, height: 32)), with: .color(Color.white.opacity(0.28)), lineWidth: 2)
-                let px = 88 + cos(angle) * 11
-                let py = 96 + sin(angle) * 11
-                foot = pt(px, py); ankle = pt(px - 2, py - 2)
-                knee = pt(88 + cos(angle - 0.6) * 10, 74 + sin(angle) * 7)
-                hip = pt(72, 62); shoulder = pt(98, 42); head = pt(110, 31)
-                elbow = pt(110, 52); hand = pt(122, 58)
+        case .pull:
+            if hasPullup || id.contains("pullup") || id.contains("chinup") {
+                var bar = Path(); bar.move(to: pt(62, 18)); bar.addLine(to: pt(158, 18))
+                c.stroke(bar, with: .color(Color.white.opacity(0.35)), style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+                let lift = 28 * t
+                hand = pt(110, 20)
+                shoulder = pt(110, 56 - lift)
+                head = pt(110, 42 - lift)
+                elbow = pt(124 + 6 * t, 38 - lift * 0.4)
+                hip = pt(110, 90 - lift)
+                knee = pt(114, 112 - lift * 0.7)
+                ankle = pt(106, 126 - lift * 0.5); foot = pt(114, 128 - lift * 0.5)
             } else {
-                let stride = sin(angle)
-                let bounce = abs(cos(angle)) * 4
-                foot = pt(90 + stride * 18, 111 - max(0, -cos(angle)) * 8)
-                ankle = pt(foot.x - 4, foot.y - 3)
-                knee = pt(90 + stride * 14, 84 - bounce)
-                hip = pt(86, 61 - bounce)
-                shoulder = pt(92, 35 - bounce)
-                head = pt(96, 22 - bounce)
-                elbow = pt(90 - stride * 12, 49 - bounce)
-                hand = pt(elbow.x + 11, elbow.y + 6 - stride * 6)
-                backLeg = [pt(90 - stride * 18, 111 - max(0, cos(angle)) * 8), pt(90 - stride * 14, 84 - bounce), hip]
+                // Athletic bent-over / cable row
+                ankle = pt(94, 126); foot = pt(108, 129)
+                knee = pt(98, 96)
+                hip = pt(88, 68)
+                shoulder = pt(120, 48)
+                head = pt(134, 40)
+                hand = pt(130 - 16 * t, 88 - 22 * t)
+                elbow = pt(122 - 22 * t, 68 - 18 * t)
+                if hasBarbell { drawBarbell(at: hand) }
+                else if hasDumbbell { drawDumbbell(at: hand) }
             }
 
-        case .kbSwing:
-            foot = pt(102, 111); ankle = pt(88, 108)
-            knee = pt(91 + 4 * (1 - t), 85 + 3 * (1 - t))
-            hip = pt(88 - 22 * (1 - t), 60 + 10 * (1 - t))
-            shoulder = pt(90 + 12 * (1 - t), 34 + 22 * (1 - t))
-            head = pt(shoulder.x + 4 + 5 * (1 - t), shoulder.y - 13 + 5 * (1 - t))
-            elbow = pt(shoulder.x + 14 * t - 2 * (1 - t), shoulder.y + 18 * (1 - t) + 2 * t)
-            hand = pt(elbow.x + 16 * t - 4 * (1 - t), elbow.y + 14 * (1 - t) - 2 * t)
-            c.fill(Path(ellipseIn: CGRect(x: hand.x - 5.5, y: hand.y - 5.5, width: 11, height: 11)), with: .color(Theme.mint))
+        case .overhead:
+            ankle = pt(108, 126); foot = pt(122, 129)
+            knee = pt(110, 96)
+            hip = pt(108, 68)
+            shoulder = pt(108, 36)
+            head = pt(108, 22)
+            elbow = pt(116, 42 - 18 * t)
+            hand = pt(112, 28 - 22 * t)
+            if hasBarbell { drawBarbell(at: hand) }
+            else if hasDumbbell { drawDumbbell(at: hand) }
 
-        case .mountainClimbers:
-            let drive = sin(cycle * 2 * .pi)
-            foot = pt(42 + max(0, drive) * 34, 111 - max(0, drive) * 8)
-            ankle = pt(foot.x + 3, foot.y - 4)
-            knee = pt(64 + max(0, drive) * 30, 96 - max(0, drive) * 6)
-            hip = pt(84, 84)
-            shoulder = pt(118, 78)
-            head = pt(132, 72)
-            elbow = pt(118, 95); hand = pt(118, 111)
-            backLeg = [pt(42 + max(0, -drive) * 34, 111 - max(0, -drive) * 8), pt(64 + max(0, -drive) * 30, 96 - max(0, -drive) * 6), hip]
+        case .isolation:
+            ankle = pt(108, 126); foot = pt(122, 129)
+            knee = pt(110, 96)
+            hip = pt(108, 68)
+            shoulder = pt(108, 36)
+            head = pt(108, 22)
+            if id.contains("lateral") || id.contains("fly") {
+                elbow = pt(108 + 20 * t, 54 - 16 * t)
+                hand = pt(110 + 38 * t, 70 - 34 * t)
+            } else if id.contains("tricep") || id.contains("pressdown") || id.contains("skull") {
+                elbow = pt(112, 52)
+                hand = pt(122 + 8 * t, 42 + 26 * t)
+            } else {
+                // Curl
+                elbow = pt(110, 56)
+                hand = pt(116 + 10 * sin(t * .pi), 74 - 34 * t)
+            }
+            drawDumbbell(at: hand)
 
-        case .jumpingJacks:
-            let open = t
-            foot = pt(90 + 18 * open, 111 - 5 * sin(open * .pi))
-            ankle = pt(90 + 15 * open, 106 - 5 * sin(open * .pi))
-            knee = pt(90 + 10 * open, 83 - 5 * sin(open * .pi))
-            hip = pt(90, 60 - 5 * sin(open * .pi))
-            shoulder = pt(90, 34 - 5 * sin(open * .pi))
-            head = pt(90, 20 - 5 * sin(open * .pi))
-            elbow = pt(90 + 14 + 6 * open, 48 - 22 * open)
-            hand = pt(90 + 18 + 10 * open, 62 - 48 * open)
-            backLeg = [pt(90 - 18 * open, 111 - 5 * sin(open * .pi)), pt(90 - 10 * open, 83 - 5 * sin(open * .pi)), hip]
-            backArm = [shoulder, pt(90 - 14 - 6 * open, 48 - 22 * open), pt(90 - 18 - 10 * open, 62 - 48 * open)]
+        case .core:
+            if id.contains("hanging") {
+                var bar = Path(); bar.move(to: pt(62, 18)); bar.addLine(to: pt(158, 18))
+                c.stroke(bar, with: .color(Color.white.opacity(0.35)), style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+                hand = pt(104, 20); elbow = pt(104, 38); shoulder = pt(104, 54); head = pt(104, 42)
+                hip = pt(104, 86)
+                knee = pt(106 + 28 * t, 108 - 22 * t)
+                ankle = pt(106 + 44 * t, 126 - 36 * t); foot = pt(ankle.x + 8, ankle.y)
+            } else {
+                // Crisp athletic plank / hollow hold
+                let pulse = 3 * t
+                foot = pt(54, 128); ankle = pt(58, 124)
+                knee = pt(86, 116 - pulse)
+                hip = pt(112, 106 - pulse)
+                shoulder = pt(146, 98 - pulse)
+                head = pt(162, 94 - pulse)
+                elbow = pt(144, 124)
+                hand = pt(160, 126)
+            }
 
-        case .crunch:
-            foot = pt(138, 111); ankle = pt(128, 108); knee = pt(116, 84)
-            hip = pt(84, 107)
-            shoulder = pt(50 + 14 * t, 105 - 20 * t)
-            head = pt(36 + 16 * t, 101 - 24 * t)
-            elbow = pt(52 + 18 * t, 96 - 18 * t)
-            hand = pt(44 + 18 * t, 94 - 22 * t)
-
-        case .dips:
-            stroke([pt(42, 82), pt(74, 82)], Color.white.opacity(0.34), width: 3.5)
-            stroke([pt(46, 82), pt(46, 114)], Color.white.opacity(0.24), width: 2)
-            stroke([pt(70, 82), pt(70, 114)], Color.white.opacity(0.24), width: 2)
-            let drop = 16 * t
-            foot = pt(132, 111); ankle = pt(122, 108); knee = pt(106, 88 + drop * 0.4)
-            hip = pt(84, 84 + drop)
-            shoulder = pt(74, 58 + drop)
-            head = pt(76, 44 + drop)
-            elbow = pt(60 - 4 * t, 70 + drop * 0.4)
-            hand = pt(68, 82)
+        case .walk, .run, .cycle, .sport:
+            let stride = sin(cycle * .pi * 2)
+            hip = pt(110, 68 - abs(stride) * 4)
+            shoulder = pt(114, 36 - abs(stride) * 4)
+            head = pt(118, 22 - abs(stride) * 4)
+            knee = pt(110 + 18 * stride, 96 - max(0, stride) * 8)
+            ankle = pt(108 + 26 * stride, 124 - max(0, -stride) * 10)
+            foot = pt(ankle.x + 10, ankle.y + 3)
+            backKnee = pt(110 - 18 * stride, 96 - max(0, -stride) * 8)
+            backAnkle = pt(108 - 26 * stride, 124 - max(0, stride) * 10)
+            elbow = pt(112 - 14 * stride, 54)
+            hand = pt(124 - 16 * stride, 62 - stride * 8)
 
         case .mobility:
-            // Smooth cat-cow / thoracic mobility flow
-            foot = pt(54, 111); ankle = pt(62, 110); knee = pt(70, 108)
-            hip = pt(72, 82)
-            let midBack = pt(90, 82 - 12 * t + 6 * (1 - t))
-            shoulder = pt(110, 80)
-            head = pt(124, 72 + 10 * t)
-            elbow = pt(110, 95); hand = pt(110, 111)
-            stroke([hip, midBack, shoulder], .white, width: 6.5)
-            stroke([foot, ankle, knee, hip], Theme.mint, width: 5)
-            stroke([shoulder, elbow, hand], Theme.mint, width: 4)
-            drawHead(head)
-            return
+            let reach = t
+            ankle = pt(110, 126); foot = pt(124, 129)
+            knee = pt(112, 96)
+            hip = pt(108, 68)
+            shoulder = pt(108 + 8 * reach, 36 + 6 * reach)
+            head = pt(shoulder.x + 3, shoulder.y - 14)
+            elbow = pt(shoulder.x + 14, shoulder.y - 10 * reach)
+            hand = pt(shoulder.x + 26, shoulder.y - 26 * reach)
         }
 
-        if let backLeg { stroke(backLeg, Theme.mint.opacity(0.42), width: 4.5) }
-        if let backArm { stroke(backArm, Theme.mint.opacity(0.42), width: 3.5) }
-        stroke([foot, ankle, knee, hip], Theme.mint, width: 5.5)
-        stroke([hip, shoulder], .white, width: 7.0)
-        stroke([shoulder, elbow, hand], Theme.mint, width: 4.2)
-        joint(hip, r: 2.8)
-        joint(shoulder, r: 2.8)
+        // Draw back leg (depth-shaded) if split stance or stride
+        if let bk = backKnee, let ba = backAnkle {
+            drawLimb(from: hip, to: bk, startW: 12, endW: 9, fill: backFill, rim: false)
+            drawLimb(from: bk, to: ba, startW: 8.5, endW: 6, fill: backFill, rim: false)
+        }
+
+        // Front leg (highlighted in mint when target zone is .legs)
+        let legColor = (zone == .legs) ? muscleGlow : bodyFill
+        drawLimb(from: hip, to: knee, startW: 13.5, endW: 9.5, fill: legColor)
+        drawLimb(from: knee, to: ankle, startW: 9, endW: 6.2, fill: zone == .legs ? bodyFill.opacity(0.9) : bodyFill)
+        drawLimb(from: ankle, to: foot, startW: 6, endW: 4.5, fill: bodyFill, rim: false)
+
+        // Athletic Torso (tapered chest-to-waist with target muscle glow)
+        let torsoColor: Color = (zone == .chest || zone == .back || zone == .core) ? muscleGlow : bodyFill
+        drawLimb(from: shoulder, to: hip, startW: 17, endW: 12.5, fill: torsoColor)
+
+        // Head
         drawHead(head)
-    }
 
-    private enum SquatKind { case air, chair, wallSit, loaded }
-    private enum AnimationFamily {
-        case squat(SquatKind)
-        case lunge(isStep: Bool)
-        case bridge(singleLeg: Bool)
-        case hinge(loaded: Bool)
-        case wallPush
-        case floorPush(kneeling: Bool)
-        case benchPress
-        case row
-        case verticalPull
-        case overheadPress
-        case plank(isBirdDog: Bool)
-        case isolation(isArm: Bool)
-        case cardio(isBike: Bool)
-        case kbSwing
-        case mountainClimbers
-        case jumpingJacks
-        case crunch
-        case dips
-        case mobility
-    }
-
-    private func animationFamily() -> AnimationFamily {
-        switch exerciseID {
-        case "chair-squat": return .squat(.chair)
-        case "wall-sit": return .squat(.wallSit)
-        case "goblet", "kb-squat", "bar-squat": return .squat(.loaded)
-        case "squat": return .squat(.air)
-        case "step-up": return .lunge(isStep: true)
-        case "reverse-lunge", "split-squat", "side-lunge", "db-lunge", "bulgarian-split": return .lunge(isStep: false)
-        case "single-bridge": return .bridge(singleLeg: true)
-        case "bridge": return .bridge(singleLeg: false)
-        case "kb-swing": return .kbSwing
-        case "db-rdl", "kb-deadlift", "bar-rdl": return .hinge(loaded: true)
-        case "hip-hinge", "hamstring-stretch": return .hinge(loaded: false)
-        case "wall-push": return .wallPush
-        case "knee-push": return .floorPush(kneeling: true)
-        case "pushup", "incline-push", "burpee": return .floorPush(kneeling: false)
-        case "dips": return .dips
-        case "floor-press", "bench-press", "bar-bench", "db-incline-press": return .benchPress
-        case "pulldown", "chinup", "pullup": return .verticalPull
-        case "row", "band-row", "cable-row", "prone-w", "band-pull", "face-pull": return .row
-        case "db-overhead", "wall-slide", "db-arnold-press": return .overheadPress
-        case "mountain-climbers": return .mountainClimbers
-        case "jumping-jacks": return .jumpingJacks
-        case "bicycle-crunch", "russian-twist": return .crunch
-        case "bird-dog", "dead-bug": return .plank(isBirdDog: true)
-        case "plank", "side-plank": return .plank(isBirdDog: false)
-        case "curl", "lateral-raise", "pressdown", "tricep-pushdown", "hammer-curl": return .isolation(isArm: true)
-        case "calf", "toe-lift", "clamshell", "hip-abduction": return .isolation(isArm: false)
-        case "bike": return .cardio(isBike: true)
-        case "walk", "march", "run-walk", "jog", "farmer-carry": return .cardio(isBike: false)
-        default:
-            switch movement {
-            case .squat: return .squat(.air)
-            case .lunge: return .lunge(isStep: false)
-            case .hinge: return .hinge(loaded: false)
-            case .push: return .floorPush(kneeling: false)
-            case .pull: return .row
-            case .overhead: return .overheadPress
-            case .core: return .plank(isBirdDog: false)
-            case .isolation: return .isolation(isArm: true)
-            case .cycle: return .cardio(isBike: true)
-            case .walk, .run, .sport: return .cardio(isBike: false)
-            case .mobility: return .mobility
-            }
-        }
+        // Front arm (highlighted in mint when target zone is .arms or .shoulders)
+        let upperArmColor: Color = (zone == .arms || zone == .shoulders) ? muscleGlow : bodyFill
+        let forearmColor: Color = (zone == .arms) ? muscleGlow : bodyFill
+        drawLimb(from: shoulder, to: elbow, startW: 9.2, endW: 7.2, fill: upperArmColor)
+        drawLimb(from: elbow, to: hand, startW: 6.8, endW: 5.2, fill: forearmColor)
     }
 }

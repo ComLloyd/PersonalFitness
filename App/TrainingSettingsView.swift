@@ -44,6 +44,9 @@ struct TrainingSettingsView: View {
             } header: { Text("Goals") } footer: { Text("Higher priorities receive more sessions. With every goal off, the planner uses general fitness.") }
 
             Section("Experience and time") {
+                Picker("Training split", selection: binding(\.split)) {
+                    ForEach(TrainingSplit.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
                 Picker("Training experience", selection: binding(\.experience)) {
                     ForEach(TrainingExperience.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }

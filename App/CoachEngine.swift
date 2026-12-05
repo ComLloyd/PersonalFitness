@@ -2,15 +2,18 @@ import Foundation
 import FitnessCore
 
 enum CoachTopic: String, CaseIterable {
-    case instantWorkout, scheduleDays, sessionLength, jointProtect, experienceLevel, checkinLog
+    case instantWorkout, splitChange, scheduleDays, sessionLength, jointProtect, experienceLevel, checkinLog
     case plan, overview, adjust, goal, readiness, muscle, progress, fuel, shorten, swap, equipment, reschedule, technique, progression, rest, medical, help
 
     static func local(_ text: String, training: TrainingState) -> Self {
         let q = text.lowercased()
         func has(_ words: [String]) -> Bool { words.contains { q.contains($0) } }
         if has(["diagnos", "faint", "dizz", "illness", "starv", "weight loss", "deficit", "chest pain", "sharp pain"]) { return .medical }
+        if has(["push pull legs", "ppl", "upper lower", "upper/lower", "full body split", "change split", "change my split", "bro split", "training split"]) {
+            return .splitChange
+        }
         if has(["rest day today", "take today off", "skip today's workout", "need a rest day"]) { return .reschedule }
-        if has(["build me a", "give me a", "start a", "quick workout", "workout right now", "train legs", "train upper", "train core", "train chest", "train back", "train arms", "train shoulders", "hit chest", "hit legs", "hit back", "blast my abs", "mobility flow", "start workout", "do a workout"]) {
+        if has(["build me a", "make me a", "create a", "give me a", "start a", "quick workout", "workout right now", "chest and tri", "back and bi", "chest workout", "back workout", "leg workout", "leg day", "arm workout", "shoulder workout", "push workout", "pull workout", "train legs", "train upper", "train core", "train chest", "train back", "train arms", "train shoulders", "hit chest", "hit legs", "hit back", "blast my abs", "mobility flow", "start workout", "do a workout"]) {
             return .instantWorkout
         }
         if has(["slept ", "hours of sleep", "feel tired", "exhausted", "low energy", "high energy", "feeling great", "sore today"]) {
@@ -57,15 +60,19 @@ indirect enum CoachEdit: Equatable {
     case prioritizeGoal(TrainingGoal)
     case startInstantWorkout(focus: AdaptiveFocus, minutes: Int, preset: LiveIntensityPreset)
     case setWeekdays(Set<Int>)
+    case setSplit(TrainingSplit)
     case setMaxMinutes(Int)
     case setExperience(TrainingExperience)
     case restrictMovements(Set<TrainingMovement>, add: Bool)
     case logCheckIn(sleepHours: Double?, energy: Int?)
+    case buildTargetedWorkout(title: String, exerciseIDs: [String])
     case compound([CoachEdit], label: String)
 
     var launchesWorkout: Bool {
-        if case .startInstantWorkout = self { return true }
-        return false
+        switch self {
+        case .startInstantWorkout, .buildTargetedWorkout: return true
+        default: return false
+        }
     }
 
     var actionTitle: String {
@@ -78,6 +85,8 @@ indirect enum CoachEdit: Equatable {
         case .startInstantWorkout(let focus, let min, let preset):
             let tag = preset == .normal ? "" : " (\(preset.rawValue))"
             return "Start \(min)m \(focus.rawValue)\(tag) Now"
+        case .buildTargetedWorkout(let title, _): return "Start \(title)"
+        case .setSplit(let split): return "Switch to \(split.rawValue)"
         case .setWeekdays(let days): return "Update schedule to \(days.count) days/week"
         case .setMaxMinutes(let mins): return "Set workout cap to \(mins) min"
         case .setExperience(let exp): return "Switch to \(exp.rawValue)"
@@ -135,6 +144,13 @@ indirect enum CoachEdit: Equatable {
             return true
         case .startInstantWorkout(let focus, let minutes, let preset):
             return state.startAdaptiveSession(focus: focus, minutes: minutes, preset: preset, forceReplaceActive: true)
+        case .buildTargetedWorkout(let title, let ids):
+            state.active = nil
+            return state.startManual(ids: ids, title: title)
+        case .setSplit(let split):
+            state.profile.split = split
+            state.refreshPlan(now: Date())
+            return true
         case .setWeekdays(let days):
             guard !days.isEmpty else { return false }
             state.profile.weekdays = days
@@ -281,7 +297,55 @@ enum CoachEngine {
         }
 
         switch topic {
+        case .splitChange:
+            let chosen: TrainingSplit = {
+                if q.contains("push") || q.contains("ppl") { return .pushPullLegs }
+                if q.contains("upper") || q.contains("lower") { return .upperLower }
+                if q.contains("full") { return .fullBody }
+                return .pushPullLegs
+            }()
+            return .init(
+                text: "I can switch your weekly training split to **\(chosen.rawValue)** and rebuild your entire week with real compound lifts and 3–4 working sets. Tap below to apply (you can undo anytime).",
+                edit: .setSplit(chosen)
+            )
+
         case .instantWorkout:
+            // Detect targeted body-part requests (chest & tris, back & bis, legs, arms, shoulders)
+            let eligiblePool = training.exercises.filter(training.eligible)
+            if q.contains("chest") || q.contains("push") {
+                let targetMuscles: Set<String> = ["chest", "frontDelts", "triceps"]
+                let picks = eligiblePool.filter { !targetMuscles.isDisjoint(with: $0.primaryMuscles) && $0.id != "wall-push" && $0.id != "knee-push" }
+                let ids = Array(picks.prefix(5).map(\.id))
+                if ids.count >= 3 {
+                    let names = ids.compactMap { training.exercise(id: $0)?.name }.joined(separator: " · ")
+                    return .init(
+                        text: "Built a targeted **Push · Chest & Triceps** workout using your available gear:\n\n\(names)\n\nTap below to jump straight into set 1.",
+                        edit: .buildTargetedWorkout(title: "Chest & Triceps Push", exerciseIDs: ids)
+                    )
+                }
+            } else if q.contains("back") || q.contains("pull") {
+                let targetMuscles: Set<String> = ["lats", "upperBack", "biceps", "rearDelts"]
+                let picks = eligiblePool.filter { !targetMuscles.isDisjoint(with: $0.primaryMuscles) && $0.id != "prone-w" }
+                let ids = Array(picks.prefix(5).map(\.id))
+                if ids.count >= 3 {
+                    let names = ids.compactMap { training.exercise(id: $0)?.name }.joined(separator: " · ")
+                    return .init(
+                        text: "Built a targeted **Pull · Back & Biceps** workout using your available gear:\n\n\(names)\n\nTap below to jump straight into set 1.",
+                        edit: .buildTargetedWorkout(title: "Back & Biceps Pull", exerciseIDs: ids)
+                    )
+                }
+            } else if q.contains("arm") || q.contains("bicep") || q.contains("tricep") || q.contains("shoulder") {
+                let targetMuscles: Set<String> = ["biceps", "triceps", "sideDelts", "frontDelts", "rearDelts"]
+                let picks = eligiblePool.filter { !targetMuscles.isDisjoint(with: $0.primaryMuscles) }
+                let ids = Array(picks.prefix(5).map(\.id))
+                if ids.count >= 3 {
+                    let names = ids.compactMap { training.exercise(id: $0)?.name }.joined(separator: " · ")
+                    return .init(
+                        text: "Built a targeted **Shoulders & Arms** hypertrophy session:\n\n\(names)\n\nTap below to start.",
+                        edit: .buildTargetedWorkout(title: "Shoulders & Arms", exerciseIDs: ids)
+                    )
+                }
+            }
             let focus: AdaptiveFocus = {
                 if q.contains("upper") || q.contains("chest") || q.contains("arms") || q.contains("back") || q.contains("shoulder") { return .upper }
                 if q.contains("lower") || q.contains("leg") || q.contains("glute") || q.contains("squat") { return .lower }
@@ -291,12 +355,12 @@ enum CoachEngine {
                 if q.contains("full") { return .fullBody }
                 return .recommended
             }()
-            let mins = q.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }.first(where: { (10...90).contains($0) }) ?? min(30, training.profile.maxMinutes)
+            let mins = q.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }.first(where: { (10...90).contains($0) }) ?? min(45, training.profile.maxMinutes)
             let preset: LiveIntensityPreset = q.contains("hard") || q.contains("intense") ? .harder : (q.contains("light") || q.contains("easy") ? .lighter : .normal)
             let preview = training.buildAdaptiveDay(focus: focus, minutes: mins, preset: preset, date: now, now: now, calendar: calendar)
-            let names = preview.items.compactMap { training.exercise(id: $0.exerciseID)?.name }.joined(separator: ", ")
+            let names = preview.items.compactMap { training.exercise(id: $0.exerciseID)?.name }.joined(separator: " · ")
             return .init(
-                text: "I built a live \(preview.minutes)-minute \(preview.title) adapted to your equipment and muscle recovery:\n\n\(names).\n\nTap below to launch straight into the guided player.",
+                text: "I built a live \(preview.minutes)-minute **\(preview.title)** adapted to your equipment and muscle recovery:\n\n\(names)\n\nTap below to launch straight into the guided player.",
                 edit: .startInstantWorkout(focus: focus, minutes: mins, preset: preset)
             )
 

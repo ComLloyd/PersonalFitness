@@ -119,20 +119,17 @@ final class WorkoutAudioCoach: NSObject, ObservableObject, AVSpeechSynthesizerDe
             guard preferences.masterEnabled, preferences.enabled else { return }
             speak(pick(["Let's go.", "Begin.", "Here we go."]), urgent: true)
 
-        case .repCount(let rep):
+        case .repCount:
+            // Crisp rhythmic audio tick + haptic instead of robotic spoken "1... 2... 3..."
             AppSoundEngine.shared.play(.repPace, prefs: preferences)
-            guard preferences.masterEnabled, preferences.enabled, preferences.guidedRepPacing, preferences.frequency != .minimal else { return }
-            if !synthesizer.isSpeaking {
-                speak("\(rep)", urgent: false)
-            }
 
         case .timeRemaining(let seconds):
             AppSoundEngine.shared.play(.countdownTick, prefs: preferences)
             guard preferences.masterEnabled, preferences.enabled, preferences.frequency != .minimal else { return }
             if seconds <= 5 {
-                speak("\(seconds) seconds left. You've got this.", urgent: false)
+                speak("\(seconds) seconds.", urgent: false)
             } else {
-                speak("\(seconds) seconds remaining. Stay steady.", urgent: false)
+                speak("\(seconds) left.", urgent: false)
             }
 
         case .setComplete:
@@ -306,11 +303,15 @@ final class WorkoutAudioCoach: NSObject, ObservableObject, AVSpeechSynthesizerDe
         return AVSpeechSynthesisVoice(language: Locale.current.identifier) ?? AVSpeechSynthesisVoice(language: "en-US")
     }
 
+    static var hasNeuralVoiceInstalled: Bool {
+        availableVoices().contains { $0.quality == .premium || $0.quality == .enhanced }
+    }
+
     static func qualityTag(_ voice: AVSpeechSynthesisVoice) -> String {
         switch voice.quality {
         case .premium: return "Premium"
         case .enhanced: return "Enhanced"
-        default: return "Standard"
+        default: return "Compact"
         }
     }
 }
@@ -472,10 +473,13 @@ struct AudioCoachSettingsView: View {
                 }
                 .buttonStyle(.plain)
 
-                Text("Tip: For the most natural human-sounding offline voice, download Apple's free Premium or Enhanced voices in iOS Settings → Accessibility → Spoken Content → Voices. Auto mode picks them automatically.")
+                Text(WorkoutAudioCoach.hasNeuralVoiceInstalled
+                     ? "Neural voice detected on this iPhone. Auto mode automatically selects your highest-quality Premium or Enhanced voice."
+                     : "Only Apple's robotic Compact voice is installed on this iPhone. For a natural human voice, download Ava (Premium) or Evan (Enhanced) for free in iOS Settings → Accessibility → Spoken Content → Voices — or toggle Voice coaching off to use crisp chimes & haptics only.")
                     .font(.caption)
-                    .foregroundStyle(Theme.textTertiary)
-                    .padding(.horizontal, 4)
+                    .foregroundStyle(WorkoutAudioCoach.hasNeuralVoiceInstalled ? Theme.mint : Theme.textSecondary)
+                    .padding(14)
+                    .glassCard(cornerRadius: 16)
             }
             .padding(18)
             .padding(.bottom, 30)

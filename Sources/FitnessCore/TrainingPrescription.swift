@@ -22,6 +22,33 @@ extension TrainingState {
         return max(0, week * profile.weekdays.count + profile.weekdays.filter { $0 < weekday }.count)
     }
 
+    func effectiveSplit() -> TrainingSplit {
+        if profile.split != .auto { return profile.split }
+        let days = max(1, profile.weekdays.count)
+        if days >= 5 { return .pushPullLegs }
+        if days == 4 { return .upperLower }
+        return .fullBody
+    }
+
+    func splitDayLabel(slot: Int) -> String {
+        switch effectiveSplit() {
+        case .pushPullLegs:
+            switch slot % 3 {
+            case 0: return "Push Day · Chest & Shoulders"
+            case 1: return "Pull Day · Back & Biceps"
+            default: return "Leg Day · Quads & Posterior"
+            }
+        case .upperLower:
+            return slot.isMultiple(of: 2) ? "Upper Body Strength" : "Lower Body Strength"
+        case .fullBody, .auto:
+            switch slot % 3 {
+            case 0: return "Full-Body Strength A"
+            case 1: return "Full-Body Athletic B"
+            default: return "Full-Body Power C"
+            }
+        }
+    }
+
     func patterns(for goal: TrainingGoal, slot: Int, easy: Bool) -> [[TrainingMovement]] {
         if easy {
             switch goal {
@@ -37,11 +64,30 @@ extension TrainingState {
         case .cycling: return [[.cycle], [.mobility]]
         case .endurance: return [[.walk, .run, .cycle, .sport], [.mobility]]
         case .mobility: return Array(repeating: [.mobility], count: 5)
-        case .general where slot % 3 == 1: return [[.walk, .cycle], [.mobility]]
+        case .general where slot % 3 == 1 && effectiveSplit() == .fullBody:
+            return [[.squat, .lunge], [.push], [.pull], [.core], [.sport, .walk, .cycle]]
         default:
-            let lower: [TrainingMovement] = slot.isMultiple(of: 2) ? [.squat, .lunge] : [.hinge]
-            let other: [TrainingMovement] = slot.isMultiple(of: 2) ? [.hinge] : [.squat, .lunge]
-            return [lower, [.push, .overhead], [.pull], other, [.core], [.isolation]]
+            switch effectiveSplit() {
+            case .pushPullLegs:
+                switch slot % 3 {
+                case 0: // Push
+                    return [[.push], [.overhead], [.push], [.isolation], [.isolation], [.core]]
+                case 1: // Pull
+                    return [[.pull], [.pull], [.hinge, .pull], [.isolation], [.isolation], [.core]]
+                default: // Legs
+                    return [[.squat], [.hinge], [.lunge], [.isolation], [.core]]
+                }
+            case .upperLower:
+                if slot.isMultiple(of: 2) {
+                    return [[.push], [.pull], [.overhead], [.pull, .push], [.isolation], [.isolation]]
+                } else {
+                    return [[.squat], [.hinge], [.lunge], [.isolation], [.core]]
+                }
+            case .fullBody, .auto:
+                let lower: [TrainingMovement] = slot.isMultiple(of: 2) ? [.squat] : [.hinge]
+                let other: [TrainingMovement] = slot.isMultiple(of: 2) ? [.hinge, .lunge] : [.squat, .lunge]
+                return [lower, [.push], [.pull], other, [.overhead, .isolation], [.core]]
+            }
         }
     }
 
@@ -68,9 +114,9 @@ extension TrainingState {
 
     func prescription(for e: TrainingExercise, goal: TrainingGoal, easy: Bool,
                       minutes: Int, now: Date) -> TrainingPrescription {
-        var sets = easy ? 1 : profile.experience == .beginner ? 2 : 3
-        var reps = goal == .strength ? 6 : goal == .muscle ? 10 : 8
-        var rest = goal == .strength ? 100 : 60
+        var sets = easy ? 2 : (profile.experience == .advanced ? 4 : 3)
+        var reps = goal == .strength ? 6 : goal == .muscle ? 10 : 10
+        var rest = goal == .strength ? 90 : 60
         var seconds = 0
         var kg = 0.0
         var note = "Choose an effort that leaves several good repetitions available."

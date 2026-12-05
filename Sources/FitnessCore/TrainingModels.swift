@@ -144,12 +144,20 @@ public struct TrainingLocation: Identifiable, Codable, Equatable {
     }
 }
 
+public enum TrainingSplit: String, CaseIterable, Codable, Sendable {
+    case auto = "Adaptive Split"
+    case fullBody = "Full Body"
+    case upperLower = "Upper / Lower"
+    case pushPullLegs = "Push / Pull / Legs"
+}
+
 public struct TrainingProfile: Codable, Equatable {
     public var goals: [TrainingGoal: Int] = [.general: 3]
     public var experience: TrainingExperience = .beginner
+    public var split: TrainingSplit = .auto
     public var weekdays: Set<Int> = [2, 4, 6]
     public var unavailableWeekdays: Set<Int> = []
-    public var maxMinutes = 35
+    public var maxMinutes = 45
     public var dayMaxMinutes: [Int: Int] = [:]
     public var dayLocationIDs: [Int: String] = [:]
     public var programWeeksOverride: Int? = nil
@@ -183,9 +191,10 @@ public struct TrainingProfile: Codable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         goals = try c.decodeIfPresent([TrainingGoal: Int].self, forKey: .goals) ?? [.general: 3]
         experience = try c.decodeIfPresent(TrainingExperience.self, forKey: .experience) ?? .beginner
+        split = try c.decodeIfPresent(TrainingSplit.self, forKey: .split) ?? .auto
         weekdays = try c.decodeIfPresent(Set<Int>.self, forKey: .weekdays) ?? [2, 4, 6]
         unavailableWeekdays = try c.decodeIfPresent(Set<Int>.self, forKey: .unavailableWeekdays) ?? []
-        maxMinutes = try c.decodeIfPresent(Int.self, forKey: .maxMinutes) ?? 35
+        maxMinutes = try c.decodeIfPresent(Int.self, forKey: .maxMinutes) ?? 45
         dayMaxMinutes = try c.decodeIfPresent([Int: Int].self, forKey: .dayMaxMinutes) ?? [:]
         dayLocationIDs = try c.decodeIfPresent([Int: String].self, forKey: .dayLocationIDs) ?? [:]
         programWeeksOverride = try c.decodeIfPresent(Int.self, forKey: .programWeeksOverride)

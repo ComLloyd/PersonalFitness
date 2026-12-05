@@ -71,6 +71,43 @@ enum CoachModels {
 actor CloudCoach {
     static let shared = CloudCoach()
     private var cache: [String: CoachTopic] = [:]
+    // Full conversational coaching response grounded in the user's real journal summary.
+    func respond(question: String, context: String, key: String) async throws -> String {
+        var request = URLRequest(url: URL(string: "https://openrouter.ai/api/v1/chat/completions")!)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 22
+        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let systemPrompt = """
+        You are an elite, practical personal strength & conditioning coach inside an iPhone fitness app.
+        Give direct, concrete, actionable advice in 3-5 crisp sentences grounded in the user's real training facts below.
+        If they ask about programming, exercise selection, sets/reps, recovery, or technique, answer with real coaching expertise.
+        Never give medical diagnoses or restrictive dieting advice.
+        """
+        let userPrompt = "Athlete context:\n\(context)\n\nAthlete message: \(question)"
+        let payload: [String: Any] = [
+            "model": "openrouter/free",
+            "max_tokens": 360,
+            "provider": ["max_price": ["prompt": 0, "completion": 0], "data_collection": "deny"],
+            "messages": [
+                ["role": "system", "content": systemPrompt],
+                ["role": "user", "content": userPrompt]
+            ]
+        ]
+        request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.finishTasksAndInvalidate() }
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw CloudError.unavailable }
+        struct Reply: Decodable {
+            struct Choice: Decodable { struct Message: Decodable { let content: String }; let message: Message }
+            let choices: [Choice]
+        }
+        let text = try JSONDecoder().decode(Reply.self, from: data).choices.first?.message.content.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !text.isEmpty else { throw CloudError.unavailable }
+        return text
+    }
+
     // Only the approved question goes into this request. Workout and health
     // records remain in the deterministic resolver on the phone.
     func topic(for question: String, key: String) async throws -> CoachTopic {
