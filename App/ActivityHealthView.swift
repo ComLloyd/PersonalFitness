@@ -45,13 +45,28 @@ struct ActivityHealthView: View {
                         Task { @MainActor in
                             busy = true
                             defer { busy = false }
-                            do { accept(try await ActivityHealthKit.sync()) }
+                            do {
+                                let imported = try await ActivityHealthKit.sync()
+                                UserDefaults.standard.set(true, forKey: "personalFitness.healthKitAuthorized")
+                                accept(imported)
+                            }
                             catch { message = error.localizedDescription }
                         }
                     } label: {
-                        healthSourceRow(icon: "heart.text.square.fill", title: "Read last 28 days from Apple Health", subtitle: "Sync sleep, steps, heart rate & workouts")
+                        healthSourceRow(icon: "applewatch.radiowaves.left.and.right", title: "Sync Apple Watch & Apple Health", subtitle: "Read Watch sleep stages, heart rate, HRV, steps & workouts")
                     }
                     .buttonStyle(.plain)
+                    #else
+                    VStack(alignment: .leading, spacing: 6) {
+                        Label("Apple Watch Live HealthKit", systemImage: "applewatch")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.mint)
+                        Text("You're running the free-SideStore Core build. Apple blocks live HealthKit on free Apple IDs. To bring in Apple Watch sleep & heart rate here, tap Import Apple Health XML below (or install PersonalFitness-Enhanced.ipa with a HealthKit-enabled signing profile).")
+                            .font(.caption)
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+                    .padding(12)
+                    .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.04)))
                     #endif
 
                     if CMPedometer.isStepCountingAvailable() {

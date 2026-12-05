@@ -25,7 +25,8 @@ public extension TrainingState {
         if let newContext { context = newContext }
         let start = calendar.startOfDay(for: now)
         overrides = overrides.filter { $0.key >= start }
-        let available = exercises.filter(eligible)
+        let flagshipPool = TrainingLibrary.coreExercises + customExercises
+        let available = flagshipPool.filter(eligible)
         let goals = goalSequence
         var next: [TrainingPlanDay] = []
         let programMeta = programSummary(now: now, calendar: calendar)
@@ -37,7 +38,7 @@ public extension TrainingState {
                   !profile.unavailableWeekdays.contains(weekday),
                   !history.contains(where: { calendar.isDate($0.planDate ?? $0.startedAt, inSameDayAs: day) })
             else { continue }
-            let dayAvailable = exercises.filter { eligible($0, forWeekday: weekday) }
+            let dayAvailable = flagshipPool.filter { eligible($0, forWeekday: weekday) }
             let effectiveAvailable = dayAvailable.isEmpty ? available : dayAvailable
             let slot = sessionOrdinal(on: day, calendar: calendar)
             let goal = goals[slot % goals.count]
@@ -331,7 +332,7 @@ public extension TrainingState {
         calendar: Calendar = .current
     ) -> TrainingPlanDay {
         let budget = min(90, max(10, minutes))
-        let available = exercises.filter(eligible)
+        let available = (TrainingLibrary.coreExercises + customExercises).filter(eligible)
         let body = BodyAnalytics.analyze(self, asOf: now, calendar: calendar)
 
         // Pick automatic focus if `.recommended`: avoid the most fatigued body half

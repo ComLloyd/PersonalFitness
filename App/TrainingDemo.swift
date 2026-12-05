@@ -272,6 +272,7 @@ struct TrainingDemo: View {
         drawFloor()
 
         let id = exerciseID.lowercased()
+        let exName = (exercise?.name ?? "").lowercased()
         let hasBarbell = exercise?.equipment.contains(.barbell) == true
         let hasDumbbell = exercise?.equipment.contains(.dumbbells) == true || exercise?.equipment.contains(.kettlebell) == true
         let hasBench = exercise?.equipment.contains(.bench) == true
@@ -281,7 +282,96 @@ struct TrainingDemo: View {
         var backKnee: CGPoint? = nil
         var backAnkle: CGPoint? = nil
 
-        switch movement {
+        if id.contains("leg-extension") || exName.contains("leg extension") {
+            // Seated Leg Extension: sitting tall on pad, shin extends smoothly to horizontal
+            drawBench(x1: 72, x2: 120, y: 92)
+            hip = pt(94, 88)
+            shoulder = pointFrom(hip, angleDeg: -96, length: torsoL)
+            head = spineHead(hip: hip, shoulder: shoulder, neckLen: 13.5)
+            knee = pt(124, 88)
+            ankle = pointFrom(knee, angleDeg: 88 - 84 * t, length: shinL)
+            foot = pointFrom(ankle, angleDeg: (88 - 84 * t) - 70, length: 9)
+            hand = pt(96, 94)
+            elbow = solveIK2Bone(root: shoulder, target: hand, len1: upperArmL, len2: forearmL, bendSign: 1)
+        } else if id.contains("leg-curl") || exName.contains("leg curl") || exName.contains("hamstring curl") {
+            // Prone Lying Hamstring Curl: lying face-down on bench, shin curls up toward glutes
+            drawBench(x1: 58, x2: 150, y: 102)
+            shoulder = pt(136, 98)
+            hip = pt(100, 98)
+            head = spineHead(hip: hip, shoulder: shoulder, neckLen: 13)
+            knee = pt(70, 98)
+            ankle = pointFrom(knee, angleDeg: 178 - 108 * t, length: shinL)
+            foot = pt(ankle.x - 6, ankle.y + 4)
+            hand = pt(148, 108)
+            elbow = solveIK2Bone(root: shoulder, target: hand, len1: upperArmL, len2: forearmL, bendSign: 1)
+        } else if id.contains("calf") || exName.contains("calf") {
+            // Standing Calf Raise: heels elevate smoothly on balls of feet
+            let lift = 10 * t
+            foot = pt(118, 131)
+            ankle = pt(108, 127 - lift)
+            hip = pt(108, 69 - lift)
+            knee = solveIK2Bone(root: hip, target: ankle, len1: thighL, len2: shinL, bendSign: -1)
+            shoulder = pointFrom(hip, angleDeg: -90, length: torsoL)
+            head = spineHead(hip: hip, shoulder: shoulder, neckLen: 13.5)
+            hand = pt(shoulder.x + 2, shoulder.y + upperArmL + forearmL - 4)
+            elbow = solveIK2Bone(root: shoulder, target: hand, len1: upperArmL, len2: forearmL, bendSign: 1)
+            if hasDumbbell { drawDumbbell(at: hand) }
+        } else if id.contains("dip") || exName.contains("dip") {
+            // Parallel-Bar Dips: hands pinned to bars, torso lowers & drives vertically
+            var bar = Path(); bar.move(to: pt(88, 76)); bar.addLine(to: pt(132, 76))
+            c.stroke(bar, with: .color(Color.white.opacity(0.32)), style: StrokeStyle(lineWidth: 3.2, lineCap: .round))
+            let drop = 20 * t
+            hand = pt(110, 76)
+            shoulder = pt(110, 38 + drop)
+            hip = pt(106, shoulder.y + torsoL)
+            head = spineHead(hip: hip, shoulder: shoulder, neckLen: 13)
+            knee = pt(108, hip.y + thighL * 0.85)
+            ankle = pt(98, min(130, knee.y + shinL * 0.7)); foot = pt(ankle.x + 7, ankle.y + 2)
+            elbow = solveIK2Bone(root: shoulder, target: hand, len1: upperArmL, len2: forearmL, bendSign: 1)
+        } else if id.contains("pulldown") || exName.contains("pulldown") {
+            // Seated Lat Pulldown: seated upright, cable pulls overhead bar down to upper chest
+            drawBench(x1: 86, x2: 126, y: 100)
+            var cable = Path(); cable.move(to: pt(112, 10)); cable.addLine(to: pt(112, 22 + 34 * t))
+            c.stroke(cable, with: .color(Theme.mint.opacity(0.45)), lineWidth: 1.4)
+            hip = pt(104, 96)
+            shoulder = pointFrom(hip, angleDeg: -94, length: torsoL)
+            head = spineHead(hip: hip, shoulder: shoulder, neckLen: 13.5)
+            knee = pt(132, 96); ankle = pt(132, 127); foot = pt(144, 130)
+            hand = pt(112, 22 + 34 * t)
+            elbow = solveIK2Bone(root: shoulder, target: hand, len1: upperArmL, len2: forearmL, bendSign: 1)
+        } else if id.contains("seated-cable-row") || exName.contains("seated cable row") || exName.contains("cable row") {
+            // Seated Cable Row: seated upright, legs extended, hands pull cable horizontally to ribs
+            drawBench(x1: 68, x2: 112, y: 104)
+            hip = pt(90, 100)
+            shoulder = pointFrom(hip, angleDeg: -88, length: torsoL)
+            head = spineHead(hip: hip, shoulder: shoulder, neckLen: 13.5)
+            knee = pt(120, 104); ankle = pt(148, 114); foot = pt(154, 104)
+            hand = pt(134 - 28 * t, 76)
+            var cable = Path(); cable.move(to: pt(192, 76)); cable.addLine(to: hand)
+            c.stroke(cable, with: .color(Theme.mint.opacity(0.45)), lineWidth: 1.4)
+            elbow = solveIK2Bone(root: shoulder, target: hand, len1: upperArmL, len2: forearmL, bendSign: 1)
+        } else if id.contains("skull") || exName.contains("skull") {
+            // Lying Skull Crusher: supine on bench, upper arm vertical, forearm hinges cleanly
+            drawBench(x1: 60, x2: 146, y: 102)
+            shoulder = pt(92, 98)
+            hip = pt(92 + torsoL, 99)
+            head = spineHead(hip: hip, shoulder: shoulder, neckLen: 13)
+            ankle = pt(160, 128); foot = pt(171, 131)
+            knee = solveIK2Bone(root: hip, target: ankle, len1: thighL, len2: shinL, bendSign: -1)
+            elbow = pt(shoulder.x, shoulder.y - upperArmL)
+            hand = pointFrom(elbow, angleDeg: -90 - 105 * t, length: forearmL)
+            drawDumbbell(at: hand)
+        } else if id.contains("crunch") || id.contains("vup") || id.contains("sit-up") || exName.contains("crunch") {
+            // Supine Crunch: lying on back with knees bent, upper torso curls up smoothly
+            hip = pt(114, 128)
+            ankle = pt(158, 128); foot = pt(170, 131)
+            knee = solveIK2Bone(root: hip, target: ankle, len1: thighL, len2: shinL, bendSign: -1)
+            shoulder = pointFrom(hip, angleDeg: -172 + 44 * t, length: torsoL)
+            head = spineHead(hip: hip, shoulder: shoulder, neckLen: 13)
+            hand = pt(shoulder.x + 14, shoulder.y - 6)
+            elbow = solveIK2Bone(root: shoulder, target: hand, len1: upperArmL, len2: forearmL, bendSign: 1)
+        } else {
+            switch movement {
         case .squat:
             let d = id.contains("wall-sit") ? 0.92 + 0.03 * t : t
             if id.contains("wall-sit") {
@@ -469,6 +559,7 @@ struct TrainingDemo: View {
             head = spineHead(hip: hip, shoulder: shoulder, neckLen: 13.5)
             hand = pointFrom(shoulder, angleDeg: -35 - 40 * t, length: upperArmL + forearmL - 3)
             elbow = solveIK2Bone(root: shoulder, target: hand, len1: upperArmL, len2: forearmL, bendSign: 1)
+        }
         }
 
         // 1. Back leg (depth shaded)

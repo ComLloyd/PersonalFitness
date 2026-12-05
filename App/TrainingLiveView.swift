@@ -22,6 +22,12 @@ struct TrainingLiveView: View {
     @State private var adjustedEffort = 7
     @State private var syncedExerciseID = ""
 
+    private enum LiveDisplayMode: String, CaseIterable {
+        case guided = "Guided"
+        case log = "Log"
+    }
+
+    @State private var displayMode: LiveDisplayMode = .guided
     // Secondary sheets & dialogs
     @State private var showAudioSettings = false
     @State private var showExerciseQueue = false
@@ -51,25 +57,46 @@ struct TrainingLiveView: View {
             } else {
                 VStack(spacing: 0) {
                     topBar(paused: paused, state: state)
+                        .padding(.horizontal, 20)
 
-                    Spacer(minLength: 8)
+                    SegmentedGlassControl(selection: $displayMode) { $0.rawValue }
+                        .padding(.horizontal, 64)
+                        .padding(.top, 10)
+                        .padding(.bottom, 4)
 
-                    switch machine.phase {
-                    case .prepare(let left, _):
-                        prepareContent(secondsLeft: left, paused: paused, state: state)
-                    case .activeTimed(let left, let total):
-                        activeTimedContent(secondsLeft: left, total: total, paused: paused, state: state)
-                    case .activeReps(let target, let paced, let elapsed, let cadence):
-                        activeRepsContent(target: target, paced: paced, elapsed: elapsed, cadence: cadence, paused: paused, state: state)
-                    case .recovery(let left, let total, let nextExIdx, let nextSet):
-                        recoveryContent(secondsLeft: left, total: total, nextExIdx: nextExIdx, nextSet: nextSet, paused: paused, state: state)
-                    case .completed:
-                        EmptyView()
+                    if displayMode == .log {
+                        WorkoutLogModeView(
+                            workout: workout,
+                            metric: metric,
+                            onSetLogged: { _ in
+                                AppSoundEngine.shared.play(.exerciseFinish, prefs: store.data.preferences.audioCoach)
+                            },
+                            onFinish: {
+                                showEndEarlyConfirm = true
+                            }
+                        )
+                    } else {
+                        Spacer(minLength: 6)
+
+                        Group {
+                            switch machine.phase {
+                            case .prepare(let left, _):
+                                prepareContent(secondsLeft: left, paused: paused, state: state)
+                            case .activeTimed(let left, let total):
+                                activeTimedContent(secondsLeft: left, total: total, paused: paused, state: state)
+                            case .activeReps(let target, let paced, let elapsed, let cadence):
+                                activeRepsContent(target: target, paced: paced, elapsed: elapsed, cadence: cadence, paused: paused, state: state)
+                            case .recovery(let left, let total, let nextExIdx, let nextSet):
+                                recoveryContent(secondsLeft: left, total: total, nextExIdx: nextExIdx, nextSet: nextSet, paused: paused, state: state)
+                            case .completed:
+                                EmptyView()
+                            }
+                        }
+                        .padding(.horizontal, 20)
+
+                        Spacer(minLength: 8)
                     }
-
-                    Spacer(minLength: 10)
                 }
-                .padding(.horizontal, 20)
                 .padding(.bottom, 14)
             }
         }

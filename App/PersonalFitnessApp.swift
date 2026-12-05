@@ -151,6 +151,15 @@ struct JournalRoot: View {
             }
             await account.refreshSessionIfNeeded()
             store.refreshPlan()
+            #if HEALTHKIT
+            if UserDefaults.standard.bool(forKey: "personalFitness.healthKitAuthorized") {
+                if let imported = try? await ActivityHealthKit.sync() {
+                    store.update { data in
+                        data.activity.apply(imported)
+                    }
+                }
+            }
+            #endif
         }
         .onChange(of: account.currentUserID) { _, newUID in
             if let newUID {

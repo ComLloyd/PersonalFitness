@@ -71,28 +71,129 @@ enum CoachModels {
 actor CloudCoach {
     static let shared = CloudCoach()
     private var cache: [String: CoachTopic] = [:]
+    struct LLMCoachResult {
+        let text: String
+        let suggestedEdit: CoachEdit?
+    }
+
+    private static func buildMessages(question: String, context: String, history: [CoachMessage]) -> [[String: String]] {
+        let systemPrompt = """
+        You are an elite, direct, practical personal strength, hypertrophy & fat-loss coach inside an iPhone fitness app.
+        Answer ANY fitness, workout, exercise, nutrition, fat-loss, recovery, or programming question naturally and concisely (2-5 punchy sentences, no fluff or robotic disclaimers).
+        Use the athlete's real app context below when relevant.
+        Never give medical diagnoses or dangerous starvation advice.
+        If the user wants to CHANGE their plan, goal, split, schedule, or START a workout right now, append ONE exact tag on the very last line:
+        - [ACTION:SET_GOAL:fatLoss|strength|muscle|endurance|running|mobility|bodyweight]
+        - [ACTION:SET_SPLIT:pushPullLegs|upperLower|fullBody]
+        - [ACTION:START_WORKOUT:recommended|upper|lower|fullBody|conditioning|core|mobility:MINUTES]
+        - [ACTION:SET_DURATION:MINUTES]
+        - [ACTION:SET_DAYS:COUNT]
+        Only append an [ACTION:...] tag when the user is asking to change their plan or start a workout.
+        """
+        var msgs: [[String: String]] = [
+            ["role": "system", "content": systemPrompt],
+            ["role": "system", "content": "Athlete journal context:\n\(context)"]
+        ]
+        for msg in history.suffix(6) {
+            msgs.append(["role": msg.isUser ? "user" : "assistant", "content": msg.text])
+        }
+        msgs.append(["role": "user", "content": question])
+        return msgs
+    }
+
+    private static func parseActionTag(from raw: String) -> LLMCoachResult {
+        let lines = raw.components(separatedBy: .newlines)
+        var cleanLines: [String] = []
+        var parsedEdit: CoachEdit? = nil
+
+        for line in lines {
+            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.hasPrefix("[ACTION:") && trimmed.hasSuffix("]") {
+                let inner = String(trimmed.dropFirst(8).dropLast(1))
+                let parts = inner.split(separator: ":").map(String.init)
+                if let verb = parts.first {
+                    switch verb {
+                    case "SET_GOAL" where parts.count >= 2:
+                        let g = parts[1].lowercased()
+                        if g.contains("fat") { parsedEdit = .prioritizeGoal(.fatLoss) }
+                        else if g.contains("strength") { parsedEdit = .prioritizeGoal(.strength) }
+                        else if g.contains("muscle") { parsedEdit = .prioritizeGoal(.muscle) }
+                        else if g.contains("run") { parsedEdit = .prioritizeGoal(.running) }
+                        else if g.contains("endur") { parsedEdit = .prioritizeGoal(.endurance) }
+                        else if g.contains("mobil") { parsedEdit = .prioritizeGoal(.mobility) }
+                        else if g.contains("body") { parsedEdit = .prioritizeGoal(.bodyweight) }
+                    case "SET_SPLIT" where parts.count >= 2:
+                        let s = parts[1].lowercased()
+                        if s.contains("push") || s.contains("ppl") { parsedEdit = .setSplit(.pushPullLegs) }
+                        else if s.contains("upper") { parsedEdit = .setSplit(.upperLower) }
+                        else if s.contains("full") { parsedEdit = .setSplit(.fullBody) }
+                    case "START_WORKOUT" where parts.count >= 2:
+                        let f = parts[1].lowercased()
+                        let focus: AdaptiveFocus = f.contains("upper") ? .upper
+                            : f.contains("lower") ? .lower
+                            : f.contains("cond") || f.contains("fat") ? .conditioning
+                            : f.contains("core") ? .core
+                            : f.contains("mob") ? .mobility
+                            : f.contains("full") ? .fullBody
+                            : .recommended
+                        let mins = parts.count >= 3 ? (Int(parts[2]) ?? 35) : 35
+                        parsedEdit = .startInstantWorkout(focus: focus, minutes: min(90, max(10, mins)), preset: .normal)
+                    case "SET_DURATION" where parts.count >= 2:
+                        if let mins = Int(parts[1]), (10...120).contains(mins) {
+                            parsedEdit = .setMaxMinutes(mins)
+                        }
+                    case "SET_DAYS" where parts.count >= 2:
+                        if let count = Int(parts[1]), (1...7).contains(count) {
+                            parsedEdit = .setWeekdays(OnboardingInterpreter.suggestedWeekdays(count: count))
+                        }
+                    default: break
+                    }
+                }
+            } else {
+                cleanLines.append(line)
+            }
+        }
+        let cleaned = cleanLines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        return LLMCoachResult(text: cleaned.isEmpty ? raw : cleaned, suggestedEdit: parsedEdit)
+    }
+
+    /// Zero-config free LLM (Pollinations OpenAI-compatible endpoint) so the AI answers ANY question out of the box.
+    func respondFree(question: String, context: String, history: [CoachMessage]) async throws -> LLMCoachResult {
+        var request = URLRequest(url: URL(string: "https://text.pollinations.ai/openai")!)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 20
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let payload: [String: Any] = [
+            "model": "openai",
+            "max_tokens": 380,
+            "messages": Self.buildMessages(question: question, context: context, history: history)
+        ]
+        request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.finishTasksAndInvalidate() }
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else { throw CloudError.unavailable }
+        struct Reply: Decodable {
+            struct Choice: Decodable { struct Message: Decodable { let content: String }; let message: Message }
+            let choices: [Choice]
+        }
+        let text = try JSONDecoder().decode(Reply.self, from: data).choices.first?.message.content.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !text.isEmpty else { throw CloudError.unavailable }
+        return Self.parseActionTag(from: text)
+    }
+
     // Full conversational coaching response grounded in the user's real journal summary.
-    func respond(question: String, context: String, key: String) async throws -> String {
+    func respond(question: String, context: String, key: String, history: [CoachMessage] = []) async throws -> LLMCoachResult {
         var request = URLRequest(url: URL(string: "https://openrouter.ai/api/v1/chat/completions")!)
         request.httpMethod = "POST"
         request.timeoutInterval = 22
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        let systemPrompt = """
-        You are an elite, practical personal strength & conditioning coach inside an iPhone fitness app.
-        Give direct, concrete, actionable advice in 3-5 crisp sentences grounded in the user's real training facts below.
-        If they ask about programming, exercise selection, sets/reps, recovery, or technique, answer with real coaching expertise.
-        Never give medical diagnoses or restrictive dieting advice.
-        """
-        let userPrompt = "Athlete context:\n\(context)\n\nAthlete message: \(question)"
         let payload: [String: Any] = [
             "model": "openrouter/free",
-            "max_tokens": 360,
+            "max_tokens": 380,
             "provider": ["max_price": ["prompt": 0, "completion": 0], "data_collection": "deny"],
-            "messages": [
-                ["role": "system", "content": systemPrompt],
-                ["role": "user", "content": userPrompt]
-            ]
+            "messages": Self.buildMessages(question: question, context: context, history: history)
         ]
         request.httpBody = try JSONSerialization.data(withJSONObject: payload)
         let session = URLSession(configuration: .ephemeral)
@@ -105,7 +206,7 @@ actor CloudCoach {
         }
         let text = try JSONDecoder().decode(Reply.self, from: data).choices.first?.message.content.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !text.isEmpty else { throw CloudError.unavailable }
-        return text
+        return Self.parseActionTag(from: text)
     }
 
     // Only the approved question goes into this request. Workout and health

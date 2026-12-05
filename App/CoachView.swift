@@ -444,20 +444,30 @@ struct CoachView: View {
         }
 
         var reply = CoachEngine.reply(topic, question: question, data: store.data)
-        if topic != .medical {
+        let isUITest = ProcessInfo.processInfo.arguments.contains("-UITestAuthSession")
+        if topic != .medical && !isUITest {
             let ctx = CoachEngine.contextBrief(data: store.data)
+            let recentHistory = Array(store.data.coachHistory.dropLast())
             if let key = CoachKey.read(), !key.isEmpty {
                 do {
-                    let aiText = try await CloudCoach.shared.respond(question: question, context: ctx, key: key)
-                    reply = CoachReply(text: aiText, edit: reply.edit)
+                    let result = try await CloudCoach.shared.respond(question: question, context: ctx, key: key, history: recentHistory)
+                    reply = CoachReply(text: result.text, edit: reply.edit ?? result.suggestedEdit)
                     source = "AI Coach · OpenRouter"
                 } catch {
-                    // Keep deterministic reply seamlessly when offline
+                    // Fall through to free LLM or offline reply
                 }
-            } else if store.data.preferences.deviceCoach && CoachModels.available && reply.edit == nil {
-                if let synthesized = await CoachModels.synthesize(question: question, context: ctx) {
-                    reply = CoachReply(text: synthesized, edit: reply.edit)
-                    source = "Apple Intelligence · local journal"
+            } else {
+                do {
+                    let result = try await CloudCoach.shared.respondFree(question: question, context: ctx, history: recentHistory)
+                    reply = CoachReply(text: result.text, edit: reply.edit ?? result.suggestedEdit)
+                    source = "AI Coach · Live"
+                } catch {
+                    if store.data.preferences.deviceCoach && CoachModels.available && reply.edit == nil {
+                        if let synthesized = await CoachModels.synthesize(question: question, context: ctx) {
+                            reply = CoachReply(text: synthesized, edit: reply.edit)
+                            source = "Apple Intelligence · local journal"
+                        }
+                    }
                 }
             }
         }
