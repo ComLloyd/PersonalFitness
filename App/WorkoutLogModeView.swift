@@ -174,13 +174,14 @@ struct WorkoutLogModeView: View {
                 let repsVal = exercise.tracking == .time ? 0 : shownReps
                 let secVal = exercise.tracking == .time ? shownReps : 0
                 store.update { data in
-                    _ = data.training.confirmSet(
+                    _ = data.training.log(
                         exerciseID: item.exerciseID,
                         reps: repsVal,
                         kg: kg,
                         seconds: secVal,
                         meters: 0,
-                        effort: 7
+                        effort: 7,
+                        expectedCount: loggedSets.count
                     )
                 }
                 onSetLogged(item.exerciseID)
