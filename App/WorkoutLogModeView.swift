@@ -136,117 +136,122 @@ struct WorkoutLogModeView: View {
             .padding(.horizontal, 4)
 
             ForEach(0..<totalRows, id: \.self) { idx in
-                let isDone = idx < loggedSets.count
-                let key = "\(item.exerciseID)-\(idx)"
-                let defaultWeight = metric ? item.kg : (item.kg / 0.45359237).rounded()
-                let shownWeight = isDone
-                    ? (metric ? loggedSets[idx].kg : (loggedSets[idx].kg / 0.45359237).rounded())
-                    : (draftWeight[key] ?? defaultWeight)
-                let shownReps = isDone
-                    ? (exercise.tracking == .time ? loggedSets[idx].seconds : loggedSets[idx].reps)
-                    : (draftReps[key] ?? (exercise.tracking == .time ? max(15, item.seconds) : max(1, item.reps)))
-
-                HStack(spacing: 8) {
-                    Text("\(idx + 1)")
-                        .font(.subheadline.weight(.bold).monospacedDigit())
-                        .foregroundStyle(isDone ? Theme.mint : Theme.textSecondary)
-                        .frame(width: 30, alignment: .leading)
-
-                    if exercise.tracking == .loadReps {
-                        HStack(spacing: 4) {
-                            let step = metric ? 2.5 : 5.0
-                            if !isDone {
-                                Button {
-                                    draftWeight[key] = max(0, shownWeight - step)
-                                } label: {
-                                    Image(systemName: "minus").font(.caption2.weight(.bold)).foregroundStyle(Theme.textSecondary)
-                                        .frame(width: 24, height: 24).background(Circle().fill(Color.white.opacity(0.06)))
-                                }
-                                .buttonStyle(.plain)
-                            }
-                            Button {
-                                plateCalcWeight = shownWeight
-                                showingPlateCalc = true
-                            } label: {
-                                Text(shownWeight.formatted(.number.precision(.fractionLength(0...1))))
-                                    .font(.subheadline.weight(.semibold).monospacedDigit())
-                                    .foregroundStyle(Theme.textPrimary)
-                                    .frame(minWidth: 36)
-                            }
-                            .buttonStyle(.plain)
-                            if !isDone {
-                                Button {
-                                    draftWeight[key] = shownWeight + step
-                                } label: {
-                                    Image(systemName: "plus").font(.caption2.weight(.bold)).foregroundStyle(Theme.mint)
-                                        .frame(width: 24, height: 24).background(Circle().fill(Theme.mintTint))
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-
-                    HStack(spacing: 4) {
-                        if !isDone {
-                            Button {
-                                draftReps[key] = max(1, shownReps - (exercise.tracking == .time ? 5 : 1))
-                            } label: {
-                                Image(systemName: "minus").font(.caption2.weight(.bold)).foregroundStyle(Theme.textSecondary)
-                                    .frame(width: 24, height: 24).background(Circle().fill(Color.white.opacity(0.06)))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        Text("\(shownReps)")
-                            .font(.subheadline.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(Theme.textPrimary)
-                            .frame(minWidth: 30)
-                        if !isDone {
-                            Button {
-                                draftReps[key] = shownReps + (exercise.tracking == .time ? 5 : 1)
-                            } label: {
-                                Image(systemName: "plus").font(.caption2.weight(.bold)).foregroundStyle(Theme.mint)
-                                    .frame(width: 24, height: 24).background(Circle().fill(Theme.mintTint))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-
-                    Button {
-                        guard !isDone else { return }
-                        let kg = exercise.tracking == .loadReps ? (metric ? shownWeight : shownWeight * 0.45359237) : 0
-                        let repsVal = exercise.tracking == .time ? 0 : shownReps
-                        let secVal = exercise.tracking == .time ? shownReps : 0
-                        store.update { data in
-                            _ = data.training.confirmSet(
-                                exerciseID: item.exerciseID,
-                                reps: repsVal,
-                                kg: kg,
-                                seconds: secVal,
-                                meters: 0,
-                                effort: 7
-                            )
-                        }
-                        onSetLogged(item.exerciseID)
-                    } label: {
-                        Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
-                            .font(.title3.weight(.semibold))
-                            .foregroundStyle(isDone ? Theme.mint : Theme.textTertiary)
-                    }
-                    .buttonStyle(.plain)
-                    .frame(width: 44, alignment: .trailing)
-                }
-                .padding(.vertical, 6)
-                .padding(.horizontal, 6)
-                .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(isDone ? Theme.mint.opacity(0.08) : Color.white.opacity(0.025))
-                )
+                setRow(idx: idx, item: item, exercise: exercise, loggedSets: loggedSets)
             }
         }
         .padding(14)
         .glassCard(cornerRadius: 18)
+    }
+
+    private func setRow(idx: Int, item: TrainingPrescription, exercise: TrainingExercise, loggedSets: [TrainingSet]) -> some View {
+        let isDone = idx < loggedSets.count
+        let key = "\(item.exerciseID)-\(idx)"
+        let defaultWeight = metric ? item.kg : (item.kg / 0.45359237).rounded()
+        let shownWeight = isDone
+            ? (metric ? loggedSets[idx].kg : (loggedSets[idx].kg / 0.45359237).rounded())
+            : (draftWeight[key] ?? defaultWeight)
+        let shownReps = isDone
+            ? (exercise.tracking == .time ? loggedSets[idx].seconds : loggedSets[idx].reps)
+            : (draftReps[key] ?? (exercise.tracking == .time ? max(15, item.seconds) : max(1, item.reps)))
+
+        return HStack(spacing: 8) {
+            Text("\(idx + 1)")
+                .font(.subheadline.weight(.bold).monospacedDigit())
+                .foregroundStyle(isDone ? Theme.mint : Theme.textSecondary)
+                .frame(width: 30, alignment: .leading)
+
+            if exercise.tracking == .loadReps {
+                weightControls(key: key, isDone: isDone, shownWeight: shownWeight)
+                    .frame(maxWidth: .infinity)
+            }
+
+            repControls(key: key, isDone: isDone, isTimed: exercise.tracking == .time, shownReps: shownReps)
+                .frame(maxWidth: .infinity)
+
+            Button {
+                guard !isDone else { return }
+                let kg = exercise.tracking == .loadReps ? (metric ? shownWeight : shownWeight * 0.45359237) : 0
+                let repsVal = exercise.tracking == .time ? 0 : shownReps
+                let secVal = exercise.tracking == .time ? shownReps : 0
+                store.update { data in
+                    _ = data.training.confirmSet(
+                        exerciseID: item.exerciseID,
+                        reps: repsVal,
+                        kg: kg,
+                        seconds: secVal,
+                        meters: 0,
+                        effort: 7
+                    )
+                }
+                onSetLogged(item.exerciseID)
+            } label: {
+                Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(isDone ? Theme.mint : Theme.textTertiary)
+            }
+            .buttonStyle(.plain)
+            .frame(width: 44, alignment: .trailing)
+        }
+        .padding(.vertical, 6)
+        .padding(.horizontal, 6)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(isDone ? Theme.mint.opacity(0.08) : Color.white.opacity(0.025))
+        )
+    }
+
+    private func weightControls(key: String, isDone: Bool, shownWeight: Double) -> some View {
+        let step = metric ? 2.5 : 5.0
+        return HStack(spacing: 4) {
+            if !isDone {
+                Button { draftWeight[key] = max(0, shownWeight - step) } label: {
+                    Image(systemName: "minus").font(.caption2.weight(.bold)).foregroundStyle(Theme.textSecondary)
+                        .frame(width: 24, height: 24).background(Circle().fill(Color.white.opacity(0.06)))
+                }
+                .buttonStyle(.plain)
+            }
+            Button {
+                plateCalcWeight = shownWeight
+                showingPlateCalc = true
+            } label: {
+                Text(shownWeight.formatted(.number.precision(.fractionLength(0...1))))
+                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(Theme.textPrimary)
+                    .frame(minWidth: 36)
+            }
+            .buttonStyle(.plain)
+            if !isDone {
+                Button { draftWeight[key] = shownWeight + step } label: {
+                    Image(systemName: "plus").font(.caption2.weight(.bold)).foregroundStyle(Theme.mint)
+                        .frame(width: 24, height: 24).background(Circle().fill(Theme.mintTint))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func repControls(key: String, isDone: Bool, isTimed: Bool, shownReps: Int) -> some View {
+        let step = isTimed ? 5 : 1
+        return HStack(spacing: 4) {
+            if !isDone {
+                Button { draftReps[key] = max(1, shownReps - step) } label: {
+                    Image(systemName: "minus").font(.caption2.weight(.bold)).foregroundStyle(Theme.textSecondary)
+                        .frame(width: 24, height: 24).background(Circle().fill(Color.white.opacity(0.06)))
+                }
+                .buttonStyle(.plain)
+            }
+            Text("\(shownReps)")
+                .font(.subheadline.weight(.semibold).monospacedDigit())
+                .foregroundStyle(Theme.textPrimary)
+                .frame(minWidth: 30)
+            if !isDone {
+                Button { draftReps[key] = shownReps + step } label: {
+                    Image(systemName: "plus").font(.caption2.weight(.bold)).foregroundStyle(Theme.mint)
+                        .frame(width: 24, height: 24).background(Circle().fill(Theme.mintTint))
+                }
+                .buttonStyle(.plain)
+            }
+        }
     }
 }
 

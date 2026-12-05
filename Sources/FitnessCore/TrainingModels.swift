@@ -236,6 +236,16 @@ public struct TrainingPrescription: Identifiable, Codable, Equatable, Hashable {
     public var seconds: Int
     public var rest: Int
     public var note: String
+
+    public init(exerciseID: String, sets: Int, reps: Int, kg: Double, seconds: Int, rest: Int, note: String = "") {
+        self.exerciseID = exerciseID
+        self.sets = sets
+        self.reps = reps
+        self.kg = kg
+        self.seconds = seconds
+        self.rest = rest
+        self.note = note
+    }
 }
 
 public struct TrainingPlanDay: Identifiable, Codable, Equatable, Hashable {
