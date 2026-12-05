@@ -8,12 +8,12 @@ enum CoachTopic: String, CaseIterable {
     static func local(_ text: String, training: TrainingState) -> Self {
         let q = text.lowercased()
         func has(_ words: [String]) -> Bool { words.contains { q.contains($0) } }
-        if has(["diagnos", "faint", "dizz", "illness", "starv", "weight loss", "deficit", "chest pain", "sharp pain"]) { return .medical }
+        if has(["diagnos", "faint", "dizz", "illness", "starv", "anorex", "purg", "chest pain", "sharp pain"]) { return .medical }
         if has(["push pull legs", "ppl", "upper lower", "upper/lower", "full body split", "change split", "change my split", "bro split", "training split"]) {
             return .splitChange
         }
         if has(["rest day today", "take today off", "skip today's workout", "need a rest day"]) { return .reschedule }
-        if has(["build me a", "make me a", "create a", "give me a", "start a", "quick workout", "workout right now", "chest and tri", "back and bi", "chest workout", "back workout", "leg workout", "leg day", "arm workout", "shoulder workout", "push workout", "pull workout", "train legs", "train upper", "train core", "train chest", "train back", "train arms", "train shoulders", "hit chest", "hit legs", "hit back", "blast my abs", "mobility flow", "start workout", "do a workout"]) {
+        if has(["start workout", "start my workout", "start today", "workout rn", "workout right now", "begin workout", "let's train", "lets train", "hit a workout", "build me a", "make me a", "create a", "give me a", "start a", "quick workout", "fat loss workout", "fat burn workout", "shred workout", "hiit workout", "cardio workout", "chest and tri", "back and bi", "chest workout", "back workout", "leg workout", "leg day", "arm workout", "shoulder workout", "push workout", "pull workout", "train legs", "train upper", "train core", "train chest", "train back", "train arms", "train shoulders", "hit chest", "hit legs", "hit back", "blast my abs", "mobility flow", "do a workout"]) {
             return .instantWorkout
         }
         if has(["slept ", "hours of sleep", "feel tired", "exhausted", "low energy", "high energy", "feeling great", "sore today"]) {
@@ -31,7 +31,9 @@ enum CoachTopic: String, CaseIterable {
         if has(["more advanced", "intermediate", "beginner level", "too easy overall", "make program harder", "make program easier", "experience level"]) {
             return .experienceLevel
         }
-        if has(["focus on", "prioritiz", "more strength", "more muscle", "more cardio", "more running", "more mobility", "change my goal"]) { return .goal }
+        if has(["fat loss", "lose fat", "weight loss", "burn fat", "shred", "lean out", "recomp", "cut ", "cutting", "focus on", "prioritiz", "more strength", "more muscle", "more cardio", "more running", "more mobility", "change my goal", "change my plan", "change plan", "new plan", "rebuild plan"]) {
+            return .goal
+        }
         if has(["equipment", "no gym", "bodyweight only", "travel", "at home", "usual equipment", "no weights", "full gym", "dumbbells"]) { return .equipment }
         if has(["reschedul", "move my workout", "different day", "another day", "skip today", "move to"]) { return .reschedule }
         if has(["swap", "substitut", "replace", "alternative"]) { return .swap }
@@ -139,7 +141,11 @@ indirect enum CoachEdit: Equatable {
         case .reschedule(let weekday):
             return state.rescheduleNextSession(toWeekday: weekday)
         case .prioritizeGoal(let goal):
-            state.profile.goals[goal] = 3
+            if goal == .fatLoss {
+                state.profile.goals = [.fatLoss: 3, .strength: 2]
+            } else {
+                state.profile.goals[goal] = 3
+            }
             state.refreshPlan(now: Date())
             return true
         case .startInstantWorkout(let focus, let minutes, let preset):
@@ -201,10 +207,10 @@ enum CoachEngine {
 
         if recentCount == 0 {
             return [
-                CoachQuickPrompt(icon: "dumbbell", label: "Today's workout", text: hasToday ? "Explain today's workout" : "Explain my next workout"),
-                CoachQuickPrompt(icon: "bolt.fill", label: "Start quick workout", text: "Give me a 20 minute adaptive workout right now"),
-                CoachQuickPrompt(icon: "arrow.triangle.2.circlepath", label: "Exercise swap", text: "Suggest an exercise swap"),
-                CoachQuickPrompt(icon: "slider.horizontal.3", label: "Adjust plan", text: "How should I adjust my plan today?")
+                CoachQuickPrompt(icon: "play.fill", label: "Start workout now", text: "Start my workout right now"),
+                CoachQuickPrompt(icon: "flame.fill", label: "Fat loss plan", text: "Change my plan to fat loss and conditioning"),
+                CoachQuickPrompt(icon: "arrow.triangle.2.circlepath", label: "Switch to PPL", text: "Switch my split to Push Pull Legs"),
+                CoachQuickPrompt(icon: "dumbbell", label: "Today's workout", text: hasToday ? "Explain today's workout" : "Explain my next workout")
             ]
         }
 
@@ -310,8 +316,18 @@ enum CoachEngine {
             )
 
         case .instantWorkout:
-            // Detect targeted body-part requests (chest & tris, back & bis, legs, arms, shoulders)
+            // Detect targeted body-part or fat-loss workout requests
             let eligiblePool = training.exercises.filter(training.eligible)
+            if q.contains("fat") || q.contains("shred") || q.contains("burn") || q.contains("hiit") {
+                let focus: AdaptiveFocus = .conditioning
+                let mins = q.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }.first(where: { (10...90).contains($0) }) ?? 30
+                let preview = training.buildAdaptiveDay(focus: focus, minutes: mins, preset: .harder, date: now, now: now, calendar: calendar)
+                let names = preview.items.compactMap { training.exercise(id: $0.exerciseID)?.name }.joined(separator: " · ")
+                return .init(
+                    text: "Built a high-output **\(mins)-minute Fat-Loss Metabolic Session**:\n\n\(names)\n\nTap below to launch straight into Set 1.",
+                    edit: .startInstantWorkout(focus: focus, minutes: mins, preset: .harder)
+                )
+            }
             if q.contains("chest") || q.contains("push") {
                 let targetMuscles: Set<String> = ["chest", "frontDelts", "triceps"]
                 let picks = eligiblePool.filter { !targetMuscles.isDisjoint(with: $0.primaryMuscles) && $0.id != "wall-push" && $0.id != "knee-push" }
@@ -532,15 +548,21 @@ enum CoachEngine {
 
         case .goal:
             let targetGoal: TrainingGoal
-            if q.contains("strength") { targetGoal = .strength }
+            if q.contains("fat") || q.contains("lose") || q.contains("weight") || q.contains("shred") || q.contains("cut") || q.contains("lean") || q.contains("recomp") || q.contains("burn") {
+                targetGoal = .fatLoss
+            }
+            else if q.contains("strength") { targetGoal = .strength }
             else if q.contains("muscle") || q.contains("hypertrophy") { targetGoal = .muscle }
             else if q.contains("run") { targetGoal = .running }
             else if q.contains("cardio") || q.contains("endurance") { targetGoal = .endurance }
             else if q.contains("mobility") || q.contains("flex") { targetGoal = .mobility }
             else if q.contains("bodyweight") { targetGoal = .bodyweight }
             else { targetGoal = .strength }
+            let detail = targetGoal == .fatLoss
+                ? "Switch your plan to **Fat Loss & Conditioning**? This pairs compound strength lifts (to protect lean muscle) with metabolic conditioning finishers across your weekly schedule."
+                : "Set **\(targetGoal.rawValue)** as your primary goal? Your upcoming weekly sessions will rebuild immediately to match."
             return .init(
-                text: "Set \(targetGoal.rawValue) as a High priority goal? The planner will shift your upcoming weekly sessions toward \(targetGoal.rawValue.lowercased()).",
+                text: detail,
                 edit: .prioritizeGoal(targetGoal)
             )
 

@@ -16,8 +16,9 @@ struct WorkoutLibraryView: View {
     @State private var confirmReplace = false
 
     private let featuredCategories: [WorkoutCategory] = [
-        .all, .fullBody, .upper, .lower, .push, .pull, .core,
-        .strength, .cardio, .running, .walking, .cycling,
+        .all, .fatLoss, .fullBody, .upper, .lower, .push, .pull, .core,
+        .strength, .hypertrophy, .athletic, .calisthenics,
+        .cardio, .running, .walking, .cycling,
         .mobility, .flexibility, .warmup, .cooldown, .recovery,
         .bodyweight, .home, .gym, .short
     ]

@@ -2,6 +2,7 @@ import Foundation
 
 public enum WorkoutCategory: String, Codable, CaseIterable, Identifiable, Sendable {
     case all = "All"
+    case fatLoss = "Fat Loss"
     case fullBody = "Full Body"
     case upper = "Upper"
     case lower = "Lower"
@@ -9,6 +10,9 @@ public enum WorkoutCategory: String, Codable, CaseIterable, Identifiable, Sendab
     case pull = "Pull"
     case core = "Core"
     case strength = "Strength"
+    case hypertrophy = "Hypertrophy"
+    case athletic = "Athletic"
+    case calisthenics = "Calisthenics"
     case cardio = "Cardio"
     case running = "Running"
     case walking = "Walking"
@@ -21,7 +25,7 @@ public enum WorkoutCategory: String, Codable, CaseIterable, Identifiable, Sendab
     case bodyweight = "Bodyweight"
     case home = "Home"
     case gym = "Gym"
-    case short = "Quick 10–15m"
+    case short = "Quick 10–20m"
 
     public var id: String { rawValue }
 }
@@ -78,7 +82,7 @@ public struct WorkoutTemplate: Identifiable, Codable, Equatable, Sendable {
 }
 
 public enum WorkoutCatalog {
-    public static let templates: [WorkoutTemplate] = [
+    public static let flagshipTemplates: [WorkoutTemplate] = [
         WorkoutTemplate(
             id: "full-body-bodyweight-foundation",
             title: "Full-Body Bodyweight Foundation",
@@ -609,6 +613,11 @@ public enum WorkoutCatalog {
             symbol: "figure.strengthtraining.traditional"
         )
     ]
+
+    public static let templates: [WorkoutTemplate] = {
+        let existing = Set(flagshipTemplates.map(\.id))
+        return flagshipTemplates + WorkoutProgramBuilder.buildCuratedLibrary(existingIDs: existing)
+    }()
 
     public static func filter(
         category: WorkoutCategory = .all,

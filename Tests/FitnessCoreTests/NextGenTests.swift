@@ -15,7 +15,9 @@ final class NextGenTests: XCTestCase {
     }
 
     func testAllWorkoutCatalogTemplatesUseValidExerciseIDs() {
-        XCTAssertGreaterThanOrEqual(WorkoutCatalog.templates.count, 45)
+        XCTAssertGreaterThanOrEqual(WorkoutCatalog.templates.count, 290, "Expected 290+ curated workouts, got \(WorkoutCatalog.templates.count)")
+        let fatLossCount = WorkoutCatalog.filter(category: .fatLoss).count
+        XCTAssertGreaterThanOrEqual(fatLossCount, 60, "Expected 60+ fat loss workouts, got \(fatLossCount)")
         for template in WorkoutCatalog.templates {
             XCTAssertFalse(template.exerciseIDs.isEmpty, "Template \(template.id) has no exercises")
             for id in template.exerciseIDs {

@@ -64,6 +64,12 @@ extension TrainingState {
         case .cycling: return [[.cycle], [.mobility]]
         case .endurance: return [[.walk, .run, .cycle, .sport], [.mobility]]
         case .mobility: return Array(repeating: [.mobility], count: 5)
+        case .fatLoss:
+            if slot.isMultiple(of: 2) {
+                return [[.squat, .lunge], [.push], [.pull], [.hinge], [.core], [.sport, .run]]
+            } else {
+                return [[.push], [.pull], [.squat], [.overhead], [.core], [.sport, .cycle, .run]]
+            }
         case .general where slot % 3 == 1 && effectiveSplit() == .fullBody:
             return [[.squat, .lunge], [.push], [.pull], [.core], [.sport, .walk, .cycle]]
         default:

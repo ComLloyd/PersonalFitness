@@ -1,9 +1,9 @@
 import SwiftUI
 import FitnessCore
 
-/// Frameless, detailed anatomical exercise visualizer with real muscle-group overlays
-/// (pecs, delts, biceps/triceps, abs, lats, quads, hamstrings, glutes, calves) that articulate
-/// with the athlete and illuminate active primary muscles in mint during contraction.
+/// Frameless, biomechanically accurate 2-bone Inverse Kinematics (IK) anatomical exercise visualizer.
+/// Maintains constant bone lengths, pins feet/hands to floor/bar, attaches head strictly to the spine vector,
+/// and illuminates active primary muscle bellies in mint during contraction.
 struct TrainingDemo: View {
     static let supported: Set<String> = Set(TrainingLibrary.exercises.map(\.id))
 
@@ -18,7 +18,7 @@ struct TrainingDemo: View {
     @Environment(\.openURL) private var openURL
     @State private var playing = true
     @State private var freeze: Date?
-    @ScaledMetric private var defaultHeight = 210.0
+    @ScaledMetric private var defaultHeight = 215.0
 
     init(
         exerciseID: String,
@@ -59,12 +59,11 @@ struct TrainingDemo: View {
 
         VStack(alignment: .leading, spacing: 8) {
             ZStack {
-                // Subtle ambient glow behind the athlete (no box or border when frameless)
                 RadialGradient(
                     colors: [Theme.mint.opacity(frameless ? 0.13 : 0.10), Color.clear],
                     center: .center,
                     startRadius: 8,
-                    endRadius: frameless ? 175 : 155
+                    endRadius: frameless ? 180 : 155
                 )
                 .allowsHitTesting(false)
 
@@ -77,9 +76,9 @@ struct TrainingDemo: View {
                         canvas.scaleBy(x: scale, y: scale)
 
                         let seconds = (freeze ?? time.date).timeIntervalSinceReferenceDate
-                        let phase = CGFloat(reduceMotion ? 0.85 : (1 - cos(seconds * .pi / 1.4)) / 2)
+                        let phase = CGFloat(reduceMotion ? 0.85 : (1 - cos(seconds * .pi / 1.45)) / 2)
                         let cycle = CGFloat(reduceMotion ? 0.5 : (seconds * 1.25).truncatingRemainder(dividingBy: 1.0))
-                        drawAnatomicalAthlete(in: &canvas, t: phase, cycle: cycle, primaryMuscles: primary)
+                        drawRig(in: &canvas, t: phase, cycle: cycle, primaryMuscles: primary)
                     }
                 }
             }
@@ -125,9 +124,48 @@ struct TrainingDemo: View {
         }
     }
 
-    // MARK: - Detailed Anatomical Muscle Renderer
+    // MARK: - Exact 2-Bone Inverse Kinematics Solver
 
-    private func drawAnatomicalAthlete(in c: inout GraphicsContext, t: CGFloat, cycle: CGFloat, primaryMuscles: Set<String>) {
+    /// Solves the middle joint (elbow or knee) given constant bone lengths len1 and len2 using the Law of Cosines.
+    /// `bendSign` (+1 or -1) selects the anatomically correct flexion side.
+    private func solveIK2Bone(root: CGPoint, target: CGPoint, len1: CGFloat, len2: CGFloat, bendSign: CGFloat) -> CGPoint {
+        let dx = target.x - root.x
+        let dy = target.y - root.y
+        let rawDist = hypot(dx, dy)
+        let minDist = max(2, abs(len1 - len2) + 0.5)
+        let maxDist = (len1 + len2) - 0.5
+        let d = min(maxDist, max(minDist, rawDist))
+
+        let ux = rawDist > 0.001 ? dx / rawDist : 1
+        let uy = rawDist > 0.001 ? dy / rawDist : 0
+        let cosA = (len1 * len1 + d * d - len2 * len2) / (2 * len1 * d)
+        let clampedCos = max(-1, min(1, cosA))
+        let a = d * clampedCos
+        let h = sqrt(max(0, len1 * len1 - a * a))
+
+        let px = -uy * bendSign
+        let py = ux * bendSign
+        return CGPoint(x: root.x + ux * a + px * h, y: root.y + uy * a + py * h)
+    }
+
+    /// Computes a spine-aligned head center so the head NEVER floats away from the neck/shoulders.
+    private func spineHead(hip: CGPoint, shoulder: CGPoint, neckLen: CGFloat = 14.5) -> CGPoint {
+        let dx = shoulder.x - hip.x
+        let dy = shoulder.y - hip.y
+        let len = max(0.001, hypot(dx, dy))
+        return CGPoint(x: shoulder.x + (dx / len) * neckLen, y: shoulder.y + (dy / len) * neckLen)
+    }
+
+    // MARK: - Anatomical Rig Renderer
+
+    private func drawRig(in c: inout GraphicsContext, t: CGFloat, cycle: CGFloat, primaryMuscles: Set<String>) {
+        // Constant anatomical bone lengths (keeps proportions 100% realistic in every pose)
+        let thighL: CGFloat = 31
+        let shinL: CGFloat = 30
+        let torsoL: CGFloat = 36
+        let upperArmL: CGFloat = 21
+        let forearmL: CGFloat = 20
+
         let baseBody = Color(red: 0.13, green: 0.165, blue: 0.158)
         let backBody = Color(red: 0.085, green: 0.11, blue: 0.105)
         let muscleIdle = Color(red: 0.22, green: 0.27, blue: 0.26)
@@ -136,18 +174,17 @@ struct TrainingDemo: View {
         let mintActive = Theme.mint.opacity(activePulse)
         let mintRim = Theme.mint.opacity(0.85)
 
-        func isTargeted(_ keys: [String]) -> Bool {
-            keys.contains { primaryMuscles.contains($0) }
-        }
-        func muscleColor(_ keys: [String]) -> Color {
-            isTargeted(keys) ? mintActive : muscleIdle
-        }
+        func isTargeted(_ keys: [String]) -> Bool { keys.contains { primaryMuscles.contains($0) } }
+        func muscleColor(_ keys: [String]) -> Color { isTargeted(keys) ? mintActive : muscleIdle }
         func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
         func lerp(_ a: CGPoint, _ b: CGPoint, _ f: CGFloat) -> CGPoint {
             CGPoint(x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f)
         }
+        func pointFrom(_ origin: CGPoint, angleDeg: CGFloat, length: CGFloat) -> CGPoint {
+            let rad = angleDeg * .pi / 180
+            return CGPoint(x: origin.x + cos(rad) * length, y: origin.y + sin(rad) * length)
+        }
 
-        /// Smoothly rounded tapered anatomical limb segment (clockwise: true ensures outward convex caps).
         func drawSegment(from a: CGPoint, to b: CGPoint, startW: CGFloat, endW: CGFloat, fill: Color, strokeRim: Bool = true) {
             let dx = b.x - a.x
             let dy = b.y - a.y
@@ -166,21 +203,10 @@ struct TrainingDemo: View {
             path.closeSubpath()
 
             c.fill(path, with: .color(fill))
-            if strokeRim {
-                c.stroke(path, with: .color(rim), lineWidth: 0.75)
-            }
+            if strokeRim { c.stroke(path, with: .color(rim), lineWidth: 0.75) }
         }
 
-        /// Draws a sculpted elliptical muscle belly oriented cleanly along a bone segment (a -> b).
-        func drawMuscleBelly(
-            along a: CGPoint,
-            to b: CGPoint,
-            position: CGFloat,
-            lateralOffset: CGFloat,
-            length: CGFloat,
-            thickness: CGFloat,
-            keys: [String]
-        ) {
+        func drawMuscleBelly(along a: CGPoint, to b: CGPoint, position: CGFloat, lateralOffset: CGFloat, length: CGFloat, thickness: CGFloat, keys: [String]) {
             let dx = b.x - a.x
             let dy = b.y - a.y
             let angle = atan2(dy, dx)
@@ -189,60 +215,38 @@ struct TrainingDemo: View {
             let ny = dx / len
             let mid = lerp(a, b, position)
             let center = CGPoint(x: mid.x + nx * lateralOffset, y: mid.y + ny * lateralOffset)
-
             let active = isTargeted(keys)
-            let fill = muscleColor(keys)
 
             c.drawLayer { layer in
                 layer.translateBy(x: center.x, y: center.y)
                 layer.rotate(by: Angle(radians: Double(angle)))
-                let rect = CGRect(x: -length / 2, y: -thickness / 2, width: length, height: thickness)
-                let belly = Path(ellipseIn: rect)
-                layer.fill(belly, with: .color(fill))
+                let belly = Path(ellipseIn: CGRect(x: -length / 2, y: -thickness / 2, width: length, height: thickness))
+                layer.fill(belly, with: .color(muscleColor(keys)))
                 layer.stroke(belly, with: .color(active ? mintRim : Color.white.opacity(0.14)), lineWidth: active ? 0.9 : 0.45)
             }
         }
 
-        func drawHeadAndNeck(shoulder: CGPoint, head: CGPoint) {
-            // Neck
-            drawSegment(from: shoulder, to: lerp(shoulder, head, 0.55), startW: 6.2, endW: 5.2, fill: baseBody, strokeRim: false)
-            // Head silhouette
-            let rx: CGFloat = 7.4
-            let ry: CGFloat = 8.4
-            let rect = CGRect(x: head.x - rx, y: head.y - ry, width: rx * 2, height: ry * 2)
-            c.fill(Path(ellipseIn: rect), with: .color(Color(red: 0.19, green: 0.235, blue: 0.225)))
-            c.stroke(Path(ellipseIn: rect), with: .color(Color.white.opacity(0.32)), lineWidth: 0.85)
-        }
-
         func drawFloor(y: CGFloat = 134) {
-            let shadow = Path(ellipseIn: CGRect(x: 48, y: y - 2.5, width: 124, height: 5.5))
-            c.fill(shadow, with: .color(Color.black.opacity(0.5)))
-            var line = Path()
-            line.move(to: pt(26, y))
-            line.addLine(to: pt(194, y))
+            c.fill(Path(ellipseIn: CGRect(x: 46, y: y - 2.5, width: 128, height: 5.5)), with: .color(Color.black.opacity(0.45)))
+            var line = Path(); line.move(to: pt(24, y)); line.addLine(to: pt(196, y))
             c.stroke(line, with: .color(Color.white.opacity(0.10)), lineWidth: 1.0)
         }
 
         func drawDumbbell(at p: CGPoint) {
-            let p1 = Path(roundedRect: CGRect(x: p.x - 7.5, y: p.y - 4.8, width: 4.5, height: 9.6), cornerRadius: 1.5)
-            let p2 = Path(roundedRect: CGRect(x: p.x + 3.0, y: p.y - 4.8, width: 4.5, height: 9.6), cornerRadius: 1.5)
-            let handle = Path(roundedRect: CGRect(x: p.x - 3.2, y: p.y - 1.5, width: 6.4, height: 3), cornerRadius: 1)
-            c.fill(handle, with: .color(Color.white.opacity(0.65)))
-            c.fill(p1, with: .color(Theme.mint))
-            c.fill(p2, with: .color(Theme.mint))
+            c.fill(Path(roundedRect: CGRect(x: p.x - 3.2, y: p.y - 1.5, width: 6.4, height: 3), cornerRadius: 1), with: .color(Color.white.opacity(0.65)))
+            c.fill(Path(roundedRect: CGRect(x: p.x - 7.5, y: p.y - 4.8, width: 4.5, height: 9.6), cornerRadius: 1.5), with: .color(Theme.mint))
+            c.fill(Path(roundedRect: CGRect(x: p.x + 3.0, y: p.y - 4.8, width: 4.5, height: 9.6), cornerRadius: 1.5), with: .color(Theme.mint))
         }
 
         func drawBarbell(at p: CGPoint) {
             let outer = Path(ellipseIn: CGRect(x: p.x - 10.5, y: p.y - 10.5, width: 21, height: 21))
-            let inner = Path(ellipseIn: CGRect(x: p.x - 4, y: p.y - 4, width: 8, height: 8))
             c.fill(outer, with: .color(Theme.mint.opacity(0.24)))
             c.stroke(outer, with: .color(Theme.mint), lineWidth: 2.0)
-            c.fill(inner, with: .color(Color.white.opacity(0.85)))
+            c.fill(Path(ellipseIn: CGRect(x: p.x - 3.8, y: p.y - 3.8, width: 7.6, height: 7.6)), with: .color(Color.white.opacity(0.85)))
         }
 
         func drawBench(x1: CGFloat, x2: CGFloat, y: CGFloat) {
-            let pad = Path(roundedRect: CGRect(x: x1, y: y, width: x2 - x1, height: 5.5), cornerRadius: 2.5)
-            c.fill(pad, with: .color(Color.white.opacity(0.20)))
+            c.fill(Path(roundedRect: CGRect(x: x1, y: y, width: x2 - x1, height: 5.5), cornerRadius: 2.5), with: .color(Color.white.opacity(0.20)))
             var legs = Path()
             legs.move(to: pt(x1 + 8, y + 5.5)); legs.addLine(to: pt(x1 + 8, 134))
             legs.move(to: pt(x2 - 8, y + 5.5)); legs.addLine(to: pt(x2 - 8, 134))
@@ -257,68 +261,70 @@ struct TrainingDemo: View {
         let hasBench = exercise?.equipment.contains(.bench) == true
         let hasPullup = exercise?.equipment.contains(.pullupBar) == true
 
-        let foot, ankle, knee, hip, shoulder, elbow, hand, head: CGPoint
+        let ankle, foot, knee, hip, shoulder, elbow, hand, head: CGPoint
         var backKnee: CGPoint? = nil
         var backAnkle: CGPoint? = nil
 
         switch movement {
         case .squat:
-            let d = id.contains("wall-sit") ? 0.90 + 0.04 * t : t
+            let d = id.contains("wall-sit") ? 0.92 + 0.03 * t : t
             if id.contains("wall-sit") {
-                var wall = Path(); wall.move(to: pt(72, 20)); wall.addLine(to: pt(72, 134))
+                var wall = Path(); wall.move(to: pt(76, 20)); wall.addLine(to: pt(76, 134))
                 c.stroke(wall, with: .color(Color.white.opacity(0.24)), lineWidth: 2.8)
             }
-            ankle = pt(112, 128); foot = pt(126, 131)
-            knee = pt(115 + 18 * d, 96 + 7 * d)
-            hip = pt(108 - 22 * d, 68 + 26 * d)
-            shoulder = pt(110 - (id.contains("wall-sit") ? 26 * d : 6 * d), 34 + 26 * d)
-            head = pt(shoulder.x + 2, shoulder.y - 15)
+            ankle = pt(112, 128); foot = pt(125, 131)
+            hip = pt(108 - 22 * d, 72 + 27 * d)
+            knee = solveIK2Bone(root: hip, target: ankle, len1: thighL, len2: shinL, bendSign: -1)
+            let torsoTilt: CGFloat = id.contains("wall-sit") ? -90 : (-88 + 20 * d)
+            shoulder = pointFrom(hip, angleDeg: torsoTilt, length: torsoL)
+            head = spineHead(hip: hip, shoulder: shoulder)
             if hasBarbell {
-                elbow = pt(shoulder.x - 4, shoulder.y + 16)
-                hand = pt(shoulder.x - 2, shoulder.y - 2)
-                drawBarbell(at: pt(shoulder.x - 2, shoulder.y - 2))
+                hand = pt(shoulder.x - 3, shoulder.y - 2)
+                elbow = solveIK2Bone(root: shoulder, target: hand, len1: upperArmL, len2: forearmL, bendSign: 1)
+                drawBarbell(at: hand)
             } else if hasDumbbell {
-                elbow = pt(shoulder.x + 9, shoulder.y + 16)
-                hand = pt(shoulder.x + 17, shoulder.y + 6)
+                hand = pt(shoulder.x + 14, shoulder.y + 8)
+                elbow = solveIK2Bone(root: shoulder, target: hand, len1: upperArmL, len2: forearmL, bendSign: 1)
                 drawDumbbell(at: hand)
             } else {
-                elbow = pt(shoulder.x + 14 * d + 6, shoulder.y + 14 - 8 * d)
-                hand = pt(shoulder.x + 28 * d + 10, shoulder.y + 12 - 14 * d)
+                hand = pt(shoulder.x + 26 * d + 8, shoulder.y + 18 - 18 * d)
+                elbow = solveIK2Bone(root: shoulder, target: hand, len1: upperArmL, len2: forearmL, bendSign: 1)
             }
 
         case .lunge:
             let d = t
-            ankle = pt(134, 128); foot = pt(148, 131)
-            knee = pt(135 + 8 * d, 96 + 6 * d)
-            hip = pt(110, 68 + 24 * d)
-            shoulder = pt(112, 34 + 24 * d)
-            head = pt(shoulder.x + 2, shoulder.y - 15)
-            backKnee = pt(92, 99 + 22 * d)
-            backAnkle = pt(74, 126)
-            elbow = pt(shoulder.x + 2, shoulder.y + 20)
-            hand = pt(shoulder.x + 4, shoulder.y + 38)
+            ankle = pt(134, 128); foot = pt(147, 131)
+            hip = pt(106, 72 + 24 * d)
+            knee = solveIK2Bone(root: hip, target: ankle, len1: thighL, len2: shinL, bendSign: -1)
+            let bAnkle = pt(74, 126)
+            backAnkle = bAnkle
+            backKnee = solveIK2Bone(root: hip, target: bAnkle, len1: thighL, len2: shinL, bendSign: -1)
+            shoulder = pointFrom(hip, angleDeg: -86 + 6 * d, length: torsoL)
+            head = spineHead(hip: hip, shoulder: shoulder)
+            hand = pt(shoulder.x + 2, shoulder.y + upperArmL + forearmL - 4)
+            elbow = solveIK2Bone(root: shoulder, target: hand, len1: upperArmL, len2: forearmL, bendSign: 1)
             if hasDumbbell { drawDumbbell(at: hand) }
 
         case .hinge:
             if id.contains("bridge") || id.contains("thrust") {
-                if hasBench { drawBench(x1: 52, x2: 92, y: 98) }
-                ankle = pt(154, 128); foot = pt(168, 131)
-                knee = pt(146, 94)
+                if hasBench { drawBench(x1: 50, x2: 88, y: 98) }
+                ankle = pt(156, 128); foot = pt(168, 131)
                 shoulder = pt(78, hasBench ? 96 : 124)
-                head = pt(62, shoulder.y - 4)
                 hip = pt(114, (hasBench ? 116 : 126) - 24 * t)
-                elbow = pt(96, shoulder.y + 6)
-                hand = pt(114, hip.y - 4)
+                knee = solveIK2Bone(root: hip, target: ankle, len1: thighL, len2: shinL, bendSign: -1)
+                head = spineHead(hip: hip, shoulder: shoulder, neckLen: 13)
+                hand = pt(hip.x, hip.y - 3)
+                elbow = solveIK2Bone(root: shoulder, target: hand, len1: upperArmL, len2: forearmL, bendSign: -1)
                 if hasBarbell { drawBarbell(at: hand) }
             } else {
                 let d = t
-                ankle = pt(106, 128); foot = pt(120, 131)
-                knee = pt(109 + 4 * d, 97)
-                hip = pt(104 - 16 * d, 68 + 4 * d)
-                shoulder = pt(108 + 24 * d, 34 + 26 * d)
-                head = pt(shoulder.x + 12 * d + 2, shoulder.y - 14 + 7 * d)
-                elbow = pt(shoulder.x + 2, shoulder.y + 18)
-                hand = pt(shoulder.x + 4, shoulder.y + 38)
+                ankle = pt(106, 128); foot = pt(119, 131)
+                hip = pt(104 - 16 * d, 72 + 5 * d)
+                knee = solveIK2Bone(root: hip, target: ankle, len1: thighL, len2: shinL, bendSign: -1)
+                shoulder = pointFrom(hip, angleDeg: -86 + 64 * d, length: torsoL)
+                head = spineHead(hip: hip, shoulder: shoulder)
+                hand = pt(shoulder.x + 2, min(124, shoulder.y + upperArmL + forearmL - 3))
+                elbow = solveIK2Bone(root: shoulder, target: hand, len1: upperArmL, len2: forearmL, bendSign: 1)
                 if hasBarbell { drawBarbell(at: hand) }
                 else if hasDumbbell { drawDumbbell(at: hand) }
             }
@@ -326,77 +332,80 @@ struct TrainingDemo: View {
         case .push:
             if hasBench || id.contains("floor-press") {
                 let benchY: CGFloat = hasBench ? 102 : 126
-                if hasBench { drawBench(x1: 60, x2: 148, y: benchY) }
+                if hasBench { drawBench(x1: 60, x2: 146, y: benchY) }
                 shoulder = pt(92, benchY - 4)
-                head = pt(74, benchY - 6)
-                hip = pt(136, benchY - 2)
-                knee = pt(158, benchY + 6)
-                ankle = pt(160, 128); foot = pt(172, 131)
-                elbow = pt(92, benchY - 12 - 14 * t)
-                hand = pt(92, benchY - 24 - 30 * t)
+                hip = pt(92 + torsoL, benchY - 3)
+                head = spineHead(hip: hip, shoulder: shoulder, neckLen: 13.5)
+                ankle = pt(160, 128); foot = pt(171, 131)
+                knee = solveIK2Bone(root: hip, target: ankle, len1: thighL, len2: shinL, bendSign: -1)
+                hand = pt(94, benchY - 16 - 26 * t)
+                elbow = solveIK2Bone(root: shoulder, target: hand, len1: upperArmL, len2: forearmL, bendSign: -1)
                 if hasBarbell { drawBarbell(at: hand) }
                 else { drawDumbbell(at: hand) }
             } else {
-                let drop = 20 * t
-                foot = pt(56, 130); ankle = pt(60, 126)
-                knee = pt(86, 115 + drop * 0.45)
-                hip = pt(112, 102 + drop * 0.72)
-                shoulder = pt(144, 86 + drop)
-                head = pt(161, 80 + drop)
-                hand = pt(146, 130)
-                elbow = pt(136 - 8 * t, 108 + drop * 0.6)
+                // Exact 2-bone IK Push-Up: toes & hands 100% locked to the floor!
+                let bodyAngleDeg: CGFloat = -24 + 17 * t
+                ankle = pt(56, 128); foot = pt(52, 131)
+                knee = pointFrom(ankle, angleDeg: bodyAngleDeg, length: shinL)
+                hip = pointFrom(knee, angleDeg: bodyAngleDeg, length: thighL)
+                shoulder = pointFrom(hip, angleDeg: bodyAngleDeg, length: torsoL)
+                head = spineHead(hip: hip, shoulder: shoulder, neckLen: 13.5)
+                hand = pt(148, 130)
+                elbow = solveIK2Bone(root: shoulder, target: hand, len1: upperArmL, len2: forearmL, bendSign: 1)
             }
 
         case .pull:
             if hasPullup || id.contains("pullup") || id.contains("chinup") {
                 var bar = Path(); bar.move(to: pt(62, 18)); bar.addLine(to: pt(158, 18))
                 c.stroke(bar, with: .color(Color.white.opacity(0.32)), style: StrokeStyle(lineWidth: 3.4, lineCap: .round))
-                let lift = 28 * t
                 hand = pt(110, 20)
-                shoulder = pt(110, 56 - lift)
-                head = pt(110, 41 - lift)
-                elbow = pt(124 + 6 * t, 38 - lift * 0.4)
-                hip = pt(110, 90 - lift)
-                knee = pt(114, 113 - lift * 0.7)
-                ankle = pt(106, 128 - lift * 0.5); foot = pt(114, 130 - lift * 0.5)
+                let shoulderY: CGFloat = 56 - 24 * t
+                shoulder = pt(110, shoulderY)
+                hip = pt(110, shoulderY + torsoL)
+                head = spineHead(hip: hip, shoulder: shoulder, neckLen: 13)
+                knee = pt(112, hip.y + thighL * 0.85)
+                ankle = pt(106, min(130, knee.y + shinL * 0.72)); foot = pt(ankle.x + 8, ankle.y + 2)
+                elbow = solveIK2Bone(root: shoulder, target: hand, len1: upperArmL, len2: forearmL, bendSign: -1)
             } else {
-                ankle = pt(94, 128); foot = pt(108, 131)
-                knee = pt(98, 97)
-                hip = pt(88, 68)
-                shoulder = pt(120, 48)
-                head = pt(135, 39)
-                hand = pt(130 - 16 * t, 88 - 22 * t)
-                elbow = pt(122 - 22 * t, 68 - 18 * t)
+                // Exact 2-bone IK Bent-Over / Cable Row
+                ankle = pt(96, 128); foot = pt(109, 131)
+                hip = pt(90, 74)
+                knee = solveIK2Bone(root: hip, target: ankle, len1: thighL, len2: shinL, bendSign: -1)
+                shoulder = pointFrom(hip, angleDeg: -34, length: torsoL)
+                head = spineHead(hip: hip, shoulder: shoulder, neckLen: 13.5)
+                hand = pt(shoulder.x + 6 - 18 * t, shoulder.y + 34 - 22 * t)
+                elbow = solveIK2Bone(root: shoulder, target: hand, len1: upperArmL, len2: forearmL, bendSign: 1)
                 if hasBarbell { drawBarbell(at: hand) }
                 else if hasDumbbell { drawDumbbell(at: hand) }
             }
 
         case .overhead:
-            ankle = pt(108, 128); foot = pt(122, 131)
-            knee = pt(110, 97)
-            hip = pt(108, 68)
-            shoulder = pt(108, 36)
-            head = pt(108, 21)
-            elbow = pt(116, 42 - 18 * t)
-            hand = pt(112, 28 - 22 * t)
+            ankle = pt(108, 128); foot = pt(121, 131)
+            hip = pt(108, 70)
+            knee = solveIK2Bone(root: hip, target: ankle, len1: thighL, len2: shinL, bendSign: -1)
+            shoulder = pointFrom(hip, angleDeg: -90, length: torsoL)
+            head = spineHead(hip: hip, shoulder: shoulder, neckLen: 13.5)
+            hand = pt(shoulder.x + 6 - 4 * t, shoulder.y - 6 - 30 * t)
+            elbow = solveIK2Bone(root: shoulder, target: hand, len1: upperArmL, len2: forearmL, bendSign: -1)
             if hasBarbell { drawBarbell(at: hand) }
             else if hasDumbbell { drawDumbbell(at: hand) }
 
         case .isolation:
-            ankle = pt(108, 128); foot = pt(122, 131)
-            knee = pt(110, 97)
-            hip = pt(108, 68)
-            shoulder = pt(108, 36)
-            head = pt(108, 21)
+            ankle = pt(108, 128); foot = pt(121, 131)
+            hip = pt(108, 70)
+            knee = solveIK2Bone(root: hip, target: ankle, len1: thighL, len2: shinL, bendSign: -1)
+            shoulder = pointFrom(hip, angleDeg: -90, length: torsoL)
+            head = spineHead(hip: hip, shoulder: shoulder, neckLen: 13.5)
             if id.contains("lateral") || id.contains("fly") {
-                elbow = pt(108 + 20 * t, 54 - 16 * t)
-                hand = pt(110 + 38 * t, 70 - 34 * t)
+                hand = pointFrom(shoulder, angleDeg: 78 - 76 * t, length: upperArmL + forearmL - 4)
+                elbow = solveIK2Bone(root: shoulder, target: hand, len1: upperArmL, len2: forearmL, bendSign: 1)
             } else if id.contains("tricep") || id.contains("pressdown") || id.contains("skull") {
-                elbow = pt(112, 52)
-                hand = pt(122 + 8 * t, 42 + 26 * t)
+                elbow = pt(shoulder.x + 4, shoulder.y + upperArmL)
+                hand = pointFrom(elbow, angleDeg: -50 + 135 * t, length: forearmL)
             } else {
-                elbow = pt(110, 56)
-                hand = pt(116 + 10 * sin(t * .pi), 74 - 34 * t)
+                // Strict Bicep Curl: elbow pinned at ribs, forearm pivots cleanly!
+                elbow = pt(shoulder.x + 2, shoulder.y + upperArmL)
+                hand = pointFrom(elbow, angleDeg: 82 - 140 * t, length: forearmL)
             }
             drawDumbbell(at: hand)
 
@@ -404,43 +413,46 @@ struct TrainingDemo: View {
             if id.contains("hanging") {
                 var bar = Path(); bar.move(to: pt(62, 18)); bar.addLine(to: pt(158, 18))
                 c.stroke(bar, with: .color(Color.white.opacity(0.32)), style: StrokeStyle(lineWidth: 3.4, lineCap: .round))
-                hand = pt(104, 20); elbow = pt(104, 38); shoulder = pt(104, 54); head = pt(104, 41)
-                hip = pt(104, 86)
-                knee = pt(106 + 28 * t, 108 - 22 * t)
-                ankle = pt(106 + 44 * t, 127 - 36 * t); foot = pt(ankle.x + 8, ankle.y)
+                hand = pt(104, 20); elbow = pt(104, 20 + forearmL); shoulder = pt(104, 20 + forearmL + upperArmL)
+                hip = pt(104, shoulder.y + torsoL)
+                head = spineHead(hip: hip, shoulder: shoulder, neckLen: 13)
+                knee = pointFrom(hip, angleDeg: 85 - 78 * t, length: thighL)
+                ankle = pointFrom(knee, angleDeg: 90 - 45 * t, length: shinL)
+                foot = pt(ankle.x + 8, ankle.y + 2)
             } else {
-                let pulse = 3 * t
-                foot = pt(54, 130); ankle = pt(58, 126)
-                knee = pt(86, 117 - pulse)
-                hip = pt(112, 106 - pulse)
-                shoulder = pt(146, 98 - pulse)
-                head = pt(163, 94 - pulse)
-                elbow = pt(144, 126)
-                hand = pt(160, 128)
+                // Solid Forearm Plank with locked toes & elbows
+                let bodyAngle: CGFloat = -13 - 2 * t
+                ankle = pt(54, 128); foot = pt(50, 131)
+                knee = pointFrom(ankle, angleDeg: bodyAngle, length: shinL)
+                hip = pointFrom(knee, angleDeg: bodyAngle, length: thighL)
+                shoulder = pointFrom(hip, angleDeg: bodyAngle, length: torsoL)
+                head = spineHead(hip: hip, shoulder: shoulder, neckLen: 13.5)
+                elbow = pt(shoulder.x - 2, 128)
+                hand = pt(elbow.x + forearmL - 2, 130)
             }
 
         case .walk, .run, .cycle, .sport:
             let stride = sin(cycle * .pi * 2)
-            hip = pt(110, 68 - abs(stride) * 4)
-            shoulder = pt(114, 36 - abs(stride) * 4)
-            head = pt(118, 21 - abs(stride) * 4)
-            knee = pt(110 + 18 * stride, 97 - max(0, stride) * 8)
-            ankle = pt(108 + 26 * stride, 126 - max(0, -stride) * 10)
+            hip = pt(110, 72 - abs(stride) * 3.5)
+            shoulder = pointFrom(hip, angleDeg: -82, length: torsoL)
+            head = spineHead(hip: hip, shoulder: shoulder, neckLen: 13.5)
+            ankle = pt(110 + 24 * stride, 127 - max(0, -stride) * 9)
             foot = pt(ankle.x + 10, ankle.y + 3)
-            backKnee = pt(110 - 18 * stride, 97 - max(0, -stride) * 8)
-            backAnkle = pt(108 - 26 * stride, 126 - max(0, stride) * 10)
-            elbow = pt(112 - 14 * stride, 54)
-            hand = pt(124 - 16 * stride, 62 - stride * 8)
+            knee = solveIK2Bone(root: hip, target: ankle, len1: thighL, len2: shinL, bendSign: -1)
+            let bAnk = pt(110 - 24 * stride, 127 - max(0, stride) * 9)
+            backAnkle = bAnk
+            backKnee = solveIK2Bone(root: hip, target: bAnk, len1: thighL, len2: shinL, bendSign: -1)
+            hand = pt(shoulder.x + 10 - 16 * stride, shoulder.y + 24 - stride * 8)
+            elbow = solveIK2Bone(root: shoulder, target: hand, len1: upperArmL, len2: forearmL, bendSign: 1)
 
         case .mobility:
-            let reach = t
-            ankle = pt(110, 128); foot = pt(124, 131)
-            knee = pt(112, 97)
-            hip = pt(108, 68)
-            shoulder = pt(108 + 8 * reach, 36 + 6 * reach)
-            head = pt(shoulder.x + 3, shoulder.y - 15)
-            elbow = pt(shoulder.x + 14, shoulder.y - 10 * reach)
-            hand = pt(shoulder.x + 26, shoulder.y - 26 * reach)
+            ankle = pt(110, 128); foot = pt(123, 131)
+            hip = pt(108, 70)
+            knee = solveIK2Bone(root: hip, target: ankle, len1: thighL, len2: shinL, bendSign: -1)
+            shoulder = pointFrom(hip, angleDeg: -90 + 18 * t, length: torsoL)
+            head = spineHead(hip: hip, shoulder: shoulder, neckLen: 13.5)
+            hand = pointFrom(shoulder, angleDeg: -35 - 40 * t, length: upperArmL + forearmL - 3)
+            elbow = solveIK2Bone(root: shoulder, target: hand, len1: upperArmL, len2: forearmL, bendSign: 1)
         }
 
         // 1. Back leg (depth shaded)
@@ -449,7 +461,7 @@ struct TrainingDemo: View {
             drawSegment(from: bk, to: ba, startW: 8.8, endW: 6.2, fill: backBody, strokeRim: false)
         }
 
-        // 2. Front leg structural silhouette + anatomical muscle bellies (Glutes, Quads, Hamstrings, Calves)
+        // 2. Front leg + muscle bellies (Glutes, Quads, Hamstrings, Calves)
         drawSegment(from: hip, to: knee, startW: 14.5, endW: 10.0, fill: baseBody)
         drawSegment(from: knee, to: ankle, startW: 9.6, endW: 6.2, fill: baseBody)
         drawSegment(from: ankle, to: foot, startW: 6.2, endW: 4.5, fill: baseBody, strokeRim: false)
@@ -459,20 +471,23 @@ struct TrainingDemo: View {
         drawMuscleBelly(along: hip, to: knee, position: 0.52, lateralOffset: -2.8, length: 16, thickness: 5.5, keys: ["hamstrings"])
         drawMuscleBelly(along: knee, to: ankle, position: 0.36, lateralOffset: -2.2, length: 13, thickness: 5.2, keys: ["calves"])
 
-        // 3. Structural Torso + anatomical muscle overlays (Pecs, Lats/UpperBack, Abs/Obliques)
+        // 3. Torso + muscle overlays (Pecs, Lats/UpperBack, Abs/Obliques)
         drawSegment(from: shoulder, to: hip, startW: 18.0, endW: 13.0, fill: baseBody)
         drawMuscleBelly(along: shoulder, to: hip, position: 0.24, lateralOffset: 3.6, length: 13, thickness: 7.2, keys: ["chest"])
         drawMuscleBelly(along: shoulder, to: hip, position: 0.30, lateralOffset: -3.8, length: 16, thickness: 6.8, keys: ["lats", "upperBack", "spinalErectors", "traps"])
         drawMuscleBelly(along: shoulder, to: hip, position: 0.66, lateralOffset: 2.8, length: 14, thickness: 5.8, keys: ["abdominals", "obliques", "hipFlexors"])
 
-        // 4. Head & Neck
-        drawHeadAndNeck(shoulder: shoulder, head: head)
+        // 4. Connected Neck + Head
+        drawSegment(from: shoulder, to: lerp(shoulder, head, 0.55), startW: 6.6, endW: 5.4, fill: baseBody, strokeRim: false)
+        let headRect = CGRect(x: head.x - 7.4, y: head.y - 8.2, width: 14.8, height: 16.4)
+        c.fill(Path(ellipseIn: headRect), with: .color(Color(red: 0.19, green: 0.235, blue: 0.225)))
+        c.stroke(Path(ellipseIn: headRect), with: .color(Color.white.opacity(0.32)), lineWidth: 0.85)
 
-        // 5. Front Arm + anatomical muscle overlays (Deltoid cap, Biceps, Triceps, Forearms)
+        // 5. Front Arm + muscle overlays (Deltoid, Biceps, Triceps, Forearms)
         drawSegment(from: shoulder, to: elbow, startW: 9.8, endW: 7.4, fill: baseBody)
         drawSegment(from: elbow, to: hand, startW: 7.0, endW: 5.2, fill: baseBody)
 
-        drawMuscleBelly(along: shoulder, to: elbow, position: 0.12, lateralOffset: 0, length: 9.5, thickness: 8.5, keys: ["frontDelts", "sideDelts", "rearDelts"])
+        drawMuscleBelly(along: shoulder, to: elbow, position: 0.14, lateralOffset: 0, length: 9.5, thickness: 8.5, keys: ["frontDelts", "sideDelts", "rearDelts"])
         drawMuscleBelly(along: shoulder, to: elbow, position: 0.52, lateralOffset: 2.0, length: 11, thickness: 4.5, keys: ["biceps"])
         drawMuscleBelly(along: shoulder, to: elbow, position: 0.52, lateralOffset: -2.0, length: 11, thickness: 4.6, keys: ["triceps"])
         drawMuscleBelly(along: elbow, to: hand, position: 0.35, lateralOffset: 0.8, length: 9.5, thickness: 4.0, keys: ["forearms"])

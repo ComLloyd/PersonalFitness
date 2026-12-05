@@ -284,7 +284,7 @@ struct ActivityReports: View {
             let matches = session.sets.contains { set in
                 guard let ex = store.data.training.exercise(id: set.exerciseID) else { return false }
                 switch goal {
-                case .strength, .muscle: return ex.movement.isStrength
+                case .strength, .muscle, .fatLoss: return ex.movement.isStrength || ex.movement.isEndurance
                 case .running: return ex.movement == .run
                 case .walking: return ex.movement == .walk
                 case .cycling: return ex.movement == .cycle

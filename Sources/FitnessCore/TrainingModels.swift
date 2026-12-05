@@ -1,9 +1,9 @@
 import Foundation
 
-public enum TrainingGoal: String, CaseIterable, Codable {
-    case strength = "Strength", muscle = "Muscle development", endurance = "Endurance"
-    case running = "Running", walking = "Walking", cycling = "Cycling", mobility = "Mobility"
-    case bodyweight = "Bodyweight training", general = "General fitness"
+public enum TrainingGoal: String, CaseIterable, Codable, Sendable {
+    case strength = "Strength", muscle = "Muscle development", fatLoss = "Fat loss & conditioning"
+    case endurance = "Endurance", running = "Running", walking = "Walking", cycling = "Cycling"
+    case mobility = "Mobility", bodyweight = "Bodyweight training", general = "General fitness"
 }
 
 public enum TrainingMovement: String, CaseIterable, Codable {

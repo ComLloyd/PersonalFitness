@@ -22,6 +22,7 @@ enum OnboardingInterpreter {
         func has(_ words: [String]) -> Bool { words.contains { q.contains($0) } }
 
         if has(["strength", "stronger", "lift", "power", "heavy"]) { out.goals[.strength] = 3; out.tags.append("Strength") }
+        if has(["fat loss", "lose fat", "weight loss", "cut", "shred", "lean", "burn fat", "recomp"]) { out.goals[.fatLoss] = 3; out.tags.append("Fat Loss") }
         if has(["muscle", "hypertrophy", "tone", "build size", "bulk", "upper body"]) { out.goals[.muscle] = 3; out.tags.append("Muscle") }
         if has(["run", "5k", "10k", "jog", "marathon", "sprint"]) { out.goals[.running] = 3; out.tags.append("Running") }
         if has(["walk", "steps", "daily walk"]) { out.goals[.walking] = 2; out.tags.append("Walking") }
@@ -919,6 +920,7 @@ struct OnboardingView: View {
         switch goal {
         case .strength: return "dumbbell.fill"
         case .muscle: return "figure.strengthtraining.traditional"
+        case .fatLoss: return "flame.fill"
         case .endurance: return "heart.circle.fill"
         case .running: return "figure.run"
         case .walking: return "figure.walk"

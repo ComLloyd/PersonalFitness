@@ -196,6 +196,7 @@ public extension TrainingState {
         switch primary {
         case .strength: name = objectives.count > 1 ? "Strength & Conditioning" : "Progressive Strength"
         case .muscle: name = "Hypertrophy & Balance"
+        case .fatLoss: name = "Fat Loss & Metabolic Conditioning"
         case .running: name = "Running Endurance"
         case .walking: name = "Daily Walking Base"
         case .cycling: name = "Cycling Conditioning"
@@ -227,6 +228,7 @@ public extension TrainingState {
             switch primary {
             case .strength: return "Double-progression loading: add reps cleanly, then increase load by ~2.5% with automatic fatigue back-off."
             case .muscle: return "Controlled hypertrophy volume: build across 8–12 rep sets with balanced push, pull, and lower-body rotation."
+            case .fatLoss: return "Metabolic strength + conditioning: preserve lean muscle with compound lifts paired with high-output conditioning finishers."
             case .running, .walking, .cycling, .endurance: return "Gradual aerobic base build: extend comfortable duration ~5% after easy sessions and back off after high strain."
             case .mobility: return "Consistent low-strain joint range practice with daily recovery preservation."
             case .bodyweight: return "Leverage and repetition mastery across full-body calisthenics patterns."
@@ -239,6 +241,7 @@ public extension TrainingState {
                 switch g {
                 case .strength: list.append("Build measurable multi-joint strength")
                 case .muscle: list.append("Increase balanced muscular volume")
+                case .fatLoss: list.append("Burn energy while preserving lean muscle")
                 case .running: list.append("Improve comfortable running stamina")
                 case .walking: list.append("Strengthen daily aerobic walking base")
                 case .cycling: list.append("Build steady cycling endurance")
