@@ -142,25 +142,7 @@ struct JournalRoot: View {
         } message: {
             Text(store.issue ?? "")
         }
-        .task {
-            if FreshStartManager.shouldOfferOneTimeReset(hasLegacyData: store.hasLegacyPreV3Data) {
-                showingFreshStart = true
-            }
-            if let uid = account.currentUserID, store.activeAccountID != uid {
-                store.open(accountID: uid)
-            }
-            await account.refreshSessionIfNeeded()
-            store.refreshPlan()
-            #if HEALTHKIT
-            if UserDefaults.standard.bool(forKey: "personalFitness.healthKitAuthorized") {
-                if let imported = try? await ActivityHealthKit.sync() {
-                    store.update { data in
-                        data.activity.apply(imported)
-                    }
-                }
-            }
-            #endif
-        }
+        .task { await bootstrap() }
         .onChange(of: account.currentUserID) { _, newUID in
             if let newUID {
                 store.open(accountID: newUID)
@@ -198,6 +180,28 @@ struct JournalRoot: View {
         }
         .task(id: WorkoutPresentation(store.data)) { await WorkoutServices.sync(WorkoutPresentation(store.data)) }
         .task(id: ReminderSchedule(store.data)) { await ReminderService.sync(ReminderSchedule(store.data)) }
+    }
+
+    @MainActor
+    private func bootstrap() async {
+        if FreshStartManager.shouldOfferOneTimeReset(hasLegacyData: store.hasLegacyPreV3Data) {
+            showingFreshStart = true
+        }
+        if let uid = account.currentUserID, store.activeAccountID != uid {
+            store.open(accountID: uid)
+        }
+        await account.refreshSessionIfNeeded()
+        store.refreshPlan()
+        #if HEALTHKIT
+        if UserDefaults.standard.bool(forKey: "personalFitness.healthKitAuthorized") {
+            if let imported = try? await ActivityHealthKit.sync() {
+                store.update { data in
+                    let training = data.training
+                    _ = imported.apply(to: &data.activity, training: training)
+                }
+            }
+        }
+        #endif
     }
 }
 
