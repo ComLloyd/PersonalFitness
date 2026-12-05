@@ -149,9 +149,7 @@ final class JournalUITests: XCTestCase {
                 prepShot.name = "GuidedPrepare-simulator"
                 prepShot.lifetime = .keepAlways
                 add(prepShot)
-                if beginNow.exists && beginNow.isHittable {
-                    beginNow.tap()
-                }
+                // Let the 5-second guided prepare countdown auto-transition cleanly into Active
             }
 
             let confirmBtn = app.buttons.containing(NSPredicate(format: "label CONTAINS[c] %@", "Confirm")).firstMatch
