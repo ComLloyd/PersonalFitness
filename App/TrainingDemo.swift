@@ -166,9 +166,9 @@ struct TrainingDemo: View {
             var path = Path()
             path.move(to: CGPoint(x: a.x + nx * sR, y: a.y + ny * sR))
             path.addLine(to: CGPoint(x: b.x + nx * eR, y: b.y + ny * eR))
-            path.addArc(center: b, radius: eR, startAngle: Angle(radians: atan2(ny, nx)), endAngle: Angle(radians: atan2(-ny, -nx)), clockwise: false)
+            path.addArc(center: b, radius: eR, startAngle: Angle(radians: atan2(ny, nx)), endAngle: Angle(radians: atan2(-ny, -nx)), clockwise: true)
             path.addLine(to: CGPoint(x: a.x - nx * sR, y: a.y - ny * sR))
-            path.addArc(center: a, radius: sR, startAngle: Angle(radians: atan2(-ny, -nx)), endAngle: Angle(radians: atan2(ny, nx)), clockwise: false)
+            path.addArc(center: a, radius: sR, startAngle: Angle(radians: atan2(-ny, -nx)), endAngle: Angle(radians: atan2(ny, nx)), clockwise: true)
             path.closeSubpath()
 
             c.fill(path, with: .color(fill))
