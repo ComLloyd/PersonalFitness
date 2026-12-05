@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import FitnessCore
 #if canImport(FoundationModels)
 import FoundationModels
 #endif
