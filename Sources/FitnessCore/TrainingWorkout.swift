@@ -274,4 +274,83 @@ public extension TrainingState {
         case .distanceTime: return set.meters > (prior.map(\.meters).max() ?? set.meters)
         }
     }
+
+    // MARK: - Saved Routines ("My Routines")
+
+    @discardableResult
+    mutating func saveRoutine(title: String, exerciseIDs: [String], now: Date = Date()) -> SavedRoutine? {
+        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let valid = exerciseIDs.filter { exercise(id: $0) != nil }
+        guard !cleanTitle.isEmpty, !valid.isEmpty else { return nil }
+        if let idx = savedRoutines.firstIndex(where: { $0.title.caseInsensitiveCompare(cleanTitle) == .orderedSame }) {
+            savedRoutines[idx].exerciseIDs = valid
+            return savedRoutines[idx]
+        }
+        let routine = SavedRoutine(title: cleanTitle, exerciseIDs: valid, createdAt: now)
+        savedRoutines.insert(routine, at: 0)
+        return routine
+    }
+
+    mutating func deleteRoutine(id: UUID) {
+        savedRoutines.removeAll { $0.id == id }
+    }
+
+    @discardableResult
+    mutating func startRoutine(
+        _ routine: SavedRoutine,
+        preset: LiveIntensityPreset = .normal,
+        forceReplaceActive: Bool = false,
+        now: Date = Date()
+    ) -> Bool {
+        if active != nil {
+            if forceReplaceActive || isStaleActive(asOf: now) {
+                active = nil
+            } else {
+                return false
+            }
+        }
+        let items = routine.exerciseIDs.compactMap { id -> TrainingPrescription? in
+            guard let ex = exercise(id: id) else { return nil }
+            let base = prescription(for: ex, goal: .muscle, easy: preset == .lighter, minutes: profile.maxMinutes, now: now)
+            return scalePrescription(base, preset: preset)
+        }
+        guard !items.isEmpty else { return false }
+        active = TrainingWorkout(title: routine.title, startedAt: now, planDate: nil, items: items, sets: [])
+        return true
+    }
+
+    // MARK: - Exercise Analytics (Epley 1RM & History)
+
+    /// Epley estimated 1-Rep Max in kg for a loaded exercise across recorded history.
+    func estimatedOneRepMaxKg(for exerciseID: String) -> Double? {
+        let sets = history.flatMap(\.sets).filter { $0.exerciseID == exerciseID && $0.kg > 0 && $0.reps > 0 }
+        guard !sets.isEmpty else { return nil }
+        return sets.map { s in
+            s.reps == 1 ? s.kg : s.kg * (1.0 + Double(min(15, s.reps)) / 30.0)
+        }.max()
+    }
+
+    /// Best single set for an exercise across recorded history.
+    func bestSet(for exerciseID: String) -> TrainingSet? {
+        guard let ex = exercise(id: exerciseID) else { return nil }
+        let sets = history.flatMap(\.sets).filter { $0.exerciseID == exerciseID }
+        switch ex.tracking {
+        case .loadReps: return sets.max { ($0.kg * Double(max(1, $0.reps))) < ($1.kg * Double(max(1, $1.reps))) }
+        case .reps: return sets.max { $0.reps < $1.reps }
+        case .time: return sets.max { $0.seconds < $1.seconds }
+        case .distanceTime: return sets.max { $0.meters < $1.meters }
+        }
+    }
+
+    /// Most recent sessions containing a given exercise.
+    func recentExerciseHistory(for exerciseID: String, limit: Int = 4) -> [(date: Date, sets: [TrainingSet])] {
+        history
+            .sorted { $0.startedAt > $1.startedAt }
+            .compactMap { session in
+                let matched = session.sets.filter { $0.exerciseID == exerciseID }
+                return matched.isEmpty ? nil : (session.startedAt, matched)
+            }
+            .prefix(limit)
+            .map { $0 }
+    }
 }

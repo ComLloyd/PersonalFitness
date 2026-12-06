@@ -110,5 +110,22 @@ final class NextGenTests: XCTestCase {
         XCTAssertTrue(state.startTemplate(fiveByFive))
         XCTAssertTrue(state.log(exerciseID: "bar-squat", reps: 5, kg: 60, seconds: 0, meters: 0, effort: 7))
         XCTAssertEqual(state.active?.totalVolumeKg ?? 0, 300, accuracy: 0.01)
+
+        // Bodyweight rep exercises on strength goal should prescribe realistic rep counts (>= 10), not 5 reps
+        let pushup = state.exercise(id: "pushup")!
+        let pushupRx = state.prescription(for: pushup, goal: .strength, easy: false, minutes: 35, now: Date())
+        XCTAssertGreaterThanOrEqual(pushupRx.reps, 10)
+        XCTAssertEqual(pushupRx.rest, 60)
+
+        // Saved Routines + Epley 1RM
+        let routine = state.saveRoutine(title: "My Heavy Push", exerciseIDs: ["bar-bench", "db-overhead", "pressdown"])
+        XCTAssertNotNil(routine)
+        XCTAssertEqual(state.savedRoutines.count, 1)
+        XCTAssertTrue(state.startRoutine(routine!, forceReplaceActive: true))
+        XCTAssertEqual(state.active?.title, "My Heavy Push")
+        XCTAssertTrue(state.log(exerciseID: "bar-bench", reps: 6, kg: 80, seconds: 0, meters: 0, effort: 8))
+        XCTAssertTrue(state.finish())
+        let orm = state.estimatedOneRepMaxKg(for: "bar-bench") ?? 0
+        XCTAssertEqual(orm, 96.0, accuracy: 0.1) // 80 * (1 + 6/30) = 96
     }
 }

@@ -319,12 +319,27 @@ public struct TrainingWorkout: Identifiable, Codable, Equatable {
     }
 }
 
+public struct SavedRoutine: Identifiable, Codable, Equatable, Hashable, Sendable {
+    public var id: UUID
+    public var title: String
+    public var exerciseIDs: [String]
+    public var createdAt: Date
+
+    public init(id: UUID = UUID(), title: String, exerciseIDs: [String], createdAt: Date = Date()) {
+        self.id = id
+        self.title = title
+        self.exerciseIDs = exerciseIDs
+        self.createdAt = createdAt
+    }
+}
+
 public struct TrainingState: Codable, Equatable {
     public var profile = TrainingProfile()
     public var history: [TrainingSession] = []
     public var plan: [TrainingPlanDay] = []
     public var active: TrainingWorkout?
     public var customExercises: [TrainingExercise] = []
+    public var savedRoutines: [SavedRoutine] = []
     public var context = TrainingContext()
     var overrides: [Date: TrainingOverride] = [:]
     public var exercises: [TrainingExercise] { TrainingLibrary.exercises + customExercises }
@@ -332,5 +347,17 @@ public struct TrainingState: Codable, Equatable {
         TrainingLibrary.byID[id] ?? customExercises.first { $0.id == id }
     }
     public init() {}
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        profile = try c.decodeIfPresent(TrainingProfile.self, forKey: .profile) ?? TrainingProfile()
+        history = try c.decodeIfPresent([TrainingSession].self, forKey: .history) ?? []
+        plan = try c.decodeIfPresent([TrainingPlanDay].self, forKey: .plan) ?? []
+        active = try c.decodeIfPresent(TrainingWorkout.self, forKey: .active)
+        customExercises = try c.decodeIfPresent([TrainingExercise].self, forKey: .customExercises) ?? []
+        savedRoutines = try c.decodeIfPresent([SavedRoutine].self, forKey: .savedRoutines) ?? []
+        context = try c.decodeIfPresent(TrainingContext.self, forKey: .context) ?? TrainingContext()
+        overrides = try c.decodeIfPresent([Date: TrainingOverride].self, forKey: .overrides) ?? [:]
+    }
 }
 

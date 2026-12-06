@@ -1072,6 +1072,7 @@ private struct WorkoutCompletionView: View {
     let onDone: () -> Void
 
     @State private var feedbackChoice: String? = nil
+    @State private var routineSaved = false
 
     var body: some View {
         let exerciseIDs = session.sets.reduce(into: [String]()) { if !$0.contains($1.exerciseID) { $0.append($1.exerciseID) } }
@@ -1193,6 +1194,22 @@ private struct WorkoutCompletionView: View {
                 }
                 .padding(16)
                 .glassCard(cornerRadius: 20)
+
+                Button {
+                    store.update { data in
+                        _ = data.training.saveRoutine(title: session.title, exerciseIDs: exerciseIDs)
+                    }
+                    routineSaved = true
+                } label: {
+                    Label(routineSaved ? "Saved to My Routines" : "Save as Reusable Routine", systemImage: routineSaved ? "checkmark.circle.fill" : "bookmark.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(routineSaved ? Theme.mint : Theme.textPrimary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 13)
+                        .glassCard(cornerRadius: 16, highlighted: routineSaved)
+                }
+                .buttonStyle(.plain)
+                .disabled(routineSaved)
 
                 Button(action: onDone) {
                     Text("Done")

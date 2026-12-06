@@ -12,6 +12,7 @@ struct TrainingView: View {
     @State private var manual = false
     @State private var pendingStartDay: TrainingPlanDay? = nil
     @State private var pendingAdaptiveFocus: AdaptiveFocus? = nil
+    @State private var pendingRoutine: SavedRoutine? = nil
     @State private var confirmReplaceActive = false
 
     private let calendar = Calendar.current
@@ -128,6 +129,67 @@ struct TrainingView: View {
                     }
                 }
 
+                // My Saved Routines (Hevy / Strong style 1-tap launch)
+                if !training.savedRoutines.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("MY ROUTINES")
+                            .font(.caption2.weight(.semibold))
+                            .tracking(0.8)
+                            .foregroundStyle(Theme.mint)
+                            .padding(.leading, 4)
+
+                        VStack(spacing: 8) {
+                            ForEach(training.savedRoutines) { routine in
+                                HStack(spacing: 12) {
+                                    WorkoutIconTile(symbol: "bookmark.fill", size: 38)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(routine.title)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(Theme.textPrimary)
+                                            .lineLimit(1)
+                                        Text("\(routine.exerciseIDs.count) exercises")
+                                            .font(.caption)
+                                            .foregroundStyle(Theme.textSecondary)
+                                    }
+                                    Spacer()
+                                    Button {
+                                        var started = false
+                                        store.update { started = $0.training.startRoutine(routine, preset: selectedPreset) }
+                                        if started {
+                                            onStartLive()
+                                        } else if store.data.training.active != nil {
+                                            pendingRoutine = routine
+                                            pendingStartDay = nil
+                                            pendingAdaptiveFocus = nil
+                                            confirmReplaceActive = true
+                                        }
+                                    } label: {
+                                        Image(systemName: "play.fill")
+                                            .font(.caption.weight(.bold))
+                                            .foregroundStyle(Color.black)
+                                            .frame(width: 32, height: 32)
+                                            .background(Circle().fill(Theme.mint))
+                                    }
+                                    .buttonStyle(.plain)
+
+                                    Menu {
+                                        Button("Delete Routine", systemImage: "trash", role: .destructive) {
+                                            store.update { $0.training.deleteRoutine(id: routine.id) }
+                                        }
+                                    } label: {
+                                        Image(systemName: "ellipsis")
+                                            .font(.caption.weight(.bold))
+                                            .foregroundStyle(Theme.textTertiary)
+                                            .frame(width: 28, height: 28)
+                                    }
+                                }
+                                .padding(12)
+                                .glassCard(cornerRadius: 16)
+                            }
+                        }
+                    }
+                }
+
                 // Tools
                 VStack(spacing: 10) {
                     NavigationLink { WorkoutLibraryView(onStartLive: onStartLive) } label: {
@@ -177,11 +239,17 @@ struct TrainingView: View {
                     store.update { ok = $0.training.startAdaptiveSession(focus: focus, preset: selectedPreset, forceReplaceActive: true) }
                     pendingAdaptiveFocus = nil
                     if ok { onStartLive() }
+                } else if let routine = pendingRoutine {
+                    var ok = false
+                    store.update { ok = $0.training.startRoutine(routine, preset: selectedPreset, forceReplaceActive: true) }
+                    pendingRoutine = nil
+                    if ok { onStartLive() }
                 }
             }
             Button("Resume current workout") {
                 pendingStartDay = nil
                 pendingAdaptiveFocus = nil
+                pendingRoutine = nil
                 onStartLive()
             }
         } message: {

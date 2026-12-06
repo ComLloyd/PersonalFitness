@@ -29,6 +29,9 @@ struct WorkoutLogModeView: View {
     @State private var draftReps: [String: Int] = [:]
     @State private var draftWeight: [String: Double] = [:]
     @State private var setTypes: [String: SetKind] = [:]
+    @State private var supersetLeaders: Set<String> = []
+    @State private var editingNoteExerciseID: String? = nil
+    @State private var draftNoteText: String = ""
 
     // Floating rest timer state
     @State private var restRemaining: Int = 0
@@ -71,9 +74,18 @@ struct WorkoutLogModeView: View {
                 VStack(spacing: 14) {
                     liveMetricsStrip(state: state)
 
-                    ForEach(workout.items) { item in
+                    ForEach(Array(workout.items.enumerated()), id: \.element.id) { exIndex, item in
                         if let exercise = state.exercise(id: item.exerciseID) {
-                            exerciseBlock(item: item, exercise: exercise, state: state)
+                            let isSupersetLeader = supersetLeaders.contains(item.exerciseID) && exIndex + 1 < workout.items.count
+                            let isSupersetFollower = exIndex > 0 && supersetLeaders.contains(workout.items[exIndex - 1].exerciseID)
+                            exerciseBlock(
+                                item: item,
+                                exercise: exercise,
+                                state: state,
+                                exIndex: exIndex,
+                                isSupersetLeader: isSupersetLeader,
+                                isSupersetFollower: isSupersetFollower
+                            )
                         }
                     }
 
@@ -152,9 +164,29 @@ struct WorkoutLogModeView: View {
                 .tint(Theme.mint)
         }
         .sheet(item: $demoExercise) { ex in
-            QuickExerciseDemoSheet(exercise: ex)
+            QuickExerciseDemoSheet(exercise: ex, training: store.data.training, metric: metric)
                 .preferredColorScheme(.dark)
                 .tint(Theme.mint)
+        }
+        .alert("Exercise Note", isPresented: Binding(
+            get: { editingNoteExerciseID != nil },
+            set: { if !$0 { editingNoteExerciseID = nil } }
+        )) {
+            TextField("e.g. Seat pin #4, pause 1s at bottom", text: $draftNoteText)
+            Button("Save") {
+                if let exID = editingNoteExerciseID {
+                    let clean = draftNoteText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    store.update { data in
+                        if let i = data.training.active?.items.firstIndex(where: { $0.exerciseID == exID }) {
+                            data.training.active?.items[i].note = clean
+                        }
+                    }
+                }
+                editingNoteExerciseID = nil
+            }
+            Button("Cancel", role: .cancel) { editingNoteExerciseID = nil }
+        } message: {
+            Text("Add a quick reminder for machine settings, grip, or tempo.")
         }
         .sheet(item: $editingField) { field in
             QuickNumericKeypadSheet(
@@ -222,7 +254,14 @@ struct WorkoutLogModeView: View {
 
     // MARK: - Exercise Block
 
-    private func exerciseBlock(item: TrainingPrescription, exercise: TrainingExercise, state: TrainingState) -> some View {
+    private func exerciseBlock(
+        item: TrainingPrescription,
+        exercise: TrainingExercise,
+        state: TrainingState,
+        exIndex: Int,
+        isSupersetLeader: Bool,
+        isSupersetFollower: Bool
+    ) -> some View {
         let loggedSets = workout.sets.filter { $0.exerciseID == item.exerciseID }
         let prevSets = state.history.reversed().first(where: { $0.sets.contains(where: { $0.exerciseID == item.exerciseID }) })?
             .sets.filter { $0.exerciseID == item.exerciseID } ?? []
@@ -230,71 +269,121 @@ struct WorkoutLogModeView: View {
         let swaps = state.substitutions(for: item.exerciseID).filter { alt in
             !workout.items.contains(where: { $0.exerciseID == alt.id })
         }
+        let inSuperset = isSupersetLeader || isSupersetFollower
 
-        return VStack(alignment: .leading, spacing: 10) {
-            exerciseHeader(item: item, exercise: exercise, loggedSets: loggedSets, swaps: swaps)
-
-            if !exercise.mistake.isEmpty {
-                Text(exercise.mistake)
-                    .font(.caption2)
-                    .foregroundStyle(Theme.textSecondary)
-                    .lineLimit(2)
-                    .padding(.horizontal, 2)
+        return HStack(spacing: 0) {
+            if inSuperset {
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(Theme.mint)
+                    .frame(width: 3)
+                    .padding(.vertical, 10)
+                    .padding(.trailing, 8)
             }
 
-            // Hevy / Strong 5-column Header: SET | PREV | KG/LB | REPS | ✓
-            HStack(spacing: 6) {
-                Text("SET").frame(width: 30, alignment: .leading)
-                Text("PREV").frame(width: 66, alignment: .center)
-                if exercise.tracking == .loadReps {
-                    Text(unit.uppercased()).frame(maxWidth: .infinity)
+            VStack(alignment: .leading, spacing: 10) {
+                if inSuperset {
+                    HStack(spacing: 5) {
+                        Image(systemName: "link")
+                            .font(.system(size: 9.5, weight: .bold))
+                        Text(isSupersetLeader ? "SUPERSET A · NO REST BEFORE NEXT" : "SUPERSET B · REST AFTER PAIR")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .tracking(0.8)
+                    }
+                    .foregroundStyle(Theme.mint)
                 }
-                Text(exercise.tracking == .time ? "SEC" : "REPS").frame(maxWidth: .infinity)
-                Text("✓").frame(width: 38, alignment: .trailing)
-            }
-            .font(.system(size: 10, weight: .bold))
-            .tracking(0.8)
-            .foregroundStyle(Theme.textTertiary)
-            .padding(.horizontal, 6)
 
-            ForEach(0..<totalRows, id: \.self) { idx in
-                setRow(
-                    idx: idx,
+                exerciseHeader(
                     item: item,
                     exercise: exercise,
                     loggedSets: loggedSets,
-                    prevSet: prevSets.indices.contains(idx) ? prevSets[idx] : prevSets.last,
-                    state: state
+                    swaps: swaps,
+                    canLinkSuperset: exIndex + 1 < workout.items.count,
+                    isSupersetLeader: isSupersetLeader
                 )
-            }
 
-            Button {
-                store.update { data in
-                    if let i = data.training.active?.items.firstIndex(where: { $0.exerciseID == item.exerciseID }) {
-                        data.training.active?.items[i].sets += 1
+                if !item.note.isEmpty {
+                    Button {
+                        draftNoteText = item.note
+                        editingNoteExerciseID = item.exerciseID
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "note.text")
+                                .font(.caption2)
+                                .foregroundStyle(Theme.mint.opacity(0.85))
+                            Text(item.note)
+                                .font(.caption2)
+                                .foregroundStyle(Theme.textSecondary)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                        }
+                        .padding(.horizontal, 2)
                     }
+                    .buttonStyle(.plain)
+                } else if !exercise.mistake.isEmpty {
+                    Text(exercise.mistake)
+                        .font(.caption2)
+                        .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(2)
+                        .padding(.horizontal, 2)
                 }
-                fireLightHaptic()
-            } label: {
-                Label("Add Set", systemImage: "plus")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(Theme.mint)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.mintTint.opacity(0.75)))
+
+                // Hevy / Strong 5-column Header: SET | PREV | KG/LB | REPS | ✓
+                HStack(spacing: 6) {
+                    Text("SET").frame(width: 30, alignment: .leading)
+                    Text("PREV").frame(width: 66, alignment: .center)
+                    if exercise.tracking == .loadReps {
+                        Text(unit.uppercased()).frame(maxWidth: .infinity)
+                    }
+                    Text(exercise.tracking == .time ? "SEC" : "REPS").frame(maxWidth: .infinity)
+                    Text("✓").frame(width: 38, alignment: .trailing)
+                }
+                .font(.system(size: 10, weight: .bold))
+                .tracking(0.8)
+                .foregroundStyle(Theme.textTertiary)
+                .padding(.horizontal, 6)
+
+                ForEach(0..<totalRows, id: \.self) { idx in
+                    setRow(
+                        idx: idx,
+                        item: item,
+                        exercise: exercise,
+                        loggedSets: loggedSets,
+                        prevSet: prevSets.indices.contains(idx) ? prevSets[idx] : prevSets.last,
+                        state: state,
+                        skipRestForSuperset: isSupersetLeader
+                    )
+                }
+
+                Button {
+                    store.update { data in
+                        if let i = data.training.active?.items.firstIndex(where: { $0.exerciseID == item.exerciseID }) {
+                            data.training.active?.items[i].sets += 1
+                        }
+                    }
+                    fireLightHaptic()
+                } label: {
+                    Label("Add Set", systemImage: "plus")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Theme.mint)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.mintTint.opacity(0.75)))
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 2)
             }
-            .buttonStyle(.plain)
-            .padding(.top, 2)
         }
         .padding(14)
-        .glassCard(cornerRadius: 18)
+        .glassCard(cornerRadius: 18, highlighted: inSuperset)
     }
 
     private func exerciseHeader(
         item: TrainingPrescription,
         exercise: TrainingExercise,
         loggedSets: [TrainingSet],
-        swaps: [TrainingExercise]
+        swaps: [TrainingExercise],
+        canLinkSuperset: Bool,
+        isSupersetLeader: Bool
     ) -> some View {
         HStack(spacing: 10) {
             Button {
@@ -323,8 +412,17 @@ struct WorkoutLogModeView: View {
             Spacer(minLength: 4)
 
             Menu {
-                Button("View Demo & Form Cues", systemImage: "figure.strengthtraining.traditional") {
+                Button("Demo, Form & History", systemImage: "figure.strengthtraining.traditional") {
                     demoExercise = exercise
+                }
+                Button(item.note.isEmpty ? "Add Exercise Note" : "Edit Exercise Note", systemImage: "note.text") {
+                    draftNoteText = item.note
+                    editingNoteExerciseID = item.exerciseID
+                }
+                if exercise.tracking == .loadReps && loggedSets.isEmpty {
+                    Button("Add 2 Warm-Up Sets (50% / 75%)", systemImage: "flame") {
+                        addWarmupSets(for: item)
+                    }
                 }
                 if exercise.tracking == .loadReps {
                     Button("Barbell Plate Calculator", systemImage: "circle.grid.cross") {
@@ -332,8 +430,29 @@ struct WorkoutLogModeView: View {
                         showingPlateCalc = true
                     }
                 }
-                Button("Start \(max(30, item.rest))s Rest Timer", systemImage: "timer") {
-                    startRestTimer(seconds: max(30, item.rest), label: exercise.name)
+                Menu("Rest Timer (\(item.rest)s)") {
+                    ForEach([30, 45, 60, 90, 120, 150, 180], id: \.self) { sec in
+                        Button {
+                            store.update { data in
+                                if let i = data.training.active?.items.firstIndex(where: { $0.exerciseID == item.exerciseID }) {
+                                    data.training.active?.items[i].rest = sec
+                                }
+                            }
+                        } label: {
+                            if item.rest == sec { Label("\(sec)s", systemImage: "checkmark") }
+                            else { Text("\(sec)s") }
+                        }
+                    }
+                }
+                if canLinkSuperset {
+                    Button(isSupersetLeader ? "Unlink Superset" : "Superset with Next Exercise", systemImage: "link") {
+                        if isSupersetLeader {
+                            supersetLeaders.remove(item.exerciseID)
+                        } else {
+                            supersetLeaders.insert(item.exerciseID)
+                        }
+                        fireLightHaptic()
+                    }
                 }
                 if !swaps.isEmpty && loggedSets.isEmpty {
                     Menu("Swap Exercise") {
@@ -346,6 +465,7 @@ struct WorkoutLogModeView: View {
                 }
                 if loggedSets.isEmpty && workout.items.count > 1 {
                     Button("Remove Exercise", systemImage: "trash", role: .destructive) {
+                        supersetLeaders.remove(item.exerciseID)
                         store.update { _ = $0.training.skipActiveExercise(item.exerciseID) }
                     }
                 }
@@ -359,13 +479,42 @@ struct WorkoutLogModeView: View {
         }
     }
 
+    private func addWarmupSets(for item: TrainingPrescription) {
+        let workingDisplay = metric ? max(20, item.kg) : max(45, ((item.kg / 0.45359237) / 5).rounded() * 5)
+        let w1 = metric ? ((workingDisplay * 0.5) / 2.5).rounded() * 2.5 : ((workingDisplay * 0.5) / 5).rounded() * 5
+        let w2 = metric ? ((workingDisplay * 0.75) / 2.5).rounded() * 2.5 : ((workingDisplay * 0.75) / 5).rounded() * 5
+        let prevCount = item.sets
+        store.update { data in
+            if let i = data.training.active?.items.firstIndex(where: { $0.exerciseID == item.exerciseID }) {
+                data.training.active?.items[i].sets += 2
+            }
+        }
+        // Shift existing working drafts down by 2 rows
+        for idx in stride(from: prevCount - 1, through: 0, by: -1) {
+            let oldKey = "\(item.exerciseID)-\(idx)"
+            let newKey = "\(item.exerciseID)-\(idx + 2)"
+            draftWeight[newKey] = draftWeight[oldKey] ?? workingDisplay
+            draftReps[newKey] = draftReps[oldKey] ?? max(1, item.reps)
+            setTypes[newKey] = setTypes[oldKey] ?? .working
+        }
+        draftWeight["\(item.exerciseID)-0"] = max(metric ? 10 : 20, w1)
+        draftReps["\(item.exerciseID)-0"] = 8
+        setTypes["\(item.exerciseID)-0"] = .warmup
+
+        draftWeight["\(item.exerciseID)-1"] = max(metric ? 15 : 30, w2)
+        draftReps["\(item.exerciseID)-1"] = 5
+        setTypes["\(item.exerciseID)-1"] = .warmup
+        fireMediumHaptic()
+    }
+
     private func setRow(
         idx: Int,
         item: TrainingPrescription,
         exercise: TrainingExercise,
         loggedSets: [TrainingSet],
         prevSet: TrainingSet?,
-        state: TrainingState
+        state: TrainingState,
+        skipRestForSuperset: Bool = false
     ) -> some View {
         let isDone = idx < loggedSets.count
         let loggedSet = isDone ? loggedSets[idx] : nil
@@ -429,7 +578,7 @@ struct WorkoutLogModeView: View {
                             fireMediumHaptic()
                             onSetLogged(item.exerciseID)
                         }
-                        if item.rest > 0 {
+                        if !skipRestForSuperset && item.rest > 0 {
                             startRestTimer(seconds: kind == .warmup ? max(30, item.rest / 2) : item.rest, label: exercise.name)
                         }
                     }
@@ -802,13 +951,31 @@ struct QuickNumericKeypadSheet: View {
 private struct QuickExerciseDemoSheet: View {
     @Environment(\.dismiss) private var dismiss
     let exercise: TrainingExercise
+    let training: TrainingState
+    let metric: Bool
 
     var body: some View {
+        let est1RM = training.estimatedOneRepMaxKg(for: exercise.id)
+        let best = training.bestSet(for: exercise.id)
+        let recent = training.recentExerciseHistory(for: exercise.id, limit: 3)
+
         NavigationStack {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 18) {
-                    TrainingDemo(exercise: exercise, showControls: true, frameless: true, canvasHeight: 250)
+                    TrainingDemo(exercise: exercise, showControls: true, frameless: true, canvasHeight: 240)
                         .frame(maxWidth: .infinity)
+
+                    if est1RM != nil || best != nil {
+                        HStack(spacing: 10) {
+                            if let orm = est1RM {
+                                let val = metric ? orm : (orm / 0.45359237)
+                                statCard(title: "EST. 1RM", value: "\(Int(val.rounded())) \(metric ? "kg" : "lb")")
+                            }
+                            if let best {
+                                statCard(title: "BEST SET", value: TrainingFormat.result(best, metric: metric))
+                            }
+                        }
+                    }
 
                     if !exercise.primaryMuscles.isEmpty {
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -868,6 +1035,26 @@ private struct QuickExerciseDemoSheet: View {
                         .padding(14)
                         .glassCard(cornerRadius: 16)
                     }
+                    if !recent.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("RECENT HISTORY")
+                                .font(.caption2.weight(.bold))
+                                .tracking(0.9)
+                                .foregroundStyle(Theme.mint)
+                            ForEach(Array(recent.enumerated()), id: \.offset) { _, entry in
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(entry.date.formatted(.dateTime.month(.abbreviated).day().year()))
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(Theme.textPrimary)
+                                    Text(entry.sets.map { TrainingFormat.result($0, metric: metric) }.joined(separator: "  ·  "))
+                                        .font(.caption)
+                                        .foregroundStyle(Theme.textSecondary)
+                                }
+                            }
+                        }
+                        .padding(16)
+                        .glassCard(cornerRadius: 18)
+                    }
                 }
                 .padding(.horizontal, 18)
                 .padding(.bottom, 28)
@@ -879,6 +1066,21 @@ private struct QuickExerciseDemoSheet: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
+    }
+
+    private func statCard(title: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .font(.system(size: 9.5, weight: .bold))
+                .tracking(0.8)
+                .foregroundStyle(Theme.mint)
+            Text(value)
+                .font(.headline.weight(.bold).monospacedDigit())
+                .foregroundStyle(Theme.textPrimary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .glassCard(cornerRadius: 14, highlighted: true)
     }
 }
 
