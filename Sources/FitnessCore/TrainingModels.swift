@@ -257,7 +257,7 @@ public struct TrainingPlanDay: Identifiable, Codable, Equatable, Hashable {
     public var reason: String
 }
 
-public struct TrainingSet: Identifiable, Codable, Equatable, Hashable {
+public struct TrainingSet: Identifiable, Codable, Equatable, Hashable, Sendable {
     public var id = UUID()
     public var exerciseID: String
     public var reps: Int
