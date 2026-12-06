@@ -56,7 +56,7 @@ struct TrainingLiveView: View {
                     audio.stopAll()
                     onClose?()
                 }
-            } else if case .completed = machine.phase {
+            } else if case .completed = machine.phase, displayMode == .guided, !workout.items.isEmpty {
                 finishPendingView(state: state)
             } else {
                 VStack(spacing: 0) {
@@ -119,7 +119,7 @@ struct TrainingLiveView: View {
                     guard let ex = store.data.training.exercise(id: item.exerciseID) else { return false }
                     return ex.tracking == .loadReps || (ex.tracking == .reps && ex.movement.isStrength)
                 }
-                if !isUITest && hasStrengthLifts {
+                if workout.items.isEmpty || (!isUITest && hasStrengthLifts) {
                     displayMode = .log
                 }
                 let cues = machine.syncOrRestore(workout: workout, training: store.data.training)

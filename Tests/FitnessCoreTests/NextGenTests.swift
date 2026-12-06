@@ -127,5 +127,16 @@ final class NextGenTests: XCTestCase {
         XCTAssertTrue(state.finish())
         let orm = state.estimatedOneRepMaxKg(for: "bar-bench") ?? 0
         XCTAssertEqual(orm, 96.0, accuracy: 0.1) // 80 * (1 + 6/30) = 96
+
+        // Freestyle Empty Workout + Exercise Reordering + Remove Unlogged Set
+        XCTAssertTrue(state.startEmptyWorkout(title: "Freestyle Gym", forceReplaceActive: true))
+        XCTAssertEqual(state.active?.title, "Freestyle Gym")
+        XCTAssertEqual(state.active?.items.count, 0)
+        state.active?.items.append(TrainingPrescription(exerciseID: "bar-bench", sets: 3, reps: 8, kg: 60, seconds: 0, rest: 90))
+        state.active?.items.append(TrainingPrescription(exerciseID: "barbell-row", sets: 3, reps: 8, kg: 60, seconds: 0, rest: 90))
+        XCTAssertTrue(state.moveActiveExercise(from: 0, to: 1))
+        XCTAssertEqual(state.active?.items.map(\.exerciseID), ["barbell-row", "bar-bench"])
+        XCTAssertTrue(state.removeUnloggedSet(for: "barbell-row"))
+        XCTAssertEqual(state.active?.items[0].sets, 2)
     }
 }

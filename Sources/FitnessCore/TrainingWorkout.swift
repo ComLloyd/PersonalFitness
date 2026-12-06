@@ -157,6 +157,46 @@ public extension TrainingState {
     }
 
     @discardableResult
+    mutating func startEmptyWorkout(
+        title: String = "Freestyle Workout",
+        forceReplaceActive: Bool = false,
+        now: Date = Date()
+    ) -> Bool {
+        if active != nil {
+            if forceReplaceActive || isStaleActive(asOf: now) {
+                active = nil
+            } else {
+                return false
+            }
+        }
+        let clean = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        active = TrainingWorkout(title: clean.isEmpty ? "Freestyle Workout" : clean, startedAt: now, planDate: nil, items: [], sets: [])
+        return true
+    }
+
+    @discardableResult
+    mutating func moveActiveExercise(from sourceIndex: Int, to destinationIndex: Int) -> Bool {
+        guard var w = active,
+              w.items.indices.contains(sourceIndex),
+              w.items.indices.contains(destinationIndex),
+              sourceIndex != destinationIndex else { return false }
+        let moved = w.items.remove(at: sourceIndex)
+        w.items.insert(moved, at: destinationIndex)
+        active = w
+        return true
+    }
+
+    @discardableResult
+    mutating func removeUnloggedSet(for exerciseID: String) -> Bool {
+        guard let i = active?.items.firstIndex(where: { $0.exerciseID == exerciseID }),
+              let w = active else { return false }
+        let loggedCount = w.sets.filter { $0.exerciseID == exerciseID }.count
+        guard w.items[i].sets > max(1, loggedCount) else { return false }
+        active?.items[i].sets -= 1
+        return true
+    }
+
+    @discardableResult
     mutating func startManual(ids: [String], title: String = "Manual workout", now: Date = Date()) -> Bool {
         guard active == nil, !ids.isEmpty, ids.count <= 40, Set(ids).count == ids.count else { return false }
         let selected = ids.compactMap { exercise(id: $0) }

@@ -74,6 +74,25 @@ struct WorkoutLogModeView: View {
                 VStack(spacing: 14) {
                     liveMetricsStrip(state: state)
 
+                    if workout.items.isEmpty {
+                        VStack(spacing: 12) {
+                            Image(systemName: "dumbbell.fill")
+                                .font(.system(size: 36))
+                                .foregroundStyle(Theme.mint)
+                            Text("Freestyle Workout Ready")
+                                .font(.headline.weight(.bold))
+                                .foregroundStyle(Theme.textPrimary)
+                            Text("Tap Add Exercise below to pick your first lift and log sets as you go.")
+                                .font(.caption)
+                                .foregroundStyle(Theme.textSecondary)
+                                .multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 28)
+                        .padding(.horizontal, 18)
+                        .glassCard(cornerRadius: 18)
+                    }
+
                     ForEach(Array(workout.items.enumerated()), id: \.element.id) { exIndex, item in
                         if let exercise = state.exercise(id: item.exerciseID) {
                             let isSupersetLeader = supersetLeaders.contains(item.exerciseID) && exIndex + 1 < workout.items.count
@@ -297,6 +316,7 @@ struct WorkoutLogModeView: View {
                     exercise: exercise,
                     loggedSets: loggedSets,
                     swaps: swaps,
+                    exIndex: exIndex,
                     canLinkSuperset: exIndex + 1 < workout.items.count,
                     isSupersetLeader: isSupersetLeader
                 )
@@ -382,6 +402,7 @@ struct WorkoutLogModeView: View {
         exercise: TrainingExercise,
         loggedSets: [TrainingSet],
         swaps: [TrainingExercise],
+        exIndex: Int,
         canLinkSuperset: Bool,
         isSupersetLeader: Bool
     ) -> some View {
@@ -451,6 +472,24 @@ struct WorkoutLogModeView: View {
                         } else {
                             supersetLeaders.insert(item.exerciseID)
                         }
+                        fireLightHaptic()
+                    }
+                }
+                if exIndex > 0 {
+                    Button("Move Exercise Up", systemImage: "arrow.up") {
+                        store.update { _ = $0.training.moveActiveExercise(from: exIndex, to: exIndex - 1) }
+                        fireLightHaptic()
+                    }
+                }
+                if exIndex + 1 < workout.items.count {
+                    Button("Move Exercise Down", systemImage: "arrow.down") {
+                        store.update { _ = $0.training.moveActiveExercise(from: exIndex, to: exIndex + 1) }
+                        fireLightHaptic()
+                    }
+                }
+                if item.sets > max(1, loggedSets.count) {
+                    Button("Remove Last Set (-1)", systemImage: "minus.circle") {
+                        store.update { _ = $0.training.removeUnloggedSet(for: item.exerciseID) }
                         fireLightHaptic()
                     }
                 }

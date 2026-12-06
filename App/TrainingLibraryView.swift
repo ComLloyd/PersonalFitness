@@ -67,32 +67,15 @@ struct TrainingExerciseView: View {
 
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 16) {
-                // Hero Visual Demonstration Card
+                // Hero Visual Demonstration Card — live 2-bone IK demo for all 2,100+ exercises
                 VStack(alignment: .leading, spacing: 12) {
-                    if TrainingDemo.supported.contains(exercise.id) {
-                        TrainingDemo(exerciseID: exercise.id)
-                    } else {
-                        HStack(spacing: 14) {
-                            WorkoutIconTile(
-                                symbol: exercise.movement.isEndurance ? "figure.run" : (exercise.movement == .mobility ? "figure.cooldown" : "dumbbell.fill"),
-                                size: 54
-                            )
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(exercise.movement.rawValue.uppercased())
-                                    .font(.caption2.weight(.semibold))
-                                    .tracking(0.8)
-                                    .foregroundStyle(Theme.mint)
-                                Text(exercise.name)
-                                    .font(.title3.weight(.bold))
-                                    .foregroundStyle(Theme.textPrimary)
-                                if !exercise.aliases.isEmpty {
-                                    Text("Also: " + exercise.aliases.joined(separator: ", "))
-                                        .font(.caption)
-                                        .foregroundStyle(Theme.textSecondary)
-                                }
-                            }
-                            Spacer()
-                        }
+                    TrainingDemo(exercise: exercise, showControls: true, frameless: true, canvasHeight: 245)
+                        .frame(maxWidth: .infinity)
+
+                    if !exercise.aliases.isEmpty {
+                        Text("Also known as: " + exercise.aliases.joined(separator: ", "))
+                            .font(.caption)
+                            .foregroundStyle(Theme.textSecondary)
                     }
 
                     // Metadata chips
@@ -107,6 +90,53 @@ struct TrainingExerciseView: View {
                 }
                 .padding(16)
                 .glassCard(cornerRadius: 22, highlighted: true)
+
+                // Personal Bests & Est. 1RM Strip
+                if state.estimatedOneRepMaxKg(for: exercise.id) != nil || state.bestSet(for: exercise.id) != nil {
+                    HStack(spacing: 10) {
+                        if let orm = state.estimatedOneRepMaxKg(for: exercise.id) {
+                            let val = metric ? orm : (orm / 0.45359237)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("EST. 1RM")
+                                    .font(.system(size: 9.5, weight: .bold))
+                                    .tracking(0.8)
+                                    .foregroundStyle(Theme.mint)
+                                Text("\(Int(val.rounded())) \(metric ? "kg" : "lb")")
+                                    .font(.headline.weight(.bold).monospacedDigit())
+                                    .foregroundStyle(Theme.textPrimary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(12)
+                            .glassCard(cornerRadius: 16, highlighted: true)
+                        }
+                        if let best = state.bestSet(for: exercise.id) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("BEST SET")
+                                    .font(.system(size: 9.5, weight: .bold))
+                                    .tracking(0.8)
+                                    .foregroundStyle(Theme.mint)
+                                Text(TrainingFormat.result(best, metric: metric))
+                                    .font(.headline.weight(.bold).monospacedDigit())
+                                    .foregroundStyle(Theme.textPrimary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(12)
+                            .glassCard(cornerRadius: 16, highlighted: true)
+                        }
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("SESSIONS")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .tracking(0.8)
+                                .foregroundStyle(Theme.textSecondary)
+                            Text("\(history.count)")
+                                .font(.headline.weight(.bold).monospacedDigit())
+                                .foregroundStyle(Theme.textPrimary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                        .glassCard(cornerRadius: 16)
+                    }
+                }
 
                 // Technique & Common Mistake
                 VStack(alignment: .leading, spacing: 12) {

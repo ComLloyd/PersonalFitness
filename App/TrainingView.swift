@@ -13,6 +13,7 @@ struct TrainingView: View {
     @State private var pendingStartDay: TrainingPlanDay? = nil
     @State private var pendingAdaptiveFocus: AdaptiveFocus? = nil
     @State private var pendingRoutine: SavedRoutine? = nil
+    @State private var pendingEmptyWorkout = false
     @State private var confirmReplaceActive = false
 
     private let calendar = Calendar.current
@@ -192,6 +193,23 @@ struct TrainingView: View {
 
                 // Tools
                 VStack(spacing: 10) {
+                    Button {
+                        var started = false
+                        store.update { started = $0.training.startEmptyWorkout() }
+                        if started {
+                            onStartLive()
+                        } else if store.data.training.active != nil {
+                            pendingEmptyWorkout = true
+                            pendingStartDay = nil
+                            pendingAdaptiveFocus = nil
+                            pendingRoutine = nil
+                            confirmReplaceActive = true
+                        }
+                    } label: {
+                        toolRow(icon: "bolt.circle.fill", title: "Start empty workout", subtitle: "Freestyle gym session · add exercises & log sets as you go")
+                    }
+                    .buttonStyle(.plain)
+
                     NavigationLink { WorkoutLibraryView(onStartLive: onStartLive) } label: {
                         toolRow(icon: "square.grid.2x2.fill", title: "Explore workout library", subtitle: "\(WorkoutCatalog.templates.count) curated workouts · strength, cardio, mobility & quick sessions")
                     }
@@ -244,12 +262,18 @@ struct TrainingView: View {
                     store.update { ok = $0.training.startRoutine(routine, preset: selectedPreset, forceReplaceActive: true) }
                     pendingRoutine = nil
                     if ok { onStartLive() }
+                } else if pendingEmptyWorkout {
+                    var ok = false
+                    store.update { ok = $0.training.startEmptyWorkout(forceReplaceActive: true) }
+                    pendingEmptyWorkout = false
+                    if ok { onStartLive() }
                 }
             }
             Button("Resume current workout") {
                 pendingStartDay = nil
                 pendingAdaptiveFocus = nil
                 pendingRoutine = nil
+                pendingEmptyWorkout = false
                 onStartLive()
             }
         } message: {
@@ -1046,6 +1070,11 @@ struct TrainingRecap: View {
                             } label: {
                                 Label("Repeat Workout", systemImage: "arrow.clockwise")
                             }
+                            Button {
+                                store.update { _ = $0.training.saveRoutine(title: session.title, exerciseIDs: ids) }
+                            } label: {
+                                Label("Save as Reusable Routine", systemImage: "bookmark.fill")
+                            }
                         } label: {
                             Image(systemName: "ellipsis")
                                 .font(.system(size: 16, weight: .semibold))
@@ -1075,13 +1104,18 @@ struct TrainingRecap: View {
                             .foregroundStyle(Theme.textSecondary)
                     }
 
-                    // 3-stat horizontal strip (20 min | 12 sets | 7/10 effort)
+                    // 3-stat horizontal strip (min | sets | volume or effort)
                     HStack(spacing: 0) {
                         recapInlineStat(icon: "timer", bold: "\(minutes)", unit: "min")
                         Rectangle().fill(Color.white.opacity(0.14)).frame(width: 1, height: 22).padding(.horizontal, 10)
                         recapInlineStat(icon: "square.stack.3d.up.fill", bold: "\(session.sets.count)", unit: "sets")
                         Rectangle().fill(Color.white.opacity(0.14)).frame(width: 1, height: 22).padding(.horizontal, 10)
-                        recapInlineStat(icon: "chart.bar.fill", bold: avgEffort.map { "\($0)/10" } ?? "—", unit: "effort")
+                        if session.totalVolumeKg > 0 {
+                            let vol = store.data.preferences.metric ? session.totalVolumeKg : (session.totalVolumeKg / 0.45359237)
+                            recapInlineStat(icon: "scalemass.fill", bold: Int(vol.rounded()).formatted(), unit: store.data.preferences.metric ? "kg" : "lb")
+                        } else {
+                            recapInlineStat(icon: "chart.bar.fill", bold: avgEffort.map { "\($0)/10" } ?? "—", unit: "effort")
+                        }
                     }
                     .padding(.vertical, 6)
 
