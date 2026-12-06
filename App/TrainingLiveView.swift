@@ -1195,21 +1195,33 @@ private struct WorkoutCompletionView: View {
                 .padding(16)
                 .glassCard(cornerRadius: 20)
 
-                Button {
-                    store.update { data in
-                        _ = data.training.saveRoutine(title: session.title, exerciseIDs: exerciseIDs)
+                HStack(spacing: 10) {
+                    Button {
+                        store.update { data in
+                            _ = data.training.saveRoutine(title: session.title, exerciseIDs: exerciseIDs)
+                        }
+                        routineSaved = true
+                    } label: {
+                        Label(routineSaved ? "Saved" : "Save Routine", systemImage: routineSaved ? "checkmark.circle.fill" : "bookmark.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(routineSaved ? Theme.mint : Theme.textPrimary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 13)
+                            .glassCard(cornerRadius: 16, highlighted: routineSaved)
                     }
-                    routineSaved = true
-                } label: {
-                    Label(routineSaved ? "Saved to My Routines" : "Save as Reusable Routine", systemImage: routineSaved ? "checkmark.circle.fill" : "bookmark.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(routineSaved ? Theme.mint : Theme.textPrimary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 13)
-                        .glassCard(cornerRadius: 16, highlighted: routineSaved)
+                    .buttonStyle(.plain)
+                    .disabled(routineSaved)
+
+                    ShareLink(item: training.shareSummary(for: session, metric: store.data.preferences.metric)) {
+                        Label("Share", systemImage: "square.and.arrow.up")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.mint)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 13)
+                            .glassCard(cornerRadius: 16, highlighted: true)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
-                .disabled(routineSaved)
 
                 Button(action: onDone) {
                     Text("Done")

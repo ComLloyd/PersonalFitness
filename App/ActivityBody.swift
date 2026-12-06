@@ -79,12 +79,28 @@ struct BodyView: View {
             Theme.bg.ignoresSafeArea()
 
             VStack(alignment: .leading, spacing: 18) {
-                // Header: Body + list icon
-                HStack(alignment: .center) {
+                // Header: Body + Metrics/PRs + All muscles list
+                HStack(alignment: .center, spacing: 10) {
                     Text("Body")
                         .font(.system(size: 32, weight: .bold))
                         .foregroundStyle(Theme.textPrimary)
                     Spacer()
+                    NavigationLink {
+                        BodyMetricsAndPRsView()
+                    } label: {
+                        Image(systemName: "trophy")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Theme.mint)
+                            .frame(width: 40, height: 40)
+                            .background(
+                                Circle()
+                                    .fill(Color.white.opacity(0.06))
+                                    .overlay(Circle().strokeBorder(Theme.border, lineWidth: 1))
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Body metrics and personal records")
+
                     Button {
                         showAllMuscles = true
                     } label: {

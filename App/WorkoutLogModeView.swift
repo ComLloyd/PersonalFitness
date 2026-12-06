@@ -315,6 +315,7 @@ struct WorkoutLogModeView: View {
                     item: item,
                     exercise: exercise,
                     loggedSets: loggedSets,
+                    prevSets: prevSets,
                     swaps: swaps,
                     exIndex: exIndex,
                     canLinkSuperset: exIndex + 1 < workout.items.count,
@@ -401,6 +402,7 @@ struct WorkoutLogModeView: View {
         item: TrainingPrescription,
         exercise: TrainingExercise,
         loggedSets: [TrainingSet],
+        prevSets: [TrainingSet],
         swaps: [TrainingExercise],
         exIndex: Int,
         canLinkSuperset: Bool,
@@ -439,6 +441,19 @@ struct WorkoutLogModeView: View {
                 Button(item.note.isEmpty ? "Add Exercise Note" : "Edit Exercise Note", systemImage: "note.text") {
                     draftNoteText = item.note
                     editingNoteExerciseID = item.exerciseID
+                }
+                if !prevSets.isEmpty {
+                    Button("Prefill All from Last Session", systemImage: "clock.arrow.circlepath") {
+                        for idx in 0..<item.sets {
+                            let prev = prevSets.indices.contains(idx) ? prevSets[idx] : prevSets.last!
+                            let key = "\(item.exerciseID)-\(idx)"
+                            if exercise.tracking == .loadReps {
+                                draftWeight[key] = metric ? prev.kg : ((prev.kg / 0.45359237) * 2).rounded() / 2
+                            }
+                            draftReps[key] = exercise.tracking == .time ? prev.seconds : prev.reps
+                        }
+                        fireMediumHaptic()
+                    }
                 }
                 if exercise.tracking == .loadReps && loggedSets.isEmpty {
                     Button("Add 2 Warm-Up Sets (50% / 75%)", systemImage: "flame") {

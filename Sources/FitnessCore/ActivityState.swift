@@ -135,7 +135,18 @@ public struct ActivityState: Codable {
     public var scheduledDays: Set<Date> = []
     /// Optional, individually chosen boundaries in beats per minute.
     public var zoneBoundaries: [Int]?
+    public var bodyMeasurements: [BodyMeasurementEntry] = []
     public init() {}
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        records = try c.decodeIfPresent([ActivityRecord].self, forKey: .records) ?? []
+        days = try c.decodeIfPresent([HealthDay].self, forKey: .days) ?? []
+        recoveryDays = try c.decodeIfPresent(Set<Date>.self, forKey: .recoveryDays) ?? []
+        scheduledDays = try c.decodeIfPresent(Set<Date>.self, forKey: .scheduledDays) ?? []
+        zoneBoundaries = try c.decodeIfPresent([Int].self, forKey: .zoneBoundaries)
+        bodyMeasurements = try c.decodeIfPresent([BodyMeasurementEntry].self, forKey: .bodyMeasurements) ?? []
+    }
     public func health(on date: Date, calendar: Calendar = .current) -> HealthDay {
         var result = HealthDay(date)
         for source in [ActivitySource.motion, .export, .healthKit, .manual] {

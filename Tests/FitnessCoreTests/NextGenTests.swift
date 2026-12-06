@@ -138,5 +138,21 @@ final class NextGenTests: XCTestCase {
         XCTAssertEqual(state.active?.items.map(\.exerciseID), ["barbell-row", "bar-bench"])
         XCTAssertTrue(state.removeUnloggedSet(for: "barbell-row"))
         XCTAssertEqual(state.active?.items[0].sets, 2)
+
+        // Body measurements + 30d delta + PR wall + Share summary
+        var activity = ActivityState()
+        let now = Date()
+        XCTAssertTrue(activity.logBodyMeasurement(BodyMeasurementEntry(date: now.addingTimeInterval(-14 * 86400), weightKg: 82.0, bodyFatPercent: 18.0)))
+        XCTAssertTrue(activity.logBodyMeasurement(BodyMeasurementEntry(date: now, weightKg: 80.5, bodyFatPercent: 17.2)))
+        XCTAssertEqual(activity.latestBodyWeightKg ?? 0, 80.5, accuracy: 0.01)
+        XCTAssertEqual(activity.bodyWeightDeltaKg(days: 30, asOf: now) ?? 0, -1.5, accuracy: 0.01)
+
+        let prs = state.personalRecordsWall()
+        XCTAssertFalse(prs.isEmpty)
+        if let lastSession = state.history.last {
+            let text = state.shareSummary(for: lastSession, metric: true)
+            XCTAssertTrue(text.contains("My Heavy Push"))
+            XCTAssertTrue(text.contains("Barbell bench press"))
+        }
     }
 }

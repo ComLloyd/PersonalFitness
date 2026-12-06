@@ -1075,6 +1075,9 @@ struct TrainingRecap: View {
                             } label: {
                                 Label("Save as Reusable Routine", systemImage: "bookmark.fill")
                             }
+                            ShareLink(item: store.data.training.shareSummary(for: session, metric: store.data.preferences.metric)) {
+                                Label("Share Workout Summary", systemImage: "square.and.arrow.up")
+                            }
                         } label: {
                             Image(systemName: "ellipsis")
                                 .font(.system(size: 16, weight: .semibold))
