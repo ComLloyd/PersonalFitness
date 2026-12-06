@@ -182,7 +182,7 @@ extension TrainingState {
         return (raw / 2.5).rounded() * 2.5
     }
 
-    func prescription(for e: TrainingExercise, goal: TrainingGoal, easy: Bool,
+    public func prescription(for e: TrainingExercise, goal: TrainingGoal, easy: Bool,
                       minutes: Int, now: Date) -> TrainingPrescription {
         let isPrimaryCompound = [.squat, .hinge, .push, .pull, .overhead].contains(e.movement)
         let isCalfOrSmallIso = e.id.contains("calf") || e.id.contains("lateral") || e.id.contains("rear-delt") || e.id.contains("face-pull")

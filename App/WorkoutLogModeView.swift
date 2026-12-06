@@ -5,9 +5,14 @@ import FitnessCore
 import UIKit
 #endif
 
-/// Hevy / Strong-style full workout logger view embedded as the "Log" tab of TrainingLiveView.
-/// Supports direct numeric weight/rep entry, 1-tap check & undo, live floating rest timer,
-/// live volume & PR badges, in-workout exercise demos, exercise swapping, and adding sets/exercises.
+/// Authentic Hevy / Strong / Fitbod-style active workout logger embedded as the "Log" view of TrainingLiveView.
+/// Features:
+/// - Exact SET | PREV | KG/LB | REPS | ✓ matrix layout
+/// - Tap PREV to 1-tap prefill weight & reps from your last session
+/// - Tap set badge to cycle Working (1,2,3) -> Warm-up (W) -> Drop (D) -> Failure (F)
+/// - Direct numeric keypad + quick-adjust plate chips + inline -/+ steppers
+/// - Automatic floating rest timer bar with -15s / +15s / Skip + audio/haptic alert
+/// - Tap checkmark again to undo, live Volume/Sets/PR badges, and in-workout Demo & Form Cues sheet
 struct WorkoutLogModeView: View {
     @EnvironmentObject var store: AppStore
     let workout: TrainingWorkout
@@ -23,6 +28,7 @@ struct WorkoutLogModeView: View {
 
     @State private var draftReps: [String: Int] = [:]
     @State private var draftWeight: [String: Double] = [:]
+    @State private var setTypes: [String: SetKind] = [:]
 
     // Floating rest timer state
     @State private var restRemaining: Int = 0
@@ -32,6 +38,22 @@ struct WorkoutLogModeView: View {
 
     private let restTicker = Timer.publish(every: 1.0, on: .main, in: .common).autoconnect()
     private var unit: String { metric ? "kg" : "lb" }
+
+    enum SetKind: String {
+        case working
+        case warmup
+        case drop
+        case failure
+
+        func next() -> SetKind {
+            switch self {
+            case .working: return .warmup
+            case .warmup: return .drop
+            case .drop: return .failure
+            case .failure: return .working
+            }
+        }
+    }
 
     private struct ActiveNumericEdit: Identifiable {
         let id = UUID()
@@ -47,7 +69,6 @@ struct WorkoutLogModeView: View {
         ZStack(alignment: .bottom) {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 14) {
-                    // Live Session Metrics Strip
                     liveMetricsStrip(state: state)
 
                     ForEach(workout.items) { item in
@@ -56,7 +77,6 @@ struct WorkoutLogModeView: View {
                         }
                     }
 
-                    // Add Exercise mid-workout
                     Button { showingAddExercise = true } label: {
                         Label("Add Exercise", systemImage: "plus.circle.fill")
                             .font(.subheadline.weight(.semibold))
@@ -97,12 +117,12 @@ struct WorkoutLogModeView: View {
             if restRemaining > 1 {
                 restRemaining -= 1
                 if restRemaining <= 3 {
-                    AppSoundEngine.shared.play(.countdown, prefs: store.data.preferences.audioCoach)
+                    AppSoundEngine.shared.play(.countdownTick, prefs: store.data.preferences.audioCoach)
                 }
             } else {
                 restRemaining = 0
                 restRunning = false
-                AppSoundEngine.shared.play(.begin, prefs: store.data.preferences.audioCoach)
+                AppSoundEngine.shared.play(.recoveryEnd, prefs: store.data.preferences.audioCoach)
                 fireSuccessHaptic()
             }
         }
@@ -179,7 +199,7 @@ struct WorkoutLogModeView: View {
         return HStack(spacing: 10) {
             metricPill(label: "VOLUME", value: volDisplay)
             metricPill(label: "SETS", value: "\(workout.completedCount)/\(workout.targetCount)")
-            metricPill(label: "DONE", value: "\(completedExercises)/\(workout.items.count)")
+            metricPill(label: "EXERCISES", value: "\(completedExercises)/\(workout.items.count)")
         }
     }
 
@@ -212,87 +232,30 @@ struct WorkoutLogModeView: View {
         }
 
         return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                Button {
-                    demoExercise = exercise
-                } label: {
-                    HStack(spacing: 10) {
-                        ExercisePictogram(exercise: exercise, size: 32)
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 6) {
-                                Text(exercise.name)
-                                    .font(.headline.weight(.bold))
-                                    .foregroundStyle(Theme.textPrimary)
-                                    .lineLimit(1)
-                                Image(systemName: "play.circle")
-                                    .font(.caption)
-                                    .foregroundStyle(Theme.mint.opacity(0.85))
-                            }
-                            if let prev = prevSets.first {
-                                Text("Last: \(TrainingFormat.result(prev, metric: metric)) · Rest \(item.rest)s")
-                                    .font(.caption2)
-                                    .foregroundStyle(Theme.textSecondary)
-                            } else {
-                                Text("Rest \(item.rest)s · Tap for demo & cues")
-                                    .font(.caption2)
-                                    .foregroundStyle(Theme.textSecondary)
-                            }
-                        }
-                    }
-                }
-                .buttonStyle(.plain)
+            exerciseHeader(item: item, exercise: exercise, loggedSets: loggedSets, swaps: swaps)
 
-                Spacer(minLength: 4)
-
-                Menu {
-                    Button("View Demo & Form Cues", systemImage: "figure.strengthtraining.traditional") {
-                        demoExercise = exercise
-                    }
-                    if exercise.tracking == .loadReps {
-                        Button("Barbell Plate Calculator", systemImage: "circle.grid.cross") {
-                            plateCalcWeight = metric ? item.kg : (item.kg / 0.45359237).rounded()
-                            showingPlateCalc = true
-                        }
-                    }
-                    Button("Start \(max(30, item.rest))s Rest Timer", systemImage: "timer") {
-                        startRestTimer(seconds: max(30, item.rest), label: exercise.name)
-                    }
-                    if !swaps.isEmpty && loggedSets.isEmpty {
-                        Menu("Swap Exercise") {
-                            ForEach(swaps.prefix(8)) { alt in
-                                Button(alt.name) {
-                                    store.update { _ = $0.training.substituteActive(item.exerciseID, with: alt.id) }
-                                }
-                            }
-                        }
-                    }
-                    if loggedSets.isEmpty && workout.items.count > 1 {
-                        Button("Remove Exercise", systemImage: "trash", role: .destructive) {
-                            store.update { _ = $0.training.skipActiveExercise(item.exerciseID) }
-                        }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(Theme.textSecondary)
-                        .frame(width: 30, height: 30)
-                        .background(Circle().fill(Color.white.opacity(0.06)))
-                }
+            if !exercise.mistake.isEmpty {
+                Text(exercise.mistake)
+                    .font(.caption2)
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(2)
+                    .padding(.horizontal, 2)
             }
 
-            // Column Headers
-            HStack(spacing: 8) {
-                Text("SET").frame(width: 28, alignment: .leading)
+            // Hevy / Strong 5-column Header: SET | PREV | KG/LB | REPS | ✓
+            HStack(spacing: 6) {
+                Text("SET").frame(width: 30, alignment: .leading)
+                Text("PREV").frame(width: 66, alignment: .center)
                 if exercise.tracking == .loadReps {
                     Text(unit.uppercased()).frame(maxWidth: .infinity)
                 }
                 Text(exercise.tracking == .time ? "SEC" : "REPS").frame(maxWidth: .infinity)
-                Text("DONE").frame(width: 44, alignment: .trailing)
+                Text("✓").frame(width: 38, alignment: .trailing)
             }
             .font(.system(size: 10, weight: .bold))
             .tracking(0.8)
             .foregroundStyle(Theme.textTertiary)
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 6)
 
             ForEach(0..<totalRows, id: \.self) { idx in
                 setRow(
@@ -327,6 +290,75 @@ struct WorkoutLogModeView: View {
         .glassCard(cornerRadius: 18)
     }
 
+    private func exerciseHeader(
+        item: TrainingPrescription,
+        exercise: TrainingExercise,
+        loggedSets: [TrainingSet],
+        swaps: [TrainingExercise]
+    ) -> some View {
+        HStack(spacing: 10) {
+            Button {
+                demoExercise = exercise
+            } label: {
+                HStack(spacing: 10) {
+                    ExercisePictogram(exercise: exercise, size: 32)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(exercise.name)
+                                .font(.headline.weight(.bold))
+                                .foregroundStyle(Theme.mint)
+                                .lineLimit(1)
+                            Image(systemName: "play.circle")
+                                .font(.caption)
+                                .foregroundStyle(Theme.mint.opacity(0.8))
+                        }
+                        Text("Rest \(item.rest)s · \(exercise.primaryMuscles.map { TrainingFormat.muscle($0) }.sorted().prefix(2).joined(separator: ", "))")
+                            .font(.caption2)
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+
+            Spacer(minLength: 4)
+
+            Menu {
+                Button("View Demo & Form Cues", systemImage: "figure.strengthtraining.traditional") {
+                    demoExercise = exercise
+                }
+                if exercise.tracking == .loadReps {
+                    Button("Barbell Plate Calculator", systemImage: "circle.grid.cross") {
+                        plateCalcWeight = metric ? item.kg : (item.kg / 0.45359237).rounded()
+                        showingPlateCalc = true
+                    }
+                }
+                Button("Start \(max(30, item.rest))s Rest Timer", systemImage: "timer") {
+                    startRestTimer(seconds: max(30, item.rest), label: exercise.name)
+                }
+                if !swaps.isEmpty && loggedSets.isEmpty {
+                    Menu("Swap Exercise") {
+                        ForEach(swaps.prefix(8)) { alt in
+                            Button(alt.name) {
+                                store.update { _ = $0.training.substituteActive(item.exerciseID, with: alt.id) }
+                            }
+                        }
+                    }
+                }
+                if loggedSets.isEmpty && workout.items.count > 1 {
+                    Button("Remove Exercise", systemImage: "trash", role: .destructive) {
+                        store.update { _ = $0.training.skipActiveExercise(item.exerciseID) }
+                    }
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Theme.textSecondary)
+                    .frame(width: 30, height: 30)
+                    .background(Circle().fill(Color.white.opacity(0.06)))
+            }
+        }
+    }
+
     private func setRow(
         idx: Int,
         item: TrainingPrescription,
@@ -339,6 +371,7 @@ struct WorkoutLogModeView: View {
         let loggedSet = isDone ? loggedSets[idx] : nil
         let isPR = loggedSet.map { state.isRecord($0) } ?? false
         let key = "\(item.exerciseID)-\(idx)"
+        let kind = setTypes[key] ?? .working
 
         let baseKg = loggedSets.last?.kg ?? (item.kg > 0 ? item.kg : (prevSet?.kg ?? 0))
         let defaultWeight = metric ? baseKg : ((baseKg / 0.45359237) / 2.5).rounded() * 2.5
@@ -350,21 +383,10 @@ struct WorkoutLogModeView: View {
         let shownReps = loggedSet.map { exercise.tracking == .time ? $0.seconds : $0.reps }
             ?? (draftReps[key] ?? (exercise.tracking == .time ? max(10, baseSec) : max(1, baseReps)))
 
-        return HStack(spacing: 8) {
-            HStack(spacing: 3) {
-                Text("\(idx + 1)")
-                    .font(.subheadline.weight(.bold).monospacedDigit())
-                    .foregroundStyle(isDone ? Theme.mint : Theme.textSecondary)
-                if isPR {
-                    Text("PR")
-                        .font(.system(size: 8.5, weight: .black))
-                        .foregroundStyle(Color.black)
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 1.5)
-                        .background(Capsule().fill(Theme.mint))
-                }
-            }
-            .frame(width: isPR ? 44 : 28, alignment: .leading)
+        return HStack(spacing: 6) {
+            setBadgeButton(key: key, idx: idx, kind: kind, isDone: isDone, isPR: isPR)
+
+            previousCell(key: key, prevSet: prevSet, exercise: exercise, isDone: isDone)
 
             if exercise.tracking == .loadReps {
                 weightControls(key: key, exerciseName: exercise.name, isDone: isDone, shownWeight: shownWeight)
@@ -376,14 +398,15 @@ struct WorkoutLogModeView: View {
 
             Button {
                 if let existing = loggedSet {
-                    // Undo/uncheck logged set
                     store.update { _ = $0.training.removeLoggedSet(existing.id) }
                     fireLightHaptic()
                 } else {
                     let kg = exercise.tracking == .loadReps ? (metric ? shownWeight : shownWeight * 0.45359237) : 0
                     let repsVal = exercise.tracking == .time ? 0 : shownReps
                     let secVal = exercise.tracking == .time ? shownReps : 0
+                    let effortVal = kind == .warmup ? 4 : (kind == .failure ? 10 : 7)
                     var ok = false
+                    var hitPR = false
                     store.update { data in
                         ok = data.training.log(
                             exerciseID: item.exerciseID,
@@ -391,15 +414,23 @@ struct WorkoutLogModeView: View {
                             kg: kg,
                             seconds: secVal,
                             meters: 0,
-                            effort: 7,
+                            effort: effortVal,
                             expectedCount: nil
                         )
+                        if ok, let justLogged = data.training.active?.sets.last {
+                            hitPR = data.training.isRecord(justLogged)
+                        }
                     }
                     if ok {
-                        fireMediumHaptic()
-                        onSetLogged(item.exerciseID)
+                        if hitPR {
+                            AppSoundEngine.shared.play(.personalRecord, prefs: store.data.preferences.audioCoach)
+                            fireSuccessHaptic()
+                        } else {
+                            fireMediumHaptic()
+                            onSetLogged(item.exerciseID)
+                        }
                         if item.rest > 0 {
-                            startRestTimer(seconds: item.rest, label: exercise.name)
+                            startRestTimer(seconds: kind == .warmup ? max(30, item.rest / 2) : item.rest, label: exercise.name)
                         }
                     }
                 }
@@ -409,117 +440,137 @@ struct WorkoutLogModeView: View {
                     .foregroundStyle(isDone ? Theme.mint : Theme.textTertiary)
             }
             .buttonStyle(.plain)
-            .frame(width: 44, alignment: .trailing)
+            .frame(width: 38, alignment: .trailing)
             .accessibilityLabel(isDone ? "Undo set \(idx + 1)" : "Complete set \(idx + 1)")
         }
         .padding(.vertical, 7)
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 6)
         .background(
             RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .fill(isDone ? Theme.mint.opacity(0.10) : Color.white.opacity(0.03))
+                .fill(isDone ? Theme.mint.opacity(0.11) : Color.white.opacity(0.03))
         )
     }
 
-    private func weightControls(key: String, exerciseName: String, isDone: Bool, shownWeight: Double) -> some View {
-        let step = metric ? 2.5 : 5.0
-        return HStack(spacing: 4) {
-            if !isDone {
-                Button {
-                    draftWeight[key] = max(0, shownWeight - step)
-                    fireLightHaptic()
-                } label: {
-                    Image(systemName: "minus").font(.caption2.weight(.bold)).foregroundStyle(Theme.textSecondary)
-                        .frame(width: 24, height: 24).background(Circle().fill(Color.white.opacity(0.06)))
-                }
-                .buttonStyle(.plain)
+    private func setBadgeButton(key: String, idx: Int, kind: SetKind, isDone: Bool, isPR: Bool) -> some View {
+        let badgeLabel: String = {
+            switch kind {
+            case .working: return "\(idx + 1)"
+            case .warmup: return "W"
+            case .drop: return "D"
+            case .failure: return "F"
             }
-            Button {
-                guard !isDone else {
-                    plateCalcWeight = shownWeight
-                    showingPlateCalc = true
-                    return
-                }
-                editingField = ActiveNumericEdit(key: key, title: "\(exerciseName) Weight", isWeight: true, isTimed: false, initialValue: shownWeight)
-            } label: {
-                Text(shownWeight.formatted(.number.precision(.fractionLength(0...1))))
-                    .font(.subheadline.weight(.bold).monospacedDigit())
-                    .foregroundStyle(Theme.textPrimary)
-                    .frame(minWidth: 42)
-                    .padding(.vertical, 4)
-                    .background(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(isDone ? Color.clear : Color.white.opacity(0.05))
-                    )
+        }()
+        let badgeColor: Color = {
+            switch kind {
+            case .working: return isDone ? Theme.mint : Theme.textSecondary
+            case .warmup: return Color.orange
+            case .drop: return Color.purple
+            case .failure: return Color.red
             }
-            .buttonStyle(.plain)
-            if !isDone {
-                Button {
-                    draftWeight[key] = shownWeight + step
-                    fireLightHaptic()
-                } label: {
-                    Image(systemName: "plus").font(.caption2.weight(.bold)).foregroundStyle(Theme.mint)
-                        .frame(width: 24, height: 24).background(Circle().fill(Theme.mintTint))
-                }
-                .buttonStyle(.plain)
+        }()
+        return Button {
+            guard !isDone else { return }
+            setTypes[key] = kind.next()
+            fireLightHaptic()
+        } label: {
+            ZStack {
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(badgeColor.opacity(kind == .working ? 0.12 : 0.22))
+                    .frame(width: 28, height: 26)
+                Text(isPR ? "PR" : badgeLabel)
+                    .font(.system(size: isPR ? 9.5 : 12, weight: .bold).monospacedDigit())
+                    .foregroundStyle(isPR ? Color.black : badgeColor)
             }
+            .background(isPR ? RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Theme.mint) : nil)
         }
+        .buttonStyle(.plain)
+        .frame(width: 30, alignment: .leading)
+    }
+
+    private func previousCell(key: String, prevSet: TrainingSet?, exercise: TrainingExercise, isDone: Bool) -> some View {
+        let prevText: String = {
+            guard let prev = prevSet else { return "—" }
+            if exercise.tracking == .time { return "\(prev.seconds)s" }
+            if exercise.tracking == .loadReps && prev.kg > 0 {
+                let w = metric ? prev.kg : ((prev.kg / 0.45359237) * 2).rounded() / 2
+                return "\(w.formatted(.number.precision(.fractionLength(0...1))))×\(prev.reps)"
+            }
+            return "\(prev.reps) reps"
+        }()
+
+        return Button {
+            guard !isDone, let prev = prevSet else { return }
+            if exercise.tracking == .loadReps {
+                let w = metric ? prev.kg : ((prev.kg / 0.45359237) * 2).rounded() / 2
+                draftWeight[key] = w
+            }
+            draftReps[key] = exercise.tracking == .time ? prev.seconds : prev.reps
+            fireLightHaptic()
+        } label: {
+            Text(prevText)
+                .font(.caption2.weight(.medium).monospacedDigit())
+                .foregroundStyle(prevSet != nil ? Theme.textSecondary : Theme.textTertiary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(width: 66, alignment: .center)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func weightControls(key: String, exerciseName: String, isDone: Bool, shownWeight: Double) -> some View {
+        Button {
+            if isDone {
+                plateCalcWeight = shownWeight
+                showingPlateCalc = true
+            } else {
+                editingField = ActiveNumericEdit(key: key, title: "\(exerciseName) Weight", isWeight: true, isTimed: false, initialValue: shownWeight)
+            }
+        } label: {
+            Text(shownWeight.formatted(.number.precision(.fractionLength(0...1))))
+                .font(.subheadline.weight(.bold).monospacedDigit())
+                .foregroundStyle(Theme.textPrimary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(isDone ? Color.clear : Color.white.opacity(0.06))
+                )
+        }
+        .buttonStyle(.plain)
     }
 
     private func repControls(key: String, exerciseName: String, isDone: Bool, isTimed: Bool, shownReps: Int) -> some View {
-        let step = isTimed ? 5 : 1
-        return HStack(spacing: 4) {
-            if !isDone {
-                Button {
-                    draftReps[key] = max(1, shownReps - step)
-                    fireLightHaptic()
-                } label: {
-                    Image(systemName: "minus").font(.caption2.weight(.bold)).foregroundStyle(Theme.textSecondary)
-                        .frame(width: 24, height: 24).background(Circle().fill(Color.white.opacity(0.06)))
-                }
-                .buttonStyle(.plain)
-            }
-            Button {
-                guard !isDone else { return }
-                editingField = ActiveNumericEdit(key: key, title: "\(exerciseName) \(isTimed ? "Seconds" : "Reps")", isWeight: false, isTimed: isTimed, initialValue: Double(shownReps))
-            } label: {
-                Text("\(shownReps)")
-                    .font(.subheadline.weight(.bold).monospacedDigit())
-                    .foregroundStyle(Theme.textPrimary)
-                    .frame(minWidth: 34)
-                    .padding(.vertical, 4)
-                    .background(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(isDone ? Color.clear : Color.white.opacity(0.05))
-                    )
-            }
-            .buttonStyle(.plain)
-            if !isDone {
-                Button {
-                    draftReps[key] = shownReps + step
-                    fireLightHaptic()
-                } label: {
-                    Image(systemName: "plus").font(.caption2.weight(.bold)).foregroundStyle(Theme.mint)
-                        .frame(width: 24, height: 24).background(Circle().fill(Theme.mintTint))
-                }
-                .buttonStyle(.plain)
-            }
+        Button {
+            guard !isDone else { return }
+            editingField = ActiveNumericEdit(key: key, title: "\(exerciseName) \(isTimed ? "Seconds" : "Reps")", isWeight: false, isTimed: isTimed, initialValue: Double(shownReps))
+        } label: {
+            Text("\(shownReps)")
+                .font(.subheadline.weight(.bold).monospacedDigit())
+                .foregroundStyle(Theme.textPrimary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(isDone ? Color.clear : Color.white.opacity(0.06))
+                )
         }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Floating Rest Timer
 
     private var floatingRestBar: some View {
         let progress = restTotal > 0 ? min(1, max(0, Double(restTotal - restRemaining) / Double(restTotal))) : 0
-        return HStack(spacing: 12) {
+        return HStack(spacing: 10) {
             ZStack {
                 Circle()
                     .stroke(Color.white.opacity(0.12), lineWidth: 3.5)
-                    .frame(width: 38, height: 38)
+                    .frame(width: 36, height: 36)
                 Circle()
                     .trim(from: 0, to: progress)
                     .stroke(Theme.mint, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                    .frame(width: 38, height: 38)
+                    .frame(width: 36, height: 36)
                     .animation(.linear(duration: 0.9), value: progress)
                 Image(systemName: "timer")
                     .font(.caption.weight(.bold))
@@ -637,50 +688,26 @@ struct QuickNumericKeypadSheet: View {
     @State private var textValue: String = ""
     @FocusState private var isFocused: Bool
 
-    var body: some View {
-        let parsed = Double(textValue) ?? initialValue
-        let deltas: [Double] = isWeight ? (metric ? [-10, -5, -2.5, 2.5, 5, 10] : [-20, -10, -5, 5, 10, 20]) : [-5, -2, -1, 1, 2, 5]
+    private var parsedValue: Double {
+        let minVal: Double = isWeight ? 0 : 1
+        return max(minVal, Double(textValue) ?? initialValue)
+    }
 
+    private var quickDeltas: [Double] {
+        if isWeight {
+            return metric ? [-10, -5, -2.5, 2.5, 5, 10] : [-20, -10, -5, 5, 10, 20]
+        }
+        return [-5, -2, -1, 1, 2, 5]
+    }
+
+    var body: some View {
         NavigationStack {
             VStack(spacing: 18) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    TextField("0", text: $textValue)
-                        .keyboardType(isWeight ? .decimalPad : .numberPad)
-                        .font(.system(size: 46, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(Theme.textPrimary)
-                        .focused($isFocused)
-                        .frame(maxWidth: 180)
-                    Text(unit)
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(Theme.mint)
-                }
-                .padding(.top, 8)
-
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(deltas, id: \.self) { delta in
-                            Button {
-                                let next = max(isWeight ? 0 : 1, parsed + delta)
-                                textValue = formatNumber(next)
-                            } label: {
-                                Text("\(delta > 0 ? "+" : "")\(formatNumber(delta))")
-                                    .font(.caption.weight(.bold).monospacedDigit())
-                                    .foregroundStyle(delta > 0 ? Theme.mint : Theme.textSecondary)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 8)
-                                    .background(Capsule().fill(delta > 0 ? Theme.mintTint : Color.white.opacity(0.07)))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal, 18)
-                }
-
+                valueInputRow
+                deltaChipsRow
                 if let onOpenPlates {
                     Button {
-                        onOpenPlates(max(0, parsed))
+                        onOpenPlates(parsedValue)
                     } label: {
                         Label("Barbell Plate Calculator", systemImage: "circle.grid.cross")
                             .font(.caption.weight(.semibold))
@@ -688,20 +715,7 @@ struct QuickNumericKeypadSheet: View {
                     }
                     .buttonStyle(.plain)
                 }
-
-                Button {
-                    onSave(max(isWeight ? 0 : 1, parsed))
-                } label: {
-                    Text("Apply \(formatNumber(max(isWeight ? 0 : 1, parsed))) \(unit)")
-                        .font(.headline.weight(.bold))
-                        .foregroundStyle(Color.black)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                        .background(Capsule().fill(Theme.mint))
-                }
-                .buttonStyle(.plain)
-                .padding(.horizontal, 20)
-
+                applyButton
                 Spacer()
             }
             .darkScreenBackground()
@@ -715,6 +729,67 @@ struct QuickNumericKeypadSheet: View {
                 isFocused = true
             }
         }
+    }
+
+    private var valueInputRow: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            TextField("0", text: $textValue)
+                .keyboardType(isWeight ? .decimalPad : .numberPad)
+                .font(.system(size: 46, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .multilineTextAlignment(.center)
+                .foregroundStyle(Theme.textPrimary)
+                .focused($isFocused)
+                .frame(maxWidth: 180)
+            Text(unit)
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(Theme.mint)
+        }
+        .padding(.top, 8)
+    }
+
+    private var deltaChipsRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(quickDeltas, id: \.self) { delta in
+                    deltaChip(delta)
+                }
+            }
+            .padding(.horizontal, 18)
+        }
+    }
+
+    private func deltaChip(_ delta: Double) -> some View {
+        let minVal: Double = isWeight ? 0 : 1
+        let isPositive = delta > 0
+        let sign = isPositive ? "+" : ""
+        return Button {
+            let next = max(minVal, parsedValue + delta)
+            textValue = formatNumber(next)
+        } label: {
+            Text("\(sign)\(formatNumber(delta))")
+                .font(.caption.weight(.bold).monospacedDigit())
+                .foregroundStyle(isPositive ? Theme.mint : Theme.textSecondary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(Capsule().fill(isPositive ? Theme.mintTint : Color.white.opacity(0.07)))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var applyButton: some View {
+        Button {
+            onSave(parsedValue)
+        } label: {
+            Text("Apply \(formatNumber(parsedValue)) \(unit)")
+                .font(.headline.weight(.bold))
+                .foregroundStyle(Color.black)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .background(Capsule().fill(Theme.mint))
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 20)
     }
 
     private func formatNumber(_ v: Double) -> String {
@@ -755,14 +830,18 @@ private struct QuickExerciseDemoSheet: View {
                             .font(.caption2.weight(.bold))
                             .tracking(0.9)
                             .foregroundStyle(Theme.mint)
-                        ForEach(Array(exercise.instructions.enumerated()), id: \.offset) { i, step in
+                        let steps = exercise.instructions
+                            .split(separator: ".")
+                            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                            .filter { !$0.isEmpty }
+                        ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
                             HStack(alignment: .top, spacing: 10) {
                                 Text("\(i + 1)")
                                     .font(.caption.weight(.bold))
                                     .foregroundStyle(Color.black)
                                     .frame(width: 22, height: 22)
                                     .background(Circle().fill(Theme.mint))
-                                Text(step)
+                                Text("\(step).")
                                     .font(.subheadline)
                                     .foregroundStyle(Theme.textPrimary)
                             }

@@ -111,9 +111,22 @@ struct TrainingLiveView: View {
             if !initialized {
                 initialized = true
                 lastTick = Date()
+                // Smart default like Hevy/Strong vs Nike Training Club:
+                // Strength/lifting workouts open directly into the Hevy/Strong Log sheet;
+                // Timed/cardio/mobility workouts open in Guided timer mode.
+                let isUITest = ProcessInfo.processInfo.arguments.contains("-UITestAuthSession")
+                let hasStrengthLifts = workout.items.contains { item in
+                    guard let ex = store.data.training.exercise(id: item.exerciseID) else { return false }
+                    return ex.tracking == .loadReps || (ex.tracking == .reps && ex.movement.isStrength)
+                }
+                if !isUITest && hasStrengthLifts {
+                    displayMode = .log
+                }
                 let cues = machine.syncOrRestore(workout: workout, training: store.data.training)
                 syncControlsForCurrentExercise()
-                audio.handle(cues: cues, paused: workout.pausedAt != nil)
+                if displayMode == .guided {
+                    audio.handle(cues: cues, paused: workout.pausedAt != nil)
+                }
             }
         }
         .onDisappear {

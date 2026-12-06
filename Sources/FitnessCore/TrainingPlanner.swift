@@ -440,7 +440,7 @@ private extension TrainingState {
         }
         let ordinal = calendar.ordinality(of: .day, in: .era, for: day) ?? 0
         var scores: [String: Double] = [:]
-            let rehabOrGentle: Set<String> = ["wall-push", "chair-squat", "toe-lift", "hip-hinge", "prone-w", "march", "knee-push", "ankle-rock"]
+        let rehabOrGentle: Set<String> = ["wall-push", "chair-squat", "toe-lift", "hip-hinge", "prone-w", "march", "knee-push", "knee-side-plank", "ankle-rock"]
         let coreIDs = Set(TrainingLibrary.coreExercises.map(\.id))
         let prefersGentle = !profile.restricted.isEmpty || goal == .mobility
         for e in available {
@@ -451,7 +451,7 @@ private extension TrainingState {
             let rotation = e.id.utf8.reduce(ordinal / 7 % 997) { ($0 * 31 + Int($1)) % 997 }
             let strength = (goal == .strength || goal == .muscle) && e.tracking == .loadReps ? 5.0 : 0.0
             let compoundBoost = !e.equipment.isEmpty && e.movement.isStrength ? 2.5 : 0.0
-            let gentlePenalty = (!prefersGentle && rehabOrGentle.contains(e.id)) ? -9.0 : 0.0
+            let gentlePenalty = (!prefersGentle && !profile.preferred.contains(e.id) && rehabOrGentle.contains(e.id)) ? -35.0 : 0.0
             scores[e.id] = prefer + coreStaple + continuity + strength + compoundBoost + gentlePenalty - fatigue + Double(rotation) / 997
         }
         return scores
