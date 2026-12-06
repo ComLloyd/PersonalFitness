@@ -71,4 +71,44 @@ final class NextGenTests: XCTestCase {
         advMuscle.profile.experience = .advanced
         XCTAssertEqual(advMuscle.programSummary().totalWeeks, 12)
     }
+
+    func testConsecutiveSplitDaysAreRealStrengthWorkoutsNotMobility() {
+        var state = TrainingState()
+        state.profile.locationID = "gym"
+        state.profile.experience = .intermediate
+        state.profile.goals = [.muscle: 3]
+        state.profile.split = .upperLower
+        state.profile.weekdays = [2, 3, 5, 6] // Mon, Tue, Thu, Fri
+
+        let cal = Calendar(identifier: .gregorian)
+        let monday = cal.date(from: DateComponents(year: 2026, month: 12, day: 7))!
+        state.refreshPlan(now: monday, calendar: cal)
+
+        XCTAssertEqual(state.plan.count, 4)
+        for day in state.plan {
+            XCTAssertFalse(day.title.contains("Light Recovery"), "Upper/Lower back-to-back days should not be wiped to Light Recovery: \(day.title)")
+            let strengthItems = day.items.compactMap { state.exercise(id: $0.exerciseID) }.filter { $0.movement.isStrength }
+            XCTAssertGreaterThanOrEqual(strengthItems.count, 3, "Every Upper/Lower day should have at least 3 real strength exercises")
+        }
+    }
+
+    func testSmartStartingWeightsAndTemplateSpecificPrescriptions() {
+        var state = TrainingState()
+        state.profile.locationID = "gym"
+        state.profile.experience = .intermediate
+
+        // Barbell 5x5 template should prescribe 5 sets x 5 reps with non-zero starting barbell weights
+        let fiveByFive = WorkoutCatalog.templates.first { $0.id == "barbell-5x5-foundation" }!
+        let preview = state.previewPrescriptions(for: fiveByFive)
+        let squat = preview.first { $0.exerciseID == "bar-squat" }!
+        XCTAssertEqual(squat.sets, 5)
+        XCTAssertEqual(squat.reps, 5)
+        XCTAssertEqual(squat.rest, 150)
+        XCTAssertGreaterThanOrEqual(squat.kg, 40)
+
+        // Volume calculation
+        XCTAssertTrue(state.startTemplate(fiveByFive))
+        XCTAssertTrue(state.log(exerciseID: "bar-squat", reps: 5, kg: 60, seconds: 0, meters: 0, effort: 7))
+        XCTAssertEqual(state.active?.totalVolumeKg ?? 0, 300, accuracy: 0.01)
+    }
 }

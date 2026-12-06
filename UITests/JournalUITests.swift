@@ -175,6 +175,17 @@ final class JournalUITests: XCTestCase {
                     add(recoveryShot)
                 }
 
+                // Switch to Log mode and capture the Hevy/Strong-style logger!
+                let logTab = app.buttons["Log"].firstMatch
+                if logTab.waitForExistence(timeout: 3) {
+                    logTab.tap()
+                    usleep(400_000)
+                    let logShot = XCTAttachment(screenshot: app.screenshot())
+                    logShot.name = "WorkoutLogMode-simulator"
+                    logShot.lifetime = .keepAlways
+                    add(logShot)
+                }
+
                 // Finish & save workout so we verify WorkoutCompletionView, lit Today flame, and Body muscle heat!
                 let optionsMenu = app.buttons["Workout options"].firstMatch
                 if optionsMenu.waitForExistence(timeout: 4) {

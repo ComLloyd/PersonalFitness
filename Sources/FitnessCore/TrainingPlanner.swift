@@ -47,10 +47,11 @@ public extension TrainingState {
                 guard hours > -24, hours <= 30, !session.sets.isEmpty else { return false }
                 return session.sets.contains { $0.effort >= 8 } || session.sets.count > 12
             }
-            let adjacent = next.last.map { prior in
+            let isFullBodySplit = effectiveSplit() == .fullBody
+            let adjacent = isFullBodySplit && (next.last.map { prior in
                 calendar.date(byAdding: .day, value: 1, to: prior.date) == day &&
                 prior.items.contains { exercise(id: $0.exerciseID)?.movement.isStrength == true }
-            } ?? false
+            } ?? false)
             let sleepDeficit: Bool
             if let sleep = context.sleepHours, let usual = context.baselineSleepHours, usual > 0 {
                 sleepDeficit = sleep < usual * 0.8

@@ -12,6 +12,7 @@ struct WorkoutLibraryView: View {
     @State private var bodyweightOnly = false
     @State private var favoritesOnly = false
     @State private var search = ""
+    @State private var previewTemplate: WorkoutTemplate?
     @State private var pendingTemplate: WorkoutTemplate?
     @State private var confirmReplace = false
 
@@ -171,6 +172,9 @@ struct WorkoutLibraryView: View {
         .darkScreenBackground()
         .navigationTitle("Workout Library")
         .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(item: $previewTemplate) { template in
+            WorkoutTemplateDetailView(template: template, onStartLive: onStartLive)
+        }
         .confirmationDialog("Replace your current active workout?", isPresented: $confirmReplace, titleVisibility: .visible) {
             Button("Discard previous & start this", role: .destructive) {
                 if let template = pendingTemplate {
@@ -240,6 +244,18 @@ struct WorkoutLibraryView: View {
                 Spacer()
 
                 Button {
+                    previewTemplate = template
+                } label: {
+                    Text("Preview")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.textPrimary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Capsule().fill(Color.white.opacity(0.08)))
+                }
+                .buttonStyle(.plain)
+
+                Button {
                     var ok = false
                     store.update { ok = $0.training.startTemplate(template) }
                     if ok {
@@ -265,6 +281,10 @@ struct WorkoutLibraryView: View {
         }
         .padding(16)
         .glassCard(cornerRadius: 20)
+        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .onTapGesture {
+            previewTemplate = template
+        }
     }
 
     private func filterTogglePill(title: String, icon: String, active: Bool, action: @escaping () -> Void) -> some View {
@@ -302,5 +322,203 @@ struct WorkoutLibraryView: View {
                 .fill(active ? Theme.mintTint : Color.white.opacity(0.05))
                 .overlay(Capsule().strokeBorder(active ? Theme.mint.opacity(0.4) : Theme.borderSubtle, lineWidth: 1))
         )
+    }
+}
+
+/// Full Workout Preview screen for any template in the 300+ Workout Library.
+struct WorkoutTemplateDetailView: View {
+    @EnvironmentObject var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    let template: WorkoutTemplate
+    var onStartLive: () -> Void = {}
+
+    @State private var preset: LiveIntensityPreset = .normal
+    @State private var confirmReplace = false
+
+    private var metric: Bool { store.data.preferences.metric }
+
+    var body: some View {
+        let state = store.data.training
+        let items = state.previewPrescriptions(for: template, preset: preset)
+        let totalSets = items.reduce(0) { $0 + $1.sets }
+        let muscles = Array(Set(items.compactMap { state.exercise(id: $0.exerciseID) }.flatMap(\.primaryMuscles))).sorted()
+
+        ZStack(alignment: .top) {
+            Theme.bg.ignoresSafeArea()
+            AtmosphericHeaderBackdrop(height: 190, tintOpacity: 0.25)
+
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 18) {
+                    HStack {
+                        Button { dismiss() } label: {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(Theme.mint)
+                                .frame(width: 40, height: 40)
+                                .background(Circle().fill(Color.white.opacity(0.08)).overlay(Circle().strokeBorder(Theme.border, lineWidth: 1)))
+                        }
+                        .buttonStyle(.plain)
+                        Spacer()
+                        Menu {
+                            ForEach(LiveIntensityPreset.allCases) { p in
+                                Button { preset = p } label: {
+                                    if preset == p { Label("Intensity: \(p.rawValue)", systemImage: "checkmark") }
+                                    else { Text("Intensity: \(p.rawValue)") }
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text(preset.rawValue)
+                                    .font(.caption.weight(.semibold))
+                                Image(systemName: "slider.horizontal.3")
+                                    .font(.caption)
+                            }
+                            .foregroundStyle(Theme.mint)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(Capsule().fill(Color.white.opacity(0.08)))
+                        }
+                    }
+                    .padding(.top, 8)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(template.difficulty.rawValue.uppercased())
+                            .font(.caption.weight(.semibold))
+                            .tracking(2.0)
+                            .foregroundStyle(Theme.mint)
+                        Text(template.title)
+                            .font(.system(size: 30, weight: .bold))
+                            .foregroundStyle(Theme.textPrimary)
+                        Text(template.subtitle)
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+
+                    HStack(spacing: 0) {
+                        statItem(icon: "timer", bold: "\(template.minutes)", unit: "min")
+                        Rectangle().fill(Color.white.opacity(0.14)).frame(width: 1, height: 22)
+                        statItem(icon: "square.stack.3d.up.fill", bold: "\(totalSets)", unit: "sets")
+                        Rectangle().fill(Color.white.opacity(0.14)).frame(width: 1, height: 22)
+                        statItem(icon: "list.bullet", bold: "\(items.count)", unit: "exercises")
+                    }
+                    .padding(.vertical, 6)
+
+                    if !muscles.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(muscles, id: \.self) { m in
+                                    Text(TrainingFormat.muscle(m))
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(Theme.mint)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 5)
+                                        .background(Capsule().fill(Theme.mintTint))
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle()
+                        .fill(LinearGradient(colors: [Color.clear, Theme.mint.opacity(0.55), Color.clear], startPoint: .leading, endPoint: .trailing))
+                        .frame(height: 1)
+
+                    // Exercise Timeline
+                    HStack(alignment: .top, spacing: 14) {
+                        Rectangle()
+                            .fill(LinearGradient(colors: [Theme.mint.opacity(0.15), Theme.mint.opacity(0.85), Theme.mint.opacity(0.15)], startPoint: .top, endPoint: .bottom))
+                            .frame(width: 2)
+                            .padding(.vertical, 10)
+
+                        VStack(spacing: 0) {
+                            ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in
+                                if let ex = state.exercise(id: item.exerciseID) {
+                                    HStack(spacing: 14) {
+                                        NavigationLink { TrainingExerciseView(exercise: ex) } label: {
+                                            HStack(spacing: 14) {
+                                                ExercisePictogram(exercise: ex, size: 36)
+                                                VStack(alignment: .leading, spacing: 3) {
+                                                    Text(ex.name)
+                                                        .font(.headline.weight(.semibold))
+                                                        .foregroundStyle(Theme.textPrimary)
+                                                    Text(subtitleFor(item: item, exercise: ex))
+                                                        .font(.subheadline)
+                                                        .foregroundStyle(Theme.textSecondary)
+                                                }
+                                            }
+                                        }
+                                        .buttonStyle(.plain)
+
+                                        Spacer()
+
+                                        Text("\(item.sets) \(item.sets == 1 ? "set" : "sets")")
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(Theme.mint)
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 5)
+                                            .background(Capsule().fill(Theme.mintTint))
+                                    }
+                                    .padding(.vertical, 13)
+
+                                    if idx < items.count - 1 {
+                                        Rectangle().fill(Color.white.opacity(0.08)).frame(height: 0.6)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Button {
+                        var ok = false
+                        store.update { ok = $0.training.startTemplate(template, preset: preset) }
+                        if ok {
+                            onStartLive()
+                        } else if store.data.training.active != nil {
+                            confirmReplace = true
+                        }
+                    } label: {
+                        Label("Start Workout", systemImage: "play.fill")
+                            .font(.headline.weight(.bold))
+                            .foregroundStyle(Color.black)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 15)
+                            .background(Capsule().fill(Theme.mint))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 6)
+                }
+                .padding(.horizontal, 18)
+                .padding(.bottom, Theme.tabBarClearance)
+            }
+        }
+        .toolbar(.hidden, for: .navigationBar)
+        .confirmationDialog("Replace your current active workout?", isPresented: $confirmReplace, titleVisibility: .visible) {
+            Button("Discard previous & start this", role: .destructive) {
+                var ok = false
+                store.update { ok = $0.training.startTemplate(template, preset: preset, forceReplaceActive: true) }
+                if ok { onStartLive() }
+            }
+            Button("Resume current workout") { onStartLive() }
+        }
+    }
+
+    private func statItem(icon: String, bold: String, unit: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon).font(.subheadline).foregroundStyle(Theme.mint)
+            Text(bold).font(.subheadline.weight(.bold)).foregroundStyle(Theme.textPrimary)
+            Text(unit).font(.caption).foregroundStyle(Theme.textSecondary)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func subtitleFor(item: TrainingPrescription, exercise: TrainingExercise) -> String {
+        if item.seconds > 0 {
+            return "\(item.seconds) sec · \(item.rest)s rest"
+        }
+        if exercise.tracking == .loadReps && item.kg > 0 {
+            let val = metric ? item.kg : ((item.kg / 0.45359237) / 2.5).rounded() * 2.5
+            let u = metric ? "kg" : "lb"
+            return "\(item.reps) reps · \(val.formatted(.number.precision(.fractionLength(0...1)))) \(u) · \(item.rest)s rest"
+        }
+        return "\(item.reps) reps · \(item.rest)s rest"
     }
 }

@@ -336,8 +336,9 @@ public struct GuidedWorkoutMachine: Equatable {
             phase = .activeTimed(secondsLeft: duration, total: duration)
         } else {
             let reps = max(1, item.reps)
-            // Heavy loaded strength lifts default to self-paced mode; bodyweight/conditioning defaults to guided pacing.
-            selfPacedMode = exercise.tracking == .loadReps && !repPacingEnabled
+            // Loaded strength lifts always default to self-paced athlete mode (users can opt into tempo pacing).
+            // Bodyweight/conditioning exercises respect the user's guided rep pacing preference.
+            selfPacedMode = exercise.tracking == .loadReps || !repPacingEnabled
             phase = .activeReps(targetReps: reps, pacedRep: 0, elapsedSeconds: 0, cadenceSeconds: repCadenceSeconds)
         }
     }

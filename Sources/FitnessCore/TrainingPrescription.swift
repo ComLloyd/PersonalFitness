@@ -55,7 +55,24 @@ extension TrainingState {
             case .walking: return [[.walk], [.mobility]]
             case .cycling: return [[.cycle], [.mobility]]
             case .running, .endurance: return [[.walk, .cycle], [.mobility]]
-            default: return [[.mobility], [.core], [.mobility]]
+            case .mobility: return Array(repeating: [.mobility], count: 4)
+            default:
+                // Keep real split structure on deload / lighter days (just trimmed volume & load),
+                // instead of replacing a real workout with stretching only.
+                switch effectiveSplit() {
+                case .pushPullLegs:
+                    switch slot % 3 {
+                    case 0: return [[.push], [.overhead], [.isolation], [.core]]
+                    case 1: return [[.pull], [.pull], [.isolation], [.core]]
+                    default: return [[.squat], [.hinge], [.isolation], [.core]]
+                    }
+                case .upperLower:
+                    return slot.isMultiple(of: 2)
+                        ? [[.push], [.pull], [.overhead], [.isolation]]
+                        : [[.squat], [.hinge], [.lunge], [.core]]
+                case .fullBody, .auto:
+                    return [[.squat, .lunge], [.push], [.pull], [.core]]
+                }
             }
         }
         switch goal {
@@ -118,14 +135,101 @@ extension TrainingState {
         return result
     }
 
+    func suggestedStartingKg(for e: TrainingExercise) -> Double {
+        guard e.tracking == .loadReps else { return 0 }
+        let expScale: Double = {
+            switch profile.experience {
+            case .beginner: return 0.7
+            case .intermediate: return 1.0
+            case .advanced: return 1.35
+            }
+        }()
+        let isBarbell = e.equipment.contains(.barbell)
+        let isDumbbell = e.equipment.contains(.dumbbells)
+        let isKettlebell = e.equipment.contains(.kettlebell)
+        let isCable = e.equipment.contains(.cable)
+        let lowerID = e.id.lowercased()
+        let baseKg: Double
+        switch e.movement {
+        case .squat:
+            baseKg = isBarbell ? 60 : (isKettlebell ? 16 : (isDumbbell ? 20 : 40))
+        case .hinge:
+            baseKg = isBarbell ? 70 : (isKettlebell ? 20 : (isDumbbell ? 24 : 40))
+        case .lunge:
+            baseKg = isBarbell ? 40 : (isDumbbell ? 16 : 16)
+        case .push:
+            baseKg = isBarbell ? 50 : (isDumbbell ? 16 : (isCable ? 25 : 30))
+        case .pull:
+            baseKg = isBarbell ? 50 : (isCable ? 40 : (isDumbbell ? 18 : 30))
+        case .overhead:
+            baseKg = isBarbell ? 35 : (isDumbbell ? 12 : (isKettlebell ? 12 : 20))
+        case .isolation:
+            if lowerID.contains("lateral") || lowerID.contains("rear-delt") || lowerID.contains("fly") {
+                baseKg = isCable ? 10 : 7.5
+            } else if lowerID.contains("leg-extension") || lowerID.contains("leg-curl") || lowerID.contains("calf") {
+                baseKg = 35
+            } else if lowerID.contains("pressdown") || lowerID.contains("tricep") || lowerID.contains("curl") {
+                baseKg = isCable ? 20 : (isBarbell ? 25 : 10)
+            } else {
+                baseKg = isCable ? 20 : 12.5
+            }
+        case .core:
+            baseKg = isCable ? 25 : (isDumbbell ? 16 : 12)
+        default:
+            baseKg = 15
+        }
+        let raw = max(isBarbell ? 20.0 : 5.0, baseKg * expScale)
+        return (raw / 2.5).rounded() * 2.5
+    }
+
     func prescription(for e: TrainingExercise, goal: TrainingGoal, easy: Bool,
                       minutes: Int, now: Date) -> TrainingPrescription {
-        var sets = easy ? 2 : (profile.experience == .advanced ? 4 : 3)
-        var reps = goal == .strength ? 6 : goal == .muscle ? 10 : 10
-        var rest = goal == .strength ? 90 : 60
+        let isPrimaryCompound = [.squat, .hinge, .push, .pull, .overhead].contains(e.movement)
+        let isCalfOrSmallIso = e.id.contains("calf") || e.id.contains("lateral") || e.id.contains("rear-delt") || e.id.contains("face-pull")
+
+        var sets: Int = {
+            if easy { return 2 }
+            if goal == .strength && isPrimaryCompound { return profile.experience == .beginner ? 3 : 4 }
+            if goal == .muscle && isPrimaryCompound { return profile.experience == .advanced ? 4 : 3 }
+            if e.movement == .isolation || e.movement == .core { return 3 }
+            return profile.experience == .advanced ? 4 : 3
+        }()
+
+        var reps: Int = {
+            switch goal {
+            case .strength:
+                if isPrimaryCompound { return 5 }
+                if isCalfOrSmallIso { return 12 }
+                return e.movement == .isolation ? 10 : 8
+            case .muscle:
+                if isPrimaryCompound { return 8 }
+                if isCalfOrSmallIso { return 15 }
+                return e.movement == .isolation ? 12 : 10
+            case .fatLoss:
+                if isPrimaryCompound { return 12 }
+                return 15
+            case .bodyweight:
+                return isCalfOrSmallIso ? 15 : 12
+            default:
+                if isPrimaryCompound { return 8 }
+                if isCalfOrSmallIso { return 15 }
+                return e.movement == .isolation ? 12 : 10
+            }
+        }()
+
+        var rest: Int = {
+            if goal == .fatLoss { return isPrimaryCompound ? 45 : 30 }
+            if goal == .strength && isPrimaryCompound { return 120 }
+            if isPrimaryCompound { return 90 }
+            if e.movement == .isolation || e.movement == .core { return 60 }
+            return 60
+        }()
+
         var seconds = 0
-        var kg = 0.0
-        var note = "Choose an effort that leaves several good repetitions available."
+        var kg = e.tracking == .loadReps ? suggestedStartingKg(for: e) : 0.0
+        var note = isPrimaryCompound
+            ? "Control the lowering phase and drive powerfully with 2 reps in reserve."
+            : "Focus on full range of motion and steady tension."
         let recent = history.filter { $0.startedAt <= now && now.timeIntervalSince($0.startedAt) <= 86400 * 90 }
             .sorted { $0.startedAt > $1.startedAt }.compactMap { session -> [TrainingSet]? in
                 let sets = session.sets.filter { $0.exerciseID == e.id }
@@ -133,20 +237,26 @@ extension TrainingState {
             }
         if e.movement == .squat, let base = profile.baselineSquats { reps = max(2, min(reps, base)) }
         if e.tracking == .time || e.tracking == .distanceTime {
-            seconds = e.movement.isEndurance ? min(1800, max(60, (minutes - 3) * 45)) : 25
+            let coreHoldSeconds = profile.experience == .advanced ? 60 : (profile.experience == .intermediate ? 45 : 30)
+            let conditioningSeconds = goal == .fatLoss ? 40 : 30
+            seconds = e.movement.isEndurance
+                ? min(1800, max(60, (minutes - 3) * 45))
+                : (e.movement == .core ? coreHoldSeconds : conditioningSeconds)
             if e.movement.isEndurance {
                 sets = 1
                 rest = 0
                 if let base = profile.comfortableWalkMinutes, [.run, .walk].contains(e.movement) {
                     seconds = min(seconds, max(60, base * 60))
                 }
+            } else if e.movement == .core {
+                rest = 45
             }
             if let last = recent.first?.first, last.seconds > 0 {
                 let scale = last.effort >= 8 || easy ? 0.85 : last.effort <= 6 ? 1.05 : 1
                 seconds = min(seconds, max(10, Int(Double(last.seconds) * scale)))
             }
             reps = 0
-            note = e.movement.isEndurance ? "Settle into a conversational pace." : "Breathe steadily through the hold."
+            note = e.movement.isEndurance ? "Settle into a steady aerobic pace." : "Brace your trunk and breathe steadily through the hold."
         } else if let last = recent.first, let reference = last.min(by: { $0.reps < $1.reps }) {
             kg = e.tracking == .loadReps ? reference.kg : 0
             reps = max(1, min(20, reference.reps))

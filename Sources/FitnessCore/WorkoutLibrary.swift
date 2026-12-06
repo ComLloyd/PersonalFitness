@@ -47,7 +47,7 @@ public enum WorkoutDurationFilter: String, CaseIterable, Identifiable, Sendable 
     }
 }
 
-public struct WorkoutTemplate: Identifiable, Codable, Equatable, Sendable {
+public struct WorkoutTemplate: Identifiable, Codable, Equatable, Hashable, Sendable {
     public var id: String
     public var title: String
     public var subtitle: String
@@ -645,6 +645,39 @@ public enum WorkoutCatalog {
 }
 
 public extension TrainingState {
+    func inferredGoal(for template: WorkoutTemplate) -> TrainingGoal {
+        if template.categories.contains(.fatLoss) { return .fatLoss }
+        if template.categories.contains(.hypertrophy) { return .muscle }
+        if template.categories.contains(.strength) { return .strength }
+        if template.categories.contains(.running) { return .running }
+        if template.categories.contains(.walking) { return .walking }
+        if template.categories.contains(.cycling) { return .cycling }
+        if template.categories.contains(.mobility) || template.categories.contains(.flexibility) || template.categories.contains(.recovery) { return .mobility }
+        if template.categories.contains(.bodyweight) || template.categories.contains(.calisthenics) { return .bodyweight }
+        if template.categories.contains(.cardio) { return .endurance }
+        return .general
+    }
+
+    func previewPrescriptions(
+        for template: WorkoutTemplate,
+        preset: LiveIntensityPreset = .normal,
+        now: Date = Date()
+    ) -> [TrainingPrescription] {
+        let goal = inferredGoal(for: template)
+        let is5x5 = template.title.contains("5×5") || template.title.lowercased().contains("5x5")
+        let validIDs = template.exerciseIDs.filter { exercise(id: $0) != nil }
+        return validIDs.compactMap { id -> TrainingPrescription? in
+            guard let ex = exercise(id: id) else { return nil }
+            var base = prescription(for: ex, goal: goal, easy: preset == .lighter, minutes: template.minutes, now: now)
+            if is5x5 && [.squat, .hinge, .push, .pull, .overhead].contains(ex.movement) {
+                base.sets = 5
+                base.reps = 5
+                base.rest = 150
+            }
+            return scalePrescription(base, preset: preset)
+        }
+    }
+
     @discardableResult
     mutating func startTemplate(
         _ template: WorkoutTemplate,
@@ -659,13 +692,7 @@ public extension TrainingState {
                 return false
             }
         }
-        let validIDs = template.exerciseIDs.filter { exercise(id: $0) != nil }
-        guard !validIDs.isEmpty else { return false }
-        let items = validIDs.compactMap { id -> TrainingPrescription? in
-            guard let ex = exercise(id: id) else { return nil }
-            let base = prescription(for: ex, goal: .general, easy: preset == .lighter, minutes: template.minutes, now: now)
-            return scalePrescription(base, preset: preset)
-        }
+        let items = previewPrescriptions(for: template, preset: preset, now: now)
         guard !items.isEmpty else { return false }
         active = TrainingWorkout(
             title: template.title,

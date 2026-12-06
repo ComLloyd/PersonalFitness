@@ -1,6 +1,9 @@
 import SwiftUI
 import Combine
 import FitnessCore
+#if canImport(UIKit)
+import UIKit
+#endif
 
 struct TrainingLiveView: View {
     @EnvironmentObject var store: AppStore
@@ -32,6 +35,7 @@ struct TrainingLiveView: View {
     @State private var showAudioSettings = false
     @State private var showExerciseQueue = false
     @State private var showExactEditor = false
+    @State private var showWeightKeypad = false
     @State private var showPlateCalculator = false
     @State private var showDiscardConfirm = false
     @State private var showEndEarlyConfirm = false
@@ -150,8 +154,19 @@ struct TrainingLiveView: View {
                 setLiveActivityRest(seconds: nil)
             }
         }
+        .onChange(of: displayMode) { _, newMode in
+            if newMode == .log {
+                audio.stopAll()
+                motionAssist.stop()
+            } else {
+                lastTick = Date()
+                _ = machine.syncOrRestore(workout: workout, training: store.data.training)
+                syncControlsForCurrentExercise()
+                syncMotionAssistState()
+            }
+        }
         .onReceive(ticker) { now in
-            guard completedSession == nil else { return }
+            guard completedSession == nil, displayMode == .guided else { return }
             let delta = min(1.5, max(0, now.timeIntervalSince(lastTick)))
             lastTick = now
             guard !machine.isPaused, workout.pausedAt == nil else { return }
@@ -212,6 +227,28 @@ struct TrainingLiveView: View {
                 metric: metric,
                 targetWeight: max(metric ? 20 : 45, adjustedWeightDisplay)
             )
+            .preferredColorScheme(.dark)
+            .tint(Theme.mint)
+        }
+        .sheet(isPresented: $showWeightKeypad) {
+            let exName = machine.currentItem(in: workout).flatMap { store.data.training.exercise(id: $0.exerciseID)?.name } ?? "Weight"
+            QuickNumericKeypadSheet(
+                title: "\(exName) Weight",
+                unit: metric ? "kg" : "lb",
+                isWeight: true,
+                metric: metric,
+                initialValue: adjustedWeightDisplay,
+                onSave: { newWeight in
+                    adjustedWeightDisplay = max(0, newWeight)
+                    showWeightKeypad = false
+                },
+                onOpenPlates: { val in
+                    adjustedWeightDisplay = max(0, val)
+                    showWeightKeypad = false
+                    showPlateCalculator = true
+                }
+            )
+            .presentationDetents([.height(340)])
             .preferredColorScheme(.dark)
             .tint(Theme.mint)
         }
@@ -468,16 +505,34 @@ struct TrainingLiveView: View {
                         .font(.caption.weight(.medium))
                         .foregroundStyle(Theme.textSecondary)
                 }
+
+                // Compact Set Progress Pills (shows completed vs current vs remaining sets)
+                if let item, item.sets > 1 {
+                    let doneCount = workout.sets.filter { $0.exerciseID == item.exerciseID }.count
+                    HStack(spacing: 6) {
+                        ForEach(1...item.sets, id: \.self) { num in
+                            let done = num <= doneCount
+                            let current = num == machine.setNumber
+                            Capsule()
+                                .fill(done ? Theme.mint : (current ? Theme.mint.opacity(0.45) : Color.white.opacity(0.12)))
+                                .frame(width: current ? 24 : 14, height: 5)
+                        }
+                    }
+                    .padding(.top, 2)
+                }
             }
 
             if let exercise {
-                TrainingDemo(exercise: exercise, showControls: false, forcedPaused: paused, frameless: true, canvasHeight: 270)
+                TrainingDemo(exercise: exercise, showControls: false, forcedPaused: paused, frameless: true, canvasHeight: 235)
             }
 
             // Clean, giant distance-readable rep counter
             HStack(spacing: 28) {
                 Button {
                     adjustedReps = max(1, adjustedReps - 1)
+                    #if canImport(UIKit)
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    #endif
                 } label: {
                     Image(systemName: "minus")
                         .font(.title3.weight(.semibold))
@@ -494,25 +549,33 @@ struct TrainingLiveView: View {
                     if isGuided && paced > 0 {
                         HStack(alignment: .firstTextBaseline, spacing: 5) {
                             Text("\(paced)")
-                                .font(.system(size: 62, weight: .bold, design: .rounded))
+                                .font(.system(size: 58, weight: .bold, design: .rounded))
                                 .foregroundStyle(Theme.mint)
                                 .monospacedDigit()
                             Text("/ \(adjustedReps)")
-                                .font(.system(size: 28, weight: .semibold, design: .rounded))
+                                .font(.system(size: 26, weight: .semibold, design: .rounded))
                                 .foregroundStyle(Theme.textSecondary)
                                 .monospacedDigit()
                         }
                     } else {
-                        Text("\(adjustedReps)")
-                            .font(.system(size: 64, weight: .bold, design: .rounded))
-                            .foregroundStyle(Theme.textPrimary)
-                            .monospacedDigit()
+                        HStack(alignment: .firstTextBaseline, spacing: 5) {
+                            Text("\(adjustedReps)")
+                                .font(.system(size: 60, weight: .bold, design: .rounded))
+                                .foregroundStyle(Theme.textPrimary)
+                                .monospacedDigit()
+                            Text("reps")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Theme.textSecondary)
+                        }
                     }
                 }
                 .buttonStyle(.plain)
 
                 Button {
                     adjustedReps = min(200, adjustedReps + 1)
+                    #if canImport(UIKit)
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    #endif
                 } label: {
                     Image(systemName: "plus")
                         .font(.title3.weight(.semibold))
@@ -526,24 +589,47 @@ struct TrainingLiveView: View {
 
             if exercise?.tracking == .loadReps {
                 let step = metric ? 2.5 : 5.0
-                HStack(spacing: 14) {
-                    Button { adjustedWeightDisplay = max(0, adjustedWeightDisplay - step) } label: {
-                        Image(systemName: "minus").font(.caption.weight(.bold)).frame(width: 30, height: 30).background(Circle().fill(Color.white.opacity(0.08)))
+                HStack(spacing: 12) {
+                    Button {
+                        adjustedWeightDisplay = max(0, adjustedWeightDisplay - step)
+                        #if canImport(UIKit)
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        #endif
+                    } label: {
+                        Image(systemName: "minus").font(.caption.weight(.bold)).frame(width: 32, height: 32).background(Circle().fill(Color.white.opacity(0.08)))
                     }
                     .buttonStyle(.plain)
-                    Button { showPlateCalculator = true } label: {
+                    Button { showWeightKeypad = true } label: {
                         Text("\(adjustedWeightDisplay.formatted(.number.precision(.fractionLength(0...1)))) \(metric ? "kg" : "lb")")
                             .font(.subheadline.weight(.bold).monospacedDigit())
                             .foregroundStyle(Theme.textPrimary)
-                            .frame(minWidth: 74)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 7)
+                            .background(Capsule().fill(Color.white.opacity(0.07)))
                     }
                     .buttonStyle(.plain)
-                    Button { adjustedWeightDisplay = min(metric ? 500 : 1100, adjustedWeightDisplay + step) } label: {
-                        Image(systemName: "plus").font(.caption.weight(.bold)).foregroundStyle(Theme.mint).frame(width: 30, height: 30).background(Circle().fill(Theme.mintTint))
+                    Button {
+                        adjustedWeightDisplay = min(metric ? 500 : 1100, adjustedWeightDisplay + step)
+                        #if canImport(UIKit)
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        #endif
+                    } label: {
+                        Image(systemName: "plus").font(.caption.weight(.bold)).foregroundStyle(Theme.mint).frame(width: 32, height: 32).background(Circle().fill(Theme.mintTint))
                     }
                     .buttonStyle(.plain)
+                    Button { showPlateCalculator = true } label: {
+                        Image(systemName: "circle.grid.cross")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.mint)
+                            .frame(width: 32, height: 32)
+                            .background(Circle().fill(Theme.mintTint))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Plate calculator")
                 }
             }
+
+            effortQuickRow
 
             phaseProgressBar
 
@@ -552,6 +638,9 @@ struct TrainingLiveView: View {
                 primaryLabel: "Confirm \(adjustedReps) Reps",
                 primaryIcon: "checkmark",
                 onPrimary: {
+                    #if canImport(UIKit)
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    #endif
                     confirmCurrentSet(timedElapsed: 0)
                 }
             )
@@ -996,7 +1085,12 @@ private struct WorkoutCompletionView: View {
                 HStack(spacing: 10) {
                     summaryStat("Duration", TrainingFormat.duration(Int(session.durationSeconds)))
                     summaryStat("Sets", "\(session.sets.count)")
-                    summaryStat(prCount > 0 ? "New PRs" : "Exercises", prCount > 0 ? "\(prCount)" : "\(exerciseIDs.count)")
+                    if session.totalVolumeKg > 0 {
+                        let vol = store.data.preferences.metric ? session.totalVolumeKg : (session.totalVolumeKg / 0.45359237)
+                        summaryStat("Volume", "\(Int(vol.rounded()).formatted()) \(store.data.preferences.metric ? "kg" : "lb")")
+                    } else {
+                        summaryStat(prCount > 0 ? "New PRs" : "Exercises", prCount > 0 ? "\(prCount)" : "\(exerciseIDs.count)")
+                    }
                 }
 
                 // Coach summary

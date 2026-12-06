@@ -285,6 +285,9 @@ public struct TrainingSession: Identifiable, Codable, Equatable, Hashable {
     public var durationSeconds: Double
     public var sets: [TrainingSet]
     public var planDate: Date?
+    public var totalVolumeKg: Double {
+        sets.reduce(0.0) { $0 + ($1.kg > 0 && $1.reps > 0 ? $1.kg * Double($1.reps) : 0) }
+    }
     public init(id: UUID = UUID(), title: String, startedAt: Date, durationSeconds: Double,
                 sets: [TrainingSet], planDate: Date? = nil) {
         self.id = id
@@ -308,6 +311,9 @@ public struct TrainingWorkout: Identifiable, Codable, Equatable {
     public var pausedSeconds: Double = 0
     public var completedCount: Int { sets.count }
     public var targetCount: Int { items.map(\.sets).reduce(0,+) }
+    public var totalVolumeKg: Double {
+        sets.reduce(0.0) { $0 + ($1.kg > 0 && $1.reps > 0 ? $1.kg * Double($1.reps) : 0) }
+    }
     public func elapsed(at now: Date) -> Double {
         max(0, (pausedAt ?? now).timeIntervalSince(startedAt) - pausedSeconds)
     }
