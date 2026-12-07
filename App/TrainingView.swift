@@ -210,8 +210,18 @@ struct TrainingView: View {
                     }
                     .buttonStyle(.plain)
 
+                    NavigationLink { ProgramsHubView() } label: {
+                        toolRow(icon: "calendar.badge.clock", title: "Structured training programs", subtitle: "\(ProgramsCatalog.programs.count) multi-week programs · Fat Loss, PPL, Upper/Lower & Home")
+                    }
+                    .buttonStyle(.plain)
+
                     NavigationLink { WorkoutLibraryView(onStartLive: onStartLive) } label: {
                         toolRow(icon: "square.grid.2x2.fill", title: "Explore workout library", subtitle: "\(WorkoutCatalog.templates.count) curated workouts · strength, cardio, mobility & quick sessions")
+                    }
+                    .buttonStyle(.plain)
+
+                    NavigationLink { WeeklyReportView() } label: {
+                        toolRow(icon: "chart.line.uptrend.xyaxis", title: "Weekly report & challenges", subtitle: "This week vs. last week, tonnage delta & monthly challenges")
                     }
                     .buttonStyle(.plain)
 
@@ -796,6 +806,7 @@ struct TrainingPlanView: View {
     var onStartLive: () -> Void = {}
 
     @State private var preset: LiveIntensityPreset = .normal
+    @State private var includeWarmup = false
     @State private var confirmReplace = false
 
     var body: some View {
@@ -956,10 +967,31 @@ struct TrainingPlanView: View {
                         }
                     }
 
+                    // Optional WithU-style 3-minute Dynamic Warm-Up toggle
+                    Toggle(isOn: $includeWarmup) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "flame")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Theme.mint)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Add 3-min dynamic warm-up")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Theme.textPrimary)
+                                Text("Prepends mobility & activation drills before your first lift")
+                                    .font(.caption2)
+                                    .foregroundStyle(Theme.textSecondary)
+                            }
+                        }
+                    }
+                    .tint(Theme.mint)
+                    .padding(14)
+                    .glassCard(cornerRadius: 16, highlighted: includeWarmup)
+
                     // Obvious 1-tap Start CTA
                     Button {
+                        let launchDay = dayWithOptionalWarmup(current, training: state)
                         var started = false
-                        store.update { started = $0.training.startDay(current, preset: preset) }
+                        store.update { started = $0.training.startDay(launchDay, preset: preset) }
                         if started {
                             onStartLive()
                         } else if store.data.training.active != nil {
@@ -974,7 +1006,7 @@ struct TrainingPlanView: View {
                             .background(Capsule().fill(Theme.mint))
                     }
                     .buttonStyle(.plain)
-                    .padding(.top, 8)
+                    .padding(.top, 4)
                 }
                 .padding(.horizontal, 18)
                 .padding(.bottom, Theme.tabBarClearance)
@@ -983,12 +1015,26 @@ struct TrainingPlanView: View {
         .toolbar(.hidden, for: .navigationBar)
         .confirmationDialog("Replace your current active workout?", isPresented: $confirmReplace, titleVisibility: .visible) {
             Button("Discard previous & start this", role: .destructive) {
+                let launchDay = dayWithOptionalWarmup(current, training: state)
                 var started = false
-                store.update { started = $0.training.startDay(current, preset: preset, forceReplaceActive: true) }
+                store.update { started = $0.training.startDay(launchDay, preset: preset, forceReplaceActive: true) }
                 if started { onStartLive() }
             }
             Button("Resume current workout") { onStartLive() }
         }
+    }
+
+    private func dayWithOptionalWarmup(_ day: TrainingPlanDay, training: TrainingState) -> TrainingPlanDay {
+        guard includeWarmup else { return day }
+        var copy = day
+        let warmupIDs = ["shoulder-circles", "hip-flexor"].filter { id in
+            training.exercise(id: id) != nil && !copy.items.contains(where: { $0.exerciseID == id })
+        }
+        let warmups = warmupIDs.map { id in
+            TrainingPrescription(exerciseID: id, sets: 1, reps: 0, kg: 0, seconds: 45, rest: 15, note: "Dynamic warm-up")
+        }
+        copy.items = warmups + copy.items
+        return copy
     }
 
     private var verticalStatDivider: some View {

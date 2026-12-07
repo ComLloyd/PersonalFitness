@@ -23,6 +23,26 @@ struct BodyMetricsAndPRsView: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 18) {
                 bodyWeightCard(activity: activity, entries: weightedEntries, now: now)
+                NavigationLink { WeeklyReportView() } label: {
+                    HStack(spacing: 12) {
+                        WorkoutIconTile(symbol: "chart.line.uptrend.xyaxis", size: 38)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Weekly Report & Monthly Challenges")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Theme.textPrimary)
+                            Text("Compare this week vs. last week & track monthly goals")
+                                .font(.caption)
+                                .foregroundStyle(Theme.textSecondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(Theme.textTertiary)
+                    }
+                    .padding(14)
+                    .glassCard(cornerRadius: 18)
+                }
+                .buttonStyle(.plain)
                 weeklyVolumeCard(stats: stats)
                 prWallCard(prs: prs, training: training)
                 milestonesCard(milestones: milestones)

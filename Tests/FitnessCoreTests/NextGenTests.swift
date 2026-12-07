@@ -168,5 +168,20 @@ final class NextGenTests: XCTestCase {
         let milestones = FitnessMilestone.evaluate(training: state, activity: activity, nutrition: NutritionState(), now: now)
         XCTAssertEqual(milestones.count, 10)
         XCTAssertTrue(milestones.first(where: { $0.id == "first-workout" })?.isUnlocked == true)
+
+        // WithU-style Multi-Week Programs Catalog + Enrollment + Weekly Report + Monthly Challenges
+        XCTAssertEqual(ProgramsCatalog.programs.count, 8)
+        let shred = ProgramsCatalog.programs.first { $0.id == "shred-6wk" }!
+        var enrolled = TrainingState()
+        enrolled.enroll(in: shred, now: now)
+        XCTAssertEqual(enrolled.profile.split, .upperLower)
+        XCTAssertEqual(enrolled.profile.programWeeksOverride, 6)
+        XCTAssertEqual(enrolled.profile.weekdays.count, 4)
+        XCTAssertFalse(enrolled.plan.isEmpty)
+
+        let challenges = MonthlyChallenge.evaluate(training: state, activity: activity, metric: true, now: now)
+        XCTAssertEqual(challenges.count, 3)
+        let weeklyReport = WeeklyPerformanceReport.build(training: state, activity: activity, nutrition: NutritionState(), now: now)
+        XCTAssertGreaterThanOrEqual(weeklyReport.thisWeekWorkouts, 1)
     }
 }
