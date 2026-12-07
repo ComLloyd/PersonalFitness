@@ -215,6 +215,11 @@ struct TrainingView: View {
                     }
                     .buttonStyle(.plain)
 
+                    NavigationLink { IntervalTimerView() } label: {
+                        toolRow(icon: "timer", title: "Interval & HIIT timer", subtitle: "Tabata, EMOM & custom work/rest rounds with streak logging")
+                    }
+                    .buttonStyle(.plain)
+
                     Button { manual = true } label: {
                         toolRow(icon: "plus.circle.fill", title: "Build a custom workout", subtitle: "Pick any exercises and start immediately")
                     }

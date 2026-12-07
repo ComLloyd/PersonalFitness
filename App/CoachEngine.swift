@@ -685,6 +685,34 @@ enum CoachEngine {
             let prot = nutrition.nutrients.proteinGrams.map { "\(ActivityUnits.number($0)) g protein" } ?? "unknown protein"
             lines.append("Nutrition today: \(nutrition.foodCount) foods (\(kcal), \(prot)).")
         }
+        if let weightKg = data.activity.latestBodyWeightKg {
+            let metric = data.preferences.metric
+            let shown = metric ? weightKg : weightKg / 0.45359237
+            let unit = metric ? "kg" : "lb"
+            var wLine = "Latest body weight: \(shown.formatted(.number.precision(.fractionLength(1)))) \(unit)"
+            if let deltaKg = data.activity.bodyWeightDeltaKg(days: 30, asOf: now) {
+                let dShown = metric ? deltaKg : deltaKg / 0.45359237
+                wLine += " (30d change: \(dShown > 0 ? "+" : "")\(dShown.formatted(.number.precision(.fractionLength(1)))) \(unit))"
+            }
+            lines.append(wLine + ".")
+        }
+        let prs = training.personalRecordsWall(limit: 4)
+        if !prs.isEmpty {
+            let metric = data.preferences.metric
+            let unit = metric ? "kg" : "lb"
+            let prList = prs.map { pr -> String in
+                if let orm = pr.estimated1RMKg {
+                    let val = metric ? orm : orm / 0.45359237
+                    return "\(pr.exerciseName) est. 1RM \(Int(val.rounded())) \(unit)"
+                }
+                return "\(pr.exerciseName) best \(TrainingFormat.result(pr.bestSet, metric: metric))"
+            }.joined(separator: "; ")
+            lines.append("Top PRs: \(prList).")
+        }
+        if !training.savedRoutines.isEmpty {
+            let routineNames = training.savedRoutines.prefix(5).map(\.title).joined(separator: ", ")
+            lines.append("Saved routines: \(routineNames).")
+        }
         return lines.joined(separator: "\n")
     }
 }
