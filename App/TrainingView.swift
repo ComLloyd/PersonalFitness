@@ -225,6 +225,11 @@ struct TrainingView: View {
                     }
                     .buttonStyle(.plain)
 
+                    NavigationLink { WorkoutHistoryView() } label: {
+                        toolRow(icon: "clock.arrow.circlepath", title: "Workout history", subtitle: "\(training.history.count) completed \(training.history.count == 1 ? "session" : "sessions") · search logs, volume & repeat")
+                    }
+                    .buttonStyle(.plain)
+
                     NavigationLink { IntervalTimerView() } label: {
                         toolRow(icon: "timer", title: "Interval & HIIT timer", subtitle: "Tabata, EMOM & custom work/rest rounds with streak logging")
                     }

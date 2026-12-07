@@ -51,7 +51,14 @@ final class WorkoutAudioCoach: NSObject, ObservableObject, AVSpeechSynthesizerDe
 
     func testSample() {
         AppSoundEngine.shared.play(.exerciseStart, prefs: preferences)
-        speak("Alright, let's get started. Next up, we've got ten controlled push-ups. Three, two, one, go.", urgent: true)
+        switch preferences.persona {
+        case .chimesOnly:
+            break
+        case .technical:
+            speak("Set up for Push-up. Brace your trunk, control the lowering phase, and drive smoothly. Three, two, one.", urgent: true)
+        case .highEnergy:
+            speak("Let's go! Next up, Push-up — own every single rep. Three, two, one, drive!", urgent: true)
+        }
     }
 
     func stopAll() {
@@ -72,20 +79,25 @@ final class WorkoutAudioCoach: NSObject, ObservableObject, AVSpeechSynthesizerDe
     }
 
     private func deliver(_ cue: GuidedCue) {
+        let speakAllowed = preferences.masterEnabled && preferences.enabled && preferences.persona != .chimesOnly
         switch cue {
         case .workoutIntro(let title, let count):
             AppSoundEngine.shared.play(.workoutStart, prefs: preferences)
-            guard preferences.masterEnabled, preferences.enabled, preferences.frequency != .minimal else { return }
-            let intro = pick([
-                "Alright, let's get started with \(title). We've got \(count) \(count == 1 ? "movement" : "movements") lined up.",
-                "Welcome in. Today's session is \(title), \(count) \(count == 1 ? "exercise" : "exercises") total. Move with control.",
-                "Let's dive into \(title). \(count) \(count == 1 ? "exercise" : "exercises") ahead. Pace yourself and breathe."
-            ])
+            guard speakAllowed, preferences.frequency != .minimal else { return }
+            let intro: String
+            if preferences.persona == .technical {
+                intro = "Starting \(title). \(count) \(count == 1 ? "movement" : "movements") programmed. Prioritize clean form and steady breathing."
+            } else {
+                intro = pick([
+                    "Let's get to work! Today's session is \(title) — \(count) \(count == 1 ? "movement" : "movements") lined up. Let's crush it.",
+                    "Alright, \(title) is live. \(count) \(count == 1 ? "exercise" : "exercises") ahead. Bring the energy!"
+                ])
+            }
             speak(intro, urgent: false)
 
         case .prepare(let name, let target, let reminder, let isNew):
             AppSoundEngine.shared.play(.confirm, prefs: preferences)
-            guard preferences.masterEnabled, preferences.enabled else { return }
+            guard speakAllowed else { return }
             var parts: [String] = []
             if isNew {
                 parts.append(pick([
@@ -387,6 +399,40 @@ struct AudioCoachSettingsView: View {
         let voices = WorkoutAudioCoach.availableVoices()
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 16) {
+                sectionTitle("COACH PERSONA (WITHU STYLE)")
+                VStack(spacing: 8) {
+                    ForEach(CoachPersona.allCases) { persona in
+                        let selected = prefs.persona == persona
+                        Button {
+                            updateAudio { $0.persona = persona }
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: persona == .highEnergy ? "flame.fill" : (persona == .technical ? "figure.strengthtraining.traditional" : "waveform"))
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(selected ? Color.black : Theme.mint)
+                                    .frame(width: 34, height: 34)
+                                    .background(Circle().fill(selected ? Theme.mint : Theme.mintTint))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(persona.rawValue)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(Theme.textPrimary)
+                                    Text(persona.subtitle)
+                                        .font(.caption2)
+                                        .foregroundStyle(Theme.textSecondary)
+                                }
+                                Spacer()
+                                if selected {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .foregroundStyle(Theme.mint)
+                                }
+                            }
+                            .padding(12)
+                            .glassCard(cornerRadius: 16, highlighted: selected)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
                 sectionTitle("COACHING & VOICE")
                 VStack(spacing: 13) {
                     Toggle("Master audio", isOn: Binding(get: { prefs.masterEnabled }, set: { v in updateAudio { $0.masterEnabled = v } }))

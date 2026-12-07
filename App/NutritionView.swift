@@ -13,6 +13,8 @@ public struct NutritionView: View {
     @State private var showTrends = false
     @State private var showLibrary = false
     @State private var showPreferences = false
+    @State private var showQuickAdd = false
+    @State private var showTargetEditor = false
     @State private var copyToast: String? = nil
 
     public init() {}
@@ -88,6 +90,8 @@ public struct NutritionView: View {
                         }
 
                         Menu {
+                            Button("Quick add calories & macros", systemImage: "bolt.fill") { showQuickAdd = true }
+                            Button("Daily calorie & protein targets", systemImage: "target") { showTargetEditor = true }
                             Button("Copy yesterday's meals", systemImage: "doc.on.doc") {
                                 if let yesterday = calendar.date(byAdding: .day, value: -1, to: date) {
                                     var count = 0
@@ -134,8 +138,11 @@ public struct NutritionView: View {
                         .glassCard(cornerRadius: 14, highlighted: true)
                     }
 
-                    // Prominent Calorie + Macro Summary Card
-                    calorieSummaryCard(summary: summary)
+                    // Prominent Calorie + Macro Summary Card (tap to customize targets)
+                    Button { showTargetEditor = true } label: {
+                        calorieSummaryCard(summary: summary)
+                    }
+                    .buttonStyle(.plain)
 
                     if let todayWorkout = store.data.training.history.last(where: { calendar.isDate($0.startedAt, inSameDayAs: date) }) {
                         HStack(spacing: 8) {
@@ -257,6 +264,18 @@ public struct NutritionView: View {
                 .preferredColorScheme(.dark)
                 .tint(Theme.mint)
         }
+        .sheet(isPresented: $showQuickAdd) {
+            QuickAddCaloriesSheet(defaultMeal: .suggested(at: logTime), logTime: logTime) {
+                copyToast = "Quick entry logged"
+            }
+            .preferredColorScheme(.dark)
+            .tint(Theme.mint)
+        }
+        .sheet(isPresented: $showTargetEditor) {
+            NutritionTargetOverrideSheet()
+                .preferredColorScheme(.dark)
+                .tint(Theme.mint)
+        }
         .onChange(of: store.data.nutrition.entries.count) { _, _ in
             for entry in entryList {
                 expandedMeals.insert(entry.meal)
@@ -265,10 +284,13 @@ public struct NutritionView: View {
     }
 
     private func calorieSummaryCard(summary: NutritionDaySummary) -> some View {
-        let targets = AdaptiveNutritionTargets.compute(training: store.data.training, activity: store.data.activity)
+        let baseTargets = AdaptiveNutritionTargets.compute(training: store.data.training, activity: store.data.activity)
+        let targetCalories = store.data.preferences.customCalorieTarget ?? baseTargets.calories
+        let targetProtein = store.data.preferences.customProteinTarget ?? baseTargets.proteinGrams
+        let targetLabel = (store.data.preferences.customCalorieTarget != nil || store.data.preferences.customProteinTarget != nil) ? "Custom Target" : baseTargets.label
         let loggedKcal = summary.nutrients.energyKcal ?? 0
-        let remainingKcal = max(0, targets.calories - Int(loggedKcal.rounded()))
-        let calProgress = min(1.0, max(0.0, loggedKcal / Double(max(1, targets.calories))))
+        let remainingKcal = max(0, targetCalories - Int(loggedKcal.rounded()))
+        let calProgress = min(1.0, max(0.0, loggedKcal / Double(max(1, targetCalories))))
         let kcalText: String = {
             if let kcal = summary.nutrients.energyKcal {
                 return "\(Int(kcal.rounded()).formatted())"
@@ -279,7 +301,7 @@ public struct NutritionView: View {
         return VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .lastTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(targets.label.uppercased())
+                    Text(targetLabel.uppercased())
                         .font(.caption2.weight(.semibold))
                         .tracking(0.9)
                         .foregroundStyle(Theme.mint)
@@ -288,7 +310,7 @@ public struct NutritionView: View {
                             .font(.system(size: 42, weight: .bold, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(Theme.textPrimary)
-                        Text("/ \(targets.calories.formatted()) kcal")
+                        Text("/ \(targetCalories.formatted()) kcal")
                             .font(.subheadline.weight(.semibold).monospacedDigit())
                             .foregroundStyle(Theme.textSecondary)
                     }
@@ -320,9 +342,9 @@ public struct NutritionView: View {
             Divider().overlay(Color.white.opacity(0.08))
 
             HStack(spacing: 12) {
-                macroStat(label: "Protein", value: summary.nutrients.proteinGrams, target: targets.proteinGrams, accent: Theme.mint)
-                macroStat(label: "Carbs", value: summary.nutrients.carbohydrateGrams, target: targets.carbsGrams, accent: Color(red: 0.44, green: 0.78, blue: 0.96))
-                macroStat(label: "Fat", value: summary.nutrients.fatGrams, target: targets.fatGrams, accent: Color(red: 0.94, green: 0.75, blue: 0.36))
+                macroStat(label: "Protein", value: summary.nutrients.proteinGrams, target: targetProtein, accent: Theme.mint)
+                macroStat(label: "Carbs", value: summary.nutrients.carbohydrateGrams, target: baseTargets.carbsGrams, accent: Color(red: 0.44, green: 0.78, blue: 0.96))
+                macroStat(label: "Fat", value: summary.nutrients.fatGrams, target: baseTargets.fatGrams, accent: Color(red: 0.94, green: 0.75, blue: 0.36))
             }
         }
         .padding(18)

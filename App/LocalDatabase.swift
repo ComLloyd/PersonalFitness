@@ -8,9 +8,24 @@ enum CoachingFrequency: String, Codable, CaseIterable, Equatable {
     case detailed = "Detailed"
 }
 
+enum CoachPersona: String, Codable, CaseIterable, Equatable, Identifiable {
+    case highEnergy = "Max · High Energy"
+    case technical = "Elena · Technical"
+    case chimesOnly = "Focus · Chimes Only"
+    var id: String { rawValue }
+    var subtitle: String {
+        switch self {
+        case .highEnergy: return "Punchy athletic motivation & countdowns"
+        case .technical: return "Calm, biomechanics-focused form cues"
+        case .chimesOnly: return "Crisp chimes & ticks only — zero speech over music"
+        }
+    }
+}
+
 struct AudioCoachPreferences: Codable, Equatable {
     var masterEnabled = true
     var enabled = true
+    var persona: CoachPersona = .highEnergy
     var voiceIdentifier: String? = nil
     var speakingRate: Double = 0.50
     var speechVolume: Double = 0.92
@@ -29,6 +44,7 @@ struct AudioCoachPreferences: Codable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         masterEnabled = try c.decodeIfPresent(Bool.self, forKey: .masterEnabled) ?? true
         enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
+        persona = try c.decodeIfPresent(CoachPersona.self, forKey: .persona) ?? .highEnergy
         voiceIdentifier = try c.decodeIfPresent(String.self, forKey: .voiceIdentifier)
         speakingRate = try c.decodeIfPresent(Double.self, forKey: .speakingRate) ?? 0.50
         speechVolume = try c.decodeIfPresent(Double.self, forKey: .speechVolume) ?? 0.92
@@ -62,6 +78,8 @@ struct Preferences: Codable {
     var audioCoach = AudioCoachPreferences()
     var favoriteTemplateIDs: Set<String> = []
     var savedCollections: [String: [String]] = [:]
+    var customCalorieTarget: Int? = nil
+    var customProteinTarget: Int? = nil
 
     init() {}
 
@@ -85,6 +103,8 @@ struct Preferences: Codable {
         audioCoach = try c.decodeIfPresent(AudioCoachPreferences.self, forKey: .audioCoach) ?? AudioCoachPreferences()
         favoriteTemplateIDs = try c.decodeIfPresent(Set<String>.self, forKey: .favoriteTemplateIDs) ?? []
         savedCollections = try c.decodeIfPresent([String: [String]].self, forKey: .savedCollections) ?? [:]
+        customCalorieTarget = try c.decodeIfPresent(Int.self, forKey: .customCalorieTarget)
+        customProteinTarget = try c.decodeIfPresent(Int.self, forKey: .customProteinTarget)
     }
 }
 
