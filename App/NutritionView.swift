@@ -265,6 +265,10 @@ public struct NutritionView: View {
     }
 
     private func calorieSummaryCard(summary: NutritionDaySummary) -> some View {
+        let targets = AdaptiveNutritionTargets.compute(training: store.data.training, activity: store.data.activity)
+        let loggedKcal = summary.nutrients.energyKcal ?? 0
+        let remainingKcal = max(0, targets.calories - Int(loggedKcal.rounded()))
+        let calProgress = min(1.0, max(0.0, loggedKcal / Double(max(1, targets.calories))))
         let kcalText: String = {
             if let kcal = summary.nutrients.energyKcal {
                 return "\(Int(kcal.rounded()).formatted())"
@@ -272,55 +276,86 @@ public struct NutritionView: View {
             return summary.foodCount == 0 ? "0" : "—"
         }()
 
-        return VStack(alignment: .leading, spacing: 18) {
+        return VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .lastTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("CALORIES")
+                    Text(targets.label.uppercased())
                         .font(.caption2.weight(.semibold))
                         .tracking(0.9)
-                        .foregroundStyle(Theme.textSecondary)
+                        .foregroundStyle(Theme.mint)
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(kcalText)
-                            .font(.system(size: 44, weight: .bold, design: .rounded))
+                            .font(.system(size: 42, weight: .bold, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(Theme.textPrimary)
-                        Text("kcal")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Theme.mint)
+                        Text("/ \(targets.calories.formatted()) kcal")
+                            .font(.subheadline.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(Theme.textSecondary)
                     }
                 }
                 Spacer()
-                if summary.foodCount > 0 {
-                    Text("\(summary.foodCount) \(summary.foodCount == 1 ? "item" : "items")")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Theme.textSecondary)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text("\(remainingKcal.formatted()) left")
+                        .font(.caption.weight(.bold).monospacedDigit())
+                        .foregroundStyle(Theme.mint)
+                    if summary.foodCount > 0 {
+                        Text("\(summary.foodCount) \(summary.foodCount == 1 ? "item" : "items")")
+                            .font(.caption2)
+                            .foregroundStyle(Theme.textSecondary)
+                    }
                 }
             }
+
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.08))
+                    Capsule()
+                        .fill(Theme.mint)
+                        .frame(width: max(loggedKcal > 0 ? 6 : 0, geo.size.width * calProgress))
+                        .animation(.easeOut(duration: 0.25), value: calProgress)
+                }
+            }
+            .frame(height: 6)
 
             Divider().overlay(Color.white.opacity(0.08))
 
             HStack(spacing: 12) {
-                macroStat(label: "Protein", value: summary.nutrients.proteinGrams, accent: Theme.mint)
-                macroStat(label: "Carbs", value: summary.nutrients.carbohydrateGrams, accent: Color(red: 0.44, green: 0.78, blue: 0.96))
-                macroStat(label: "Fat", value: summary.nutrients.fatGrams, accent: Color(red: 0.94, green: 0.75, blue: 0.36))
+                macroStat(label: "Protein", value: summary.nutrients.proteinGrams, target: targets.proteinGrams, accent: Theme.mint)
+                macroStat(label: "Carbs", value: summary.nutrients.carbohydrateGrams, target: targets.carbsGrams, accent: Color(red: 0.44, green: 0.78, blue: 0.96))
+                macroStat(label: "Fat", value: summary.nutrients.fatGrams, target: targets.fatGrams, accent: Color(red: 0.94, green: 0.75, blue: 0.36))
             }
         }
         .padding(18)
         .glassCard(cornerRadius: 22)
     }
 
-    private func macroStat(label: String, value: Double?, accent: Color) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+    private func macroStat(label: String, value: Double?, target: Int, accent: Color) -> some View {
+        let current = value ?? 0
+        let fraction = min(1.0, max(0.0, current / Double(max(1, target))))
+        return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 5) {
                 Circle().fill(accent).frame(width: 6, height: 6)
                 Text(label)
                     .font(.caption)
                     .foregroundStyle(Theme.textSecondary)
             }
-            Text(value.map { "\($0.formatted(.number.precision(.fractionLength(0...1)))) g" } ?? "—")
-                .font(.title3.weight(.bold))
-                .monospacedDigit()
-                .foregroundStyle(Theme.textPrimary)
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(value.map { "\($0.formatted(.number.precision(.fractionLength(0...1))))" } ?? "0")
+                    .font(.headline.weight(.bold).monospacedDigit())
+                    .foregroundStyle(Theme.textPrimary)
+                Text("/ \(target)g")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(Theme.textTertiary)
+            }
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.08))
+                    Capsule()
+                        .fill(accent)
+                        .frame(width: max(current > 0 ? 4 : 0, geo.size.width * fraction))
+                }
+            }
+            .frame(height: 4)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

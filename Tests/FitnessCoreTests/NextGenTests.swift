@@ -154,5 +154,19 @@ final class NextGenTests: XCTestCase {
             XCTAssertTrue(text.contains("My Heavy Push"))
             XCTAssertTrue(text.contains("Barbell bench press"))
         }
+
+        // Adaptive MacroFactor-style nutrition targets + Apple Fitness milestones
+        var cutState = state
+        cutState.profile.goals = [.fatLoss: 3]
+        var bulkState = state
+        bulkState.profile.goals = [.muscle: 3]
+        let cutTargets = AdaptiveNutritionTargets.compute(training: cutState, activity: activity)
+        let bulkTargets = AdaptiveNutritionTargets.compute(training: bulkState, activity: activity)
+        XCTAssertLessThan(cutTargets.calories, bulkTargets.calories)
+        XCTAssertGreaterThanOrEqual(cutTargets.proteinGrams, 140)
+
+        let milestones = FitnessMilestone.evaluate(training: state, activity: activity, nutrition: NutritionState(), now: now)
+        XCTAssertEqual(milestones.count, 10)
+        XCTAssertTrue(milestones.first(where: { $0.id == "first-workout" })?.isUnlocked == true)
     }
 }

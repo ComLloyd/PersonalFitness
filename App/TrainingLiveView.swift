@@ -106,6 +106,9 @@ struct TrainingLiveView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .onAppear {
+            #if canImport(UIKit)
+            UIApplication.shared.isIdleTimerDisabled = (workout.pausedAt == nil && completedSession == nil)
+            #endif
             audio.configure(store.data.preferences.audioCoach)
             machine.repPacingEnabled = store.data.preferences.audioCoach.guidedRepPacing
             if !initialized {
@@ -130,6 +133,9 @@ struct TrainingLiveView: View {
             }
         }
         .onDisappear {
+            #if canImport(UIKit)
+            UIApplication.shared.isIdleTimerDisabled = false
+            #endif
             audio.stopAll()
             motionAssist.stop()
         }
@@ -139,6 +145,9 @@ struct TrainingLiveView: View {
             syncMotionAssistState()
         }
         .onChange(of: workout.pausedAt) { _, pausedAt in
+            #if canImport(UIKit)
+            UIApplication.shared.isIdleTimerDisabled = (pausedAt == nil && completedSession == nil)
+            #endif
             machine.isPaused = pausedAt != nil
             if pausedAt != nil {
                 audio.stopAll()

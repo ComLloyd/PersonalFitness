@@ -15,6 +15,7 @@ import UIKit
 /// - Tap checkmark again to undo, live Volume/Sets/PR badges, and in-workout Demo & Form Cues sheet
 struct WorkoutLogModeView: View {
     @EnvironmentObject var store: AppStore
+    @Environment(\.scenePhase) private var scenePhase
     let workout: TrainingWorkout
     let metric: Bool
     let onSetLogged: (String) -> Void
@@ -33,13 +34,14 @@ struct WorkoutLogModeView: View {
     @State private var editingNoteExerciseID: String? = nil
     @State private var draftNoteText: String = ""
 
-    // Floating rest timer state
+    // Floating wall-clock rest timer state (survives screen lock & app switching)
+    @State private var restEndDate: Date? = nil
     @State private var restRemaining: Int = 0
     @State private var restTotal: Int = 0
     @State private var restRunning: Bool = false
     @State private var restLabel: String = ""
 
-    private let restTicker = Timer.publish(every: 1.0, on: .main, in: .common).autoconnect()
+    private let restTicker = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
     private var unit: String { metric ? "kg" : "lb" }
 
     enum SetKind: String {
@@ -72,6 +74,35 @@ struct WorkoutLogModeView: View {
         ZStack(alignment: .bottom) {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 14) {
+                    if workout.pausedAt != nil {
+                        HStack(spacing: 10) {
+                            Image(systemName: "pause.circle.fill")
+                                .font(.title3)
+                                .foregroundStyle(Color.orange)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Workout Paused")
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(Color.orange)
+                                Text("Resume to keep the workout clock running.")
+                                    .font(.caption2)
+                                    .foregroundStyle(Theme.textSecondary)
+                            }
+                            Spacer()
+                            Button("Resume") {
+                                store.update { $0.training.togglePause() }
+                                fireLightHaptic()
+                            }
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(Color.black)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(Capsule().fill(Theme.mint))
+                            .buttonStyle(.plain)
+                        }
+                        .padding(12)
+                        .glassCard(cornerRadius: 16, highlighted: true)
+                    }
+
                     liveMetricsStrip(state: state)
 
                     if workout.items.isEmpty {
@@ -143,18 +174,12 @@ struct WorkoutLogModeView: View {
             }
         }
         .animation(.spring(response: 0.3, dampingFraction: 0.85), value: restRunning)
-        .onReceive(restTicker) { _ in
-            guard restRunning else { return }
-            if restRemaining > 1 {
-                restRemaining -= 1
-                if restRemaining <= 3 {
-                    AppSoundEngine.shared.play(.countdownTick, prefs: store.data.preferences.audioCoach)
-                }
-            } else {
-                restRemaining = 0
-                restRunning = false
-                AppSoundEngine.shared.play(.recoveryEnd, prefs: store.data.preferences.audioCoach)
-                fireSuccessHaptic()
+        .onReceive(restTicker) { now in
+            syncWallClockRest(now: now)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                syncWallClockRest(now: Date())
             }
         }
         .sheet(isPresented: $showingAddExercise) {
@@ -616,6 +641,9 @@ struct WorkoutLogModeView: View {
                     var ok = false
                     var hitPR = false
                     store.update { data in
+                        if data.training.active?.pausedAt != nil {
+                            data.training.togglePause()
+                        }
                         ok = data.training.log(
                             exerciseID: item.exerciseID,
                             reps: repsVal,
@@ -800,7 +828,7 @@ struct WorkoutLogModeView: View {
             Spacer()
 
             Button {
-                restRemaining = max(5, restRemaining - 15)
+                adjustRestTimer(by: -15)
                 fireLightHaptic()
             } label: {
                 Text("-15s")
@@ -813,8 +841,7 @@ struct WorkoutLogModeView: View {
             .buttonStyle(.plain)
 
             Button {
-                restRemaining = min(600, restRemaining + 15)
-                restTotal = max(restTotal, restRemaining)
+                adjustRestTimer(by: 15)
                 fireLightHaptic()
             } label: {
                 Text("+15s")
@@ -827,8 +854,7 @@ struct WorkoutLogModeView: View {
             .buttonStyle(.plain)
 
             Button {
-                restRunning = false
-                restRemaining = 0
+                clearRestTimer()
                 fireLightHaptic()
             } label: {
                 Text("Skip")
@@ -851,10 +877,50 @@ struct WorkoutLogModeView: View {
     }
 
     private func startRestTimer(seconds: Int, label: String) {
-        restTotal = max(10, seconds)
-        restRemaining = restTotal
+        let dur = max(10, seconds)
+        let target = Date().addingTimeInterval(TimeInterval(dur))
+        restTotal = dur
+        restRemaining = dur
+        restEndDate = target
         restLabel = label
         restRunning = true
+        store.update { $0.training.active?.restUntil = target }
+    }
+
+    private func adjustRestTimer(by delta: Int) {
+        guard restRunning, let end = restEndDate else { return }
+        let now = Date()
+        let currentLeft = max(0, Int(ceil(end.timeIntervalSince(now))))
+        let nextLeft = max(5, min(600, currentLeft + delta))
+        let newEnd = now.addingTimeInterval(TimeInterval(nextLeft))
+        restEndDate = newEnd
+        restRemaining = nextLeft
+        restTotal = max(restTotal, nextLeft)
+        store.update { $0.training.active?.restUntil = newEnd }
+    }
+
+    private func clearRestTimer() {
+        restRunning = false
+        restRemaining = 0
+        restEndDate = nil
+        store.update { $0.training.active?.restUntil = nil }
+    }
+
+    private func syncWallClockRest(now: Date) {
+        guard restRunning, let end = restEndDate else { return }
+        let left = max(0, Int(ceil(end.timeIntervalSince(now))))
+        if left != restRemaining {
+            let prev = restRemaining
+            restRemaining = left
+            if left > 0 && left <= 3 && left < prev {
+                AppSoundEngine.shared.play(.countdownTick, prefs: store.data.preferences.audioCoach)
+            }
+        }
+        if left <= 0 {
+            clearRestTimer()
+            AppSoundEngine.shared.play(.recoveryEnd, prefs: store.data.preferences.audioCoach)
+            fireSuccessHaptic()
+        }
     }
 
     private func formatClock(_ seconds: Int) -> String {

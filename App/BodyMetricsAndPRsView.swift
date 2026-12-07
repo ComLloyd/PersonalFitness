@@ -17,6 +17,7 @@ struct BodyMetricsAndPRsView: View {
         let now = Date()
         let stats = BodyAnalytics.analyze(training, asOf: now)
         let prs = training.personalRecordsWall(limit: 10)
+        let milestones = FitnessMilestone.evaluate(training: training, activity: activity, nutrition: store.data.nutrition, now: now)
         let weightedEntries = activity.bodyMeasurements.filter { $0.weightKg != nil }.sorted { $0.date < $1.date }
 
         ScrollView(showsIndicators: false) {
@@ -24,6 +25,7 @@ struct BodyMetricsAndPRsView: View {
                 bodyWeightCard(activity: activity, entries: weightedEntries, now: now)
                 weeklyVolumeCard(stats: stats)
                 prWallCard(prs: prs, training: training)
+                milestonesCard(milestones: milestones)
             }
             .padding(.horizontal, 18)
             .padding(.top, 10)
@@ -286,6 +288,75 @@ struct BodyMetricsAndPRsView: View {
                         }
                         .buttonStyle(.plain)
                     }
+                }
+            }
+        }
+        .padding(16)
+        .glassCard(cornerRadius: 20)
+    }
+
+    // MARK: - Milestones & Awards Grid (Apple Fitness Style)
+
+    private func milestonesCard(milestones: [FitnessMilestone]) -> some View {
+        let unlockedCount = milestones.filter(\.isUnlocked).count
+        let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("MILESTONES & AWARDS")
+                    .font(.caption2.weight(.bold))
+                    .tracking(0.9)
+                    .foregroundStyle(Theme.mint)
+                Spacer()
+                Text("\(unlockedCount)/\(milestones.count) unlocked")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(Theme.textSecondary)
+            }
+
+            LazyVGrid(columns: columns, spacing: 10) {
+                ForEach(milestones) { m in
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            ZStack {
+                                Circle()
+                                    .stroke(Color.white.opacity(0.10), lineWidth: 3)
+                                    .frame(width: 34, height: 34)
+                                Circle()
+                                    .trim(from: 0, to: m.progress)
+                                    .stroke(Theme.mint, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                                    .rotationEffect(.degrees(-90))
+                                    .frame(width: 34, height: 34)
+                                Image(systemName: m.symbol)
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(m.isUnlocked ? Theme.mint : Theme.textTertiary)
+                            }
+                            Spacer()
+                            if m.isUnlocked {
+                                Image(systemName: "checkmark.seal.fill")
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.mint)
+                            }
+                        }
+
+                        Text(m.title)
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(m.isUnlocked ? Theme.textPrimary : Theme.textSecondary)
+                            .lineLimit(1)
+                        Text(m.subtitle)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(Theme.textTertiary)
+                            .lineLimit(1)
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(m.isUnlocked ? Theme.mint.opacity(0.08) : Color.white.opacity(0.03))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .strokeBorder(m.isUnlocked ? Theme.mint.opacity(0.35) : Theme.borderSubtle, lineWidth: 1)
+                            )
+                    )
                 }
             }
         }

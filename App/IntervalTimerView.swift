@@ -61,6 +61,23 @@ struct IntervalTimerView: View {
             guard !isPaused else { return }
             tickSecond()
         }
+        .onChange(of: phase) { _, newPhase in
+            #if canImport(UIKit)
+            let active = newPhase != .idle && newPhase != .finished && !isPaused
+            UIApplication.shared.isIdleTimerDisabled = active
+            #endif
+        }
+        .onChange(of: isPaused) { _, paused in
+            #if canImport(UIKit)
+            let active = phase != .idle && phase != .finished && !paused
+            UIApplication.shared.isIdleTimerDisabled = active
+            #endif
+        }
+        .onDisappear {
+            #if canImport(UIKit)
+            UIApplication.shared.isIdleTimerDisabled = false
+            #endif
+        }
     }
 
     // MARK: - Setup View
