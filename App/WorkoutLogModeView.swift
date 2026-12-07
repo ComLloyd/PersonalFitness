@@ -322,7 +322,12 @@ struct WorkoutLogModeView: View {
                     isSupersetLeader: isSupersetLeader
                 )
 
-                if !item.note.isEmpty {
+                let isGenericPrescriptionNote = item.note.hasPrefix("Control the lowering phase")
+                    || item.note.hasPrefix("Focus on full range")
+                    || item.note.hasPrefix("Choose an effort")
+                    || item.note.hasPrefix("Brace your trunk")
+                    || item.note.hasPrefix("Move gently")
+                if !item.note.isEmpty && !isGenericPrescriptionNote {
                     Button {
                         draftNoteText = item.note
                         editingNoteExerciseID = item.exerciseID

@@ -275,7 +275,7 @@ struct TodayView: View {
             let dayNote = isTodayScheduled ? "" : " · \(day.date.formatted(.dateTime.weekday(.abbreviated)))"
             cinematicCard(
                 title: day.title,
-                subtitle: "\(day.minutes) min · \(day.items.count) exercises · \(intensity.rawValue)\(dayNote)",
+                subtitle: "\(day.minutes) min · \(day.items.count) ex · \(intensity.rawValue)\(dayNote)",
                 intensity: intensity,
                 icon: WorkoutVisuals.icon(for: day, in: training),
                 imageName: WorkoutVisuals.imageName(for: day, in: training),
@@ -347,6 +347,7 @@ struct TodayView: View {
                                 .font(.footnote.weight(.medium))
                                 .foregroundStyle(Theme.textSecondary)
                                 .lineLimit(1)
+                                .minimumScaleFactor(0.85)
                             IntensityBars(intensity: intensity)
                         }
                     }
@@ -430,7 +431,7 @@ private struct DailyHealthSummaryCard: View {
     }
 
     private var sleepContext: String {
-        guard let hours = health.sleepHours else { return "Sleep · Unavailable" }
+        guard let hours = health.sleepHours else { return "Sleep · Tap to log" }
         if hours >= 7.5 { return "Sleep · High" }
         if hours >= 6.0 { return "Sleep · Usual" }
         return "Sleep · Low"
@@ -442,7 +443,7 @@ private struct DailyHealthSummaryCard: View {
     }
 
     private var stepsContext: String {
-        guard let steps = health.steps else { return "Steps · Unavailable" }
+        guard let steps = health.steps else { return "Steps · Tap to log" }
         if steps >= 8_000 { return "Steps · High" }
         if steps >= 4_000 { return "Steps · Active" }
         return "Steps · Light"

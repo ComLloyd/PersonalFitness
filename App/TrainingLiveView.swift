@@ -706,8 +706,6 @@ struct TrainingLiveView: View {
                 )
             }
 
-            phaseProgressBar
-
             // Upcoming exercise preview
             if let nextExercise, let nextItem {
                 VStack(spacing: 10) {
@@ -736,9 +734,12 @@ struct TrainingLiveView: View {
                                 .foregroundStyle(Theme.textPrimary)
                         }
                         Spacer()
-                        Text(GuidedWorkoutMachine.targetSpeech(item: nextItem, tracking: nextExercise.tracking))
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Theme.textSecondary)
+                        Text(compactTargetBadge(item: nextItem, exercise: nextExercise))
+                            .font(.caption.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(Theme.mint)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Capsule().fill(Theme.mintTint))
                     }
 
                     TrainingDemo(exercise: nextExercise, showControls: false, forcedPaused: paused, frameless: true, canvasHeight: 155)
@@ -1040,6 +1041,18 @@ struct TrainingLiveView: View {
     private func formatClock(_ seconds: Int) -> String {
         let s = max(0, seconds)
         return String(format: "%d:%02d", s / 60, s % 60)
+    }
+
+    private func compactTargetBadge(item: TrainingPrescription, exercise: TrainingExercise) -> String {
+        if exercise.tracking == .time || exercise.tracking == .distanceTime || item.seconds > 0 {
+            return "\(max(10, item.seconds))s"
+        }
+        if exercise.tracking == .loadReps && item.kg > 0 {
+            let val = metric ? item.kg : ((item.kg / 0.45359237) / 2.5).rounded() * 2.5
+            let u = metric ? "kg" : "lb"
+            return "\(max(1, item.reps)) reps · \(val.formatted(.number.precision(.fractionLength(0...1)))) \(u)"
+        }
+        return "\(max(1, item.reps)) reps"
     }
 
     private func syncMotionAssistState() {
