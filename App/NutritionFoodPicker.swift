@@ -186,7 +186,6 @@ struct NutritionFoodPicker: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { scanning = false } } }
             }
-            .preferredColorScheme(.dark)
             .tint(Theme.mint)
         }
         .sheet(item: $servingRecipe) { recipe in
@@ -195,12 +194,10 @@ struct NutritionFoodPicker: View {
                     servingRecipe = nil
                 }
             }
-            .preferredColorScheme(.dark)
             .tint(Theme.mint)
         }
         .sheet(item: $creatingRecipe) { recipe in
             NavigationStack { NutritionRecipeEditor(recipe: recipe) }
-                .preferredColorScheme(.dark)
                 .tint(Theme.mint)
         }
         .task(id: photo) {

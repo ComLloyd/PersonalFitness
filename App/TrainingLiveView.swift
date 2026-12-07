@@ -209,7 +209,6 @@ struct TrainingLiveView: View {
                         ToolbarItem(placement: .cancellationAction) { Button("Done") { showAudioSettings = false } }
                     }
             }
-            .preferredColorScheme(.dark)
             .tint(Theme.mint)
         }
         .sheet(isPresented: $showExerciseQueue) {
@@ -225,7 +224,6 @@ struct TrainingLiveView: View {
                     audio.handle(cues: cues, paused: workout.pausedAt != nil)
                 }
             }
-            .preferredColorScheme(.dark)
             .tint(Theme.mint)
         }
         .sheet(isPresented: $showExactEditor) {
@@ -240,7 +238,6 @@ struct TrainingLiveView: View {
                         effort: $adjustedEffort
                     )
                 }
-                .preferredColorScheme(.dark)
                 .tint(Theme.mint)
             }
         }
@@ -249,7 +246,6 @@ struct TrainingLiveView: View {
                 metric: metric,
                 targetWeight: max(metric ? 20 : 45, adjustedWeightDisplay)
             )
-            .preferredColorScheme(.dark)
             .tint(Theme.mint)
         }
         .sheet(isPresented: $showWeightKeypad) {
@@ -271,7 +267,6 @@ struct TrainingLiveView: View {
                 }
             )
             .presentationDetents([.height(340)])
-            .preferredColorScheme(.dark)
             .tint(Theme.mint)
         }
         .confirmationDialog("Finish workout with \(workout.completedCount) confirmed sets?", isPresented: $showEndEarlyConfirm, titleVisibility: .visible) {

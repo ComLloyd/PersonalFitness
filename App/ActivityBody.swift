@@ -228,7 +228,6 @@ struct BodyView: View {
                     ToolbarItem(placement: .cancellationAction) { Button("Done") { showAllMuscles = false } }
                 }
             }
-            .preferredColorScheme(.dark)
             .tint(Theme.mint)
         }
         .onChange(of: store.data.preferences.showLevels) { _, enabled in

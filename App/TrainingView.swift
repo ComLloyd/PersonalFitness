@@ -262,7 +262,6 @@ struct TrainingView: View {
                     onStartLive()
                 })
             }
-            .preferredColorScheme(.dark)
             .tint(Theme.mint)
         }
         .confirmationDialog("Replace your current active workout?", isPresented: $confirmReplaceActive, titleVisibility: .visible) {

@@ -43,7 +43,6 @@ struct TrainingLibraryView: View {
         .toolbar { Button { add = true } label: { Label("Create exercise", systemImage: "plus") } }
         .sheet(isPresented: $add) {
             NavigationStack { TrainingCustomView() }
-                .preferredColorScheme(.dark)
                 .tint(Theme.mint)
         }
     }

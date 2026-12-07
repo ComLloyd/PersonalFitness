@@ -231,7 +231,6 @@ public struct NutritionView: View {
                 }
                 .nutritionCancel { loggerPresentation = nil }
             }
-            .preferredColorScheme(.dark)
             .tint(Theme.mint)
         }
         .navigationDestination(isPresented: $showHistory) {
@@ -251,29 +250,24 @@ public struct NutritionView: View {
         }
         .sheet(isPresented: $loggingWater) {
             NavigationStack { NutritionWaterEditor(date: logTime, metric: metric) }
-                .preferredColorScheme(.dark)
                 .tint(Theme.mint)
         }
         .sheet(item: $editing) { entry in
             NavigationStack { NutritionEditEntry(entry: entry) }
-                .preferredColorScheme(.dark)
                 .tint(Theme.mint)
         }
         .sheet(item: $savingMeal) { recipe in
             NavigationStack { NutritionRecipeEditor(recipe: recipe) }
-                .preferredColorScheme(.dark)
                 .tint(Theme.mint)
         }
         .sheet(isPresented: $showQuickAdd) {
             QuickAddCaloriesSheet(defaultMeal: .suggested(at: logTime), logTime: logTime) {
                 copyToast = "Quick entry logged"
             }
-            .preferredColorScheme(.dark)
             .tint(Theme.mint)
         }
         .sheet(isPresented: $showTargetEditor) {
             NutritionTargetOverrideSheet()
-                .preferredColorScheme(.dark)
                 .tint(Theme.mint)
         }
         .onChange(of: store.data.nutrition.entries.count) { _, _ in

@@ -59,10 +59,18 @@ struct AudioCoachPreferences: Codable, Equatable {
     }
 }
 
+enum AppAppearance: String, Codable, CaseIterable, Equatable, Identifiable {
+    case dark = "Dark"
+    case light = "Light"
+    case system = "System"
+    var id: String { rawValue }
+}
+
 struct Preferences: Codable {
     var onboarded = false
     var displayName = ""
     var avatarSymbol = "figure.run"
+    var appearance: AppAppearance = .dark
     var onboardingStep = 0
     var onboardingGoalNote = ""
     var metric = Locale.current.measurementSystem != .us
@@ -88,6 +96,7 @@ struct Preferences: Codable {
         onboarded = try c.decodeIfPresent(Bool.self, forKey: .onboarded) ?? false
         displayName = try c.decodeIfPresent(String.self, forKey: .displayName) ?? ""
         avatarSymbol = try c.decodeIfPresent(String.self, forKey: .avatarSymbol) ?? "figure.run"
+        appearance = try c.decodeIfPresent(AppAppearance.self, forKey: .appearance) ?? .dark
         onboardingStep = try c.decodeIfPresent(Int.self, forKey: .onboardingStep) ?? 0
         onboardingGoalNote = try c.decodeIfPresent(String.self, forKey: .onboardingGoalNote) ?? ""
         metric = try c.decodeIfPresent(Bool.self, forKey: .metric) ?? (Locale.current.measurementSystem != .us)

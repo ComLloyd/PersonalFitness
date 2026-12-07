@@ -133,7 +133,6 @@ struct OnboardingView: View {
                 bottomNavigationBar
             }
         }
-        .preferredColorScheme(.dark)
         .tint(Theme.mint)
         .onAppear {
             guard !loaded else { return }

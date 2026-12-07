@@ -199,17 +199,14 @@ struct WorkoutLogModeView: View {
                 }
                 showingAddExercise = false
             }
-            .preferredColorScheme(.dark)
             .tint(Theme.mint)
         }
         .sheet(isPresented: $showingPlateCalc) {
             PlateCalculatorSheet(metric: metric, targetWeight: max(metric ? 20 : 45, plateCalcWeight))
-                .preferredColorScheme(.dark)
                 .tint(Theme.mint)
         }
         .sheet(item: $demoExercise) { ex in
             QuickExerciseDemoSheet(exercise: ex, training: store.data.training, metric: metric)
-                .preferredColorScheme(.dark)
                 .tint(Theme.mint)
         }
         .alert("Exercise Note", isPresented: Binding(
@@ -254,7 +251,6 @@ struct WorkoutLogModeView: View {
                 } : nil
             )
             .presentationDetents([.height(340)])
-            .preferredColorScheme(.dark)
             .tint(Theme.mint)
         }
     }

@@ -88,7 +88,7 @@ struct ProfileView: View {
                                     .frame(width: 36, height: 36)
                                     .background(
                                         Circle()
-                                            .fill(Color(red: 0.08, green: 0.11, blue: 0.10))
+                                            .fill(Theme.surfaceElevated)
                                             .overlay(Circle().strokeBorder(Theme.mint.opacity(0.55), lineWidth: 1))
                                     )
                             }
@@ -116,6 +116,16 @@ struct ProfileView: View {
                             }
                         }
                         .padding(.top, 6)
+
+                        // Theme Switcher: Dark | Light | System
+                        SegmentedGlassControl(
+                            selection: Binding(
+                                get: { store.data.preferences.appearance },
+                                set: { mode in store.update { $0.preferences.appearance = mode } }
+                            )
+                        ) { $0.rawValue }
+                        .padding(.horizontal, 42)
+                        .padding(.top, 18)
 
                         // Centered 5-item Settings List with dynamic scroll-fade
                         VStack(spacing: 0) {
@@ -177,7 +187,6 @@ struct ProfileView: View {
             NavigationStack {
                 ProfileIdentityEditor()
             }
-            .preferredColorScheme(.dark)
             .tint(Theme.mint)
         }
         .confirmationDialog("Log out of your account?", isPresented: $confirmLogout, titleVisibility: .visible) {
@@ -405,7 +414,6 @@ struct AdvancedSettingsView: View {
         .sheet(isPresented: $showingSupabaseConfig) {
             SupabaseConfigSheet()
                 .environmentObject(account)
-                .preferredColorScheme(.dark)
                 .tint(Theme.mint)
         }
         .fullScreenCover(isPresented: $showingFreshStart) {

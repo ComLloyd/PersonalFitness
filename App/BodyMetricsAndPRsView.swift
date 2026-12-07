@@ -68,7 +68,6 @@ struct BodyMetricsAndPRsView: View {
         }
         .sheet(isPresented: $showingLogSheet) {
             LogBodyMeasurementSheet(metric: metric)
-                .preferredColorScheme(.dark)
                 .tint(Theme.mint)
         }
     }

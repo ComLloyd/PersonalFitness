@@ -285,7 +285,6 @@ struct ActivityView: View {
         .navigationDestination(isPresented: $showingMilestones) { ActivityMilestones() }
         .sheet(isPresented: $log) {
             NavigationStack { ActivityLogView() }
-                .preferredColorScheme(.dark)
                 .tint(Theme.mint)
         }
     }

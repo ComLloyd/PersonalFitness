@@ -15,7 +15,15 @@ struct PersonalFitnessApp: App {
             JournalRoot()
                 .environmentObject(store)
                 .environmentObject(account)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(preferredScheme)
+        }
+    }
+
+    private var preferredScheme: ColorScheme? {
+        switch store.data.preferences.appearance {
+        case .dark: return .dark
+        case .light: return .light
+        case .system: return nil
         }
     }
 }
@@ -29,9 +37,9 @@ enum JournalTab: String, CaseIterable, Hashable {
 
     var icon: String {
         switch self {
-        case .today: return "sun.max"
+        case .today: return "house"
         case .bodyMap: return "figure.stand"
-        case .plan: return "bubble.left.and.text.bubble.right"
+        case .plan: return "calendar"
         case .nutrient: return "fork.knife"
         case .activity: return "chart.bar"
         }
@@ -39,9 +47,9 @@ enum JournalTab: String, CaseIterable, Hashable {
 
     var selectedIcon: String {
         switch self {
-        case .today: return "sun.max.fill"
+        case .today: return "house"
         case .bodyMap: return "figure.stand"
-        case .plan: return "bubble.left.and.text.bubble.right.fill"
+        case .plan: return "calendar"
         case .nutrient: return "fork.knife"
         case .activity: return "chart.bar.fill"
         }

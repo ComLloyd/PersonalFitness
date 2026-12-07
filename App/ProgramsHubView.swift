@@ -89,7 +89,6 @@ struct ProgramsHubView: View {
                 selectedProgram = nil
                 enrolledToast = "Enrolled in \(program.title) · Weekly calendar updated!"
             }
-            .preferredColorScheme(.dark)
             .tint(Theme.mint)
         }
     }

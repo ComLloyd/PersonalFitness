@@ -54,7 +54,32 @@ final class JournalUITests: XCTestCase {
             profileShot.name = "Settings-simulator"
             profileShot.lifetime = .keepAlways
             add(profileShot)
+
+            // Switch to Light theme briefly to verify & capture Light Mode Today screen!
+            let lightBtn = app.buttons["Light"].firstMatch
             let closeBtn = app.buttons["Close settings"].firstMatch
+            if lightBtn.waitForExistence(timeout: 2) {
+                lightBtn.tap()
+                usleep(250_000)
+                if closeBtn.waitForExistence(timeout: 2) {
+                    closeBtn.tap()
+                    usleep(400_000)
+                    let todayLightShot = XCTAttachment(screenshot: app.screenshot())
+                    todayLightShot.name = "TodayLight-simulator"
+                    todayLightShot.lifetime = .keepAlways
+                    add(todayLightShot)
+                    if profileBtn.waitForExistence(timeout: 3) {
+                        profileBtn.tap()
+                        usleep(300_000)
+                        let darkBtn = app.buttons["Dark"].firstMatch
+                        if darkBtn.waitForExistence(timeout: 2) {
+                            darkBtn.tap()
+                            usleep(250_000)
+                        }
+                    }
+                }
+            }
+
             if closeBtn.waitForExistence(timeout: 3) {
                 closeBtn.tap()
             } else {

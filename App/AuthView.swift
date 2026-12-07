@@ -156,13 +156,11 @@ struct AuthView: View {
         .sheet(isPresented: $showingSetupSheet) {
             SupabaseConfigSheet()
                 .environmentObject(account)
-                .preferredColorScheme(.dark)
                 .tint(Theme.mint)
         }
         .sheet(isPresented: $showingResetSheet) {
             PasswordResetSheet(initialEmail: email)
                 .environmentObject(account)
-                .preferredColorScheme(.dark)
                 .tint(Theme.mint)
         }
     }

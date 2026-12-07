@@ -1,35 +1,112 @@
 import SwiftUI
+import UIKit
 import FitnessCore
 
 enum Theme {
-    static let bg = Color(red: 0.016, green: 0.022, blue: 0.020)
-    static let surface = Color(red: 0.055, green: 0.076, blue: 0.070)
-    static let surfaceElevated = Color(red: 0.078, green: 0.110, blue: 0.100)
-    static let surfaceDeep = Color(red: 0.036, green: 0.048, blue: 0.045)
-    static let mint = Color(red: 0.486, green: 0.957, blue: 0.808)
-    static let mintMuted = Color(red: 0.27, green: 0.64, blue: 0.53)
-    static let mintTint = Color(red: 0.486, green: 0.957, blue: 0.808).opacity(0.14)
-    static let emberDeep = Color(red: 0.95, green: 0.28, blue: 0.05)
-    static let emberMid = Color(red: 1.0, green: 0.56, blue: 0.12)
-    static let emberBright = Color(red: 1.0, green: 0.84, blue: 0.40)
-    static let danger = Color(red: 0.86, green: 0.34, blue: 0.32)
-    static let border = Color.white.opacity(0.09)
-    static let borderSubtle = Color.white.opacity(0.06)
-    static let textPrimary = Color.white
-    static let textSecondary = Color.white.opacity(0.62)
-    static let textTertiary = Color.white.opacity(0.38)
+    static func adaptive(dark: UIColor, light: UIColor) -> Color {
+        Color(UIColor { traits in
+            traits.userInterfaceStyle == .dark ? dark : light
+        })
+    }
+
+    // Core Backgrounds — Warm Obsidian/Espresso (Dark) & Warm Alabaster Parchment (Light)
+    static let bg = adaptive(
+        dark: UIColor(red: 0.051, green: 0.039, blue: 0.035, alpha: 1),
+        light: UIColor(red: 0.980, green: 0.953, blue: 0.933, alpha: 1)
+    )
+    static let surface = adaptive(
+        dark: UIColor(red: 0.102, green: 0.078, blue: 0.071, alpha: 1),
+        light: UIColor(red: 0.953, green: 0.910, blue: 0.882, alpha: 1)
+    )
+    static let surfaceElevated = adaptive(
+        dark: UIColor(red: 0.145, green: 0.110, blue: 0.098, alpha: 1),
+        light: UIColor(red: 0.976, green: 0.941, blue: 0.918, alpha: 1)
+    )
+    static let surfaceDeep = adaptive(
+        dark: UIColor(red: 0.075, green: 0.055, blue: 0.051, alpha: 1),
+        light: UIColor(red: 0.929, green: 0.875, blue: 0.843, alpha: 1)
+    )
+
+    // Primary Accent (`mint` kept as semantic token name for whole-app compatibility — now Copper-Rose / Terracotta)
+    static let mint = adaptive(
+        dark: UIColor(red: 0.898, green: 0.624, blue: 0.522, alpha: 1),
+        light: UIColor(red: 0.682, green: 0.357, blue: 0.294, alpha: 1)
+    )
+    static let mintMuted = adaptive(
+        dark: UIColor(red: 0.690, green: 0.435, blue: 0.361, alpha: 1),
+        light: UIColor(red: 0.561, green: 0.275, blue: 0.224, alpha: 1)
+    )
+    static let mintTint = adaptive(
+        dark: UIColor(red: 0.898, green: 0.624, blue: 0.522, alpha: 0.16),
+        light: UIColor(red: 0.682, green: 0.357, blue: 0.294, alpha: 0.14)
+    )
+    static let onAccent = adaptive(
+        dark: UIColor(red: 0.098, green: 0.063, blue: 0.055, alpha: 1),
+        light: UIColor(red: 0.996, green: 0.976, blue: 0.961, alpha: 1)
+    )
+
+    static let emberDeep = Color(red: 0.78, green: 0.31, blue: 0.22)
+    static let emberMid = Color(red: 0.90, green: 0.52, blue: 0.36)
+    static let emberBright = Color(red: 0.96, green: 0.74, blue: 0.56)
+    static let danger = adaptive(
+        dark: UIColor(red: 0.88, green: 0.38, blue: 0.34, alpha: 1),
+        light: UIColor(red: 0.76, green: 0.22, blue: 0.20, alpha: 1)
+    )
+
+    // Borders & Text — High contrast in both Dark & Light
+    static let border = adaptive(
+        dark: UIColor(red: 0.97, green: 0.92, blue: 0.89, alpha: 0.11),
+        light: UIColor(red: 0.43, green: 0.28, blue: 0.23, alpha: 0.15)
+    )
+    static let borderSubtle = adaptive(
+        dark: UIColor(red: 0.97, green: 0.92, blue: 0.89, alpha: 0.07),
+        light: UIColor(red: 0.43, green: 0.28, blue: 0.23, alpha: 0.09)
+    )
+    static let textPrimary = adaptive(
+        dark: UIColor(red: 0.969, green: 0.937, blue: 0.918, alpha: 1),
+        light: UIColor(red: 0.137, green: 0.098, blue: 0.086, alpha: 1)
+    )
+    static let textSecondary = adaptive(
+        dark: UIColor(red: 0.741, green: 0.663, blue: 0.627, alpha: 1),
+        light: UIColor(red: 0.420, green: 0.345, blue: 0.314, alpha: 1)
+    )
+    static let textTertiary = adaptive(
+        dark: UIColor(red: 0.510, green: 0.443, blue: 0.412, alpha: 1),
+        light: UIColor(red: 0.604, green: 0.522, blue: 0.486, alpha: 1)
+    )
+    static let subtleFill = adaptive(
+        dark: UIColor(red: 1.0, green: 0.95, blue: 0.92, alpha: 0.065),
+        light: UIColor(red: 0.43, green: 0.28, blue: 0.23, alpha: 0.065)
+    )
     static let tabBarClearance: CGFloat = 104
 
     static func readinessColor(_ score: Int?) -> Color {
-        guard let score else { return Color.white.opacity(0.22) }
-        if score < 55 { return Color(red: 0.96, green: 0.55, blue: 0.24) }
-        if score < 75 { return Color(red: 0.85, green: 0.82, blue: 0.36) }
+        guard let score else { return textTertiary }
+        if score < 55 { return danger }
+        if score < 75 { return emberMid }
         return mint
+    }
+
+    static var accentGradient: LinearGradient {
+        LinearGradient(
+            colors: [
+                adaptive(
+                    dark: UIColor(red: 0.945, green: 0.725, blue: 0.631, alpha: 1),
+                    light: UIColor(red: 0.835, green: 0.522, blue: 0.443, alpha: 1)
+                ),
+                adaptive(
+                    dark: UIColor(red: 0.788, green: 0.482, blue: 0.396, alpha: 1),
+                    light: UIColor(red: 0.635, green: 0.314, blue: 0.255, alpha: 1)
+                )
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
     }
 
     static var cardGradient: LinearGradient {
         LinearGradient(
-            colors: [Color(red: 0.072, green: 0.108, blue: 0.098), Color(red: 0.040, green: 0.056, blue: 0.052)],
+            colors: [surfaceElevated, surface],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
@@ -37,7 +114,7 @@ enum Theme {
 
     static var rimGradient: LinearGradient {
         LinearGradient(
-            colors: [Color.white.opacity(0.16), Color.white.opacity(0.04), mint.opacity(0.12)],
+            colors: [border, borderSubtle, mint.opacity(0.18)],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
@@ -58,7 +135,7 @@ struct GlassSurfaceModifier: ViewModifier {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .strokeBorder(
                         highlighted
-                            ? LinearGradient(colors: [Theme.mint.opacity(0.38), Color.white.opacity(0.08), Theme.mint.opacity(0.22)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                            ? LinearGradient(colors: [Theme.mint.opacity(0.45), Theme.borderSubtle, Theme.mint.opacity(0.24)], startPoint: .topLeading, endPoint: .bottomTrailing)
                             : Theme.rimGradient,
                         lineWidth: 1
                     )
@@ -83,11 +160,13 @@ extension View {
 }
 
 struct AtmosphericHeaderBackdrop: View {
-    var height: CGFloat = 170
-    var opacity: Double = 0.58
+    @Environment(\.colorScheme) private var colorScheme
+    var height: CGFloat = 195
+    var opacity: Double = 0.78
     var tintOpacity: Double = 0.0
 
     var body: some View {
+        let imageName = colorScheme == .dark ? "MountainDuskDark" : "MountainSunriseLight"
         ZStack(alignment: .bottom) {
             if tintOpacity > 0 {
                 RadialGradient(
@@ -97,21 +176,49 @@ struct AtmosphericHeaderBackdrop: View {
                     endRadius: height * 1.15
                 )
             }
-            Image("MountainHeader")
+            Image(imageName)
                 .resizable()
                 .scaledToFill()
                 .frame(height: height)
                 .clipped()
                 .opacity(opacity)
             LinearGradient(
-                colors: [Color.clear, Theme.bg.opacity(0.68), Theme.bg],
+                colors: [Color.clear, Theme.bg.opacity(0.55), Theme.bg],
                 startPoint: .top,
                 endPoint: .bottom
             )
-            .frame(height: height * 0.72)
+            .frame(height: height * 0.62)
         }
         .frame(height: height)
         .ignoresSafeArea(edges: .top)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+struct AtmosphericBottomBackdrop: View {
+    @Environment(\.colorScheme) private var colorScheme
+    var height: CGFloat = 210
+    var opacity: Double = 0.68
+
+    var body: some View {
+        let imageName = colorScheme == .dark ? "MountainDuskDark" : "MountainSunriseLight"
+        ZStack(alignment: .top) {
+            Image(imageName)
+                .resizable()
+                .scaledToFill()
+                .frame(height: height)
+                .clipped()
+                .opacity(opacity)
+            LinearGradient(
+                colors: [Theme.bg, Theme.bg.opacity(0.60), Color.clear],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: height * 0.62)
+        }
+        .frame(height: height)
+        .ignoresSafeArea(edges: .bottom)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -124,10 +231,10 @@ struct WorkoutIconTile: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-                .fill(Color(red: 0.10, green: 0.145, blue: 0.132))
+                .fill(Theme.mintTint)
                 .overlay(
                     RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
+                        .strokeBorder(Theme.border, lineWidth: 1)
                 )
             Image(systemName: symbol)
                 .font(.system(size: size * 0.42, weight: .semibold))
@@ -145,7 +252,7 @@ struct IntensityBars: View {
         HStack(alignment: .bottom, spacing: 2.5) {
             ForEach(1...4, id: \.self) { level in
                 RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                    .fill(level <= intensity.bars ? Theme.mint : Color.white.opacity(0.20))
+                    .fill(level <= intensity.bars ? Theme.mint : Theme.textTertiary.opacity(0.32))
                     .frame(width: 3, height: CGFloat(5.0 + Double(level) * 2.5))
             }
         }
@@ -169,7 +276,7 @@ struct ContinuousFireDivider: View {
                 let width = max(0, geo.size.width * clamped)
                 ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(Color.white.opacity(0.08))
+                        .fill(Theme.border)
                         .frame(height: 4.5)
                     if width > 0 {
                         Capsule()
@@ -214,7 +321,7 @@ struct SegmentedGlassControl<Selection: Hashable & CaseIterable>: View where Sel
                 } label: {
                     Text(title(item))
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(selected ? Color.black : Theme.textPrimary.opacity(0.82))
+                        .foregroundStyle(selected ? Theme.onAccent : Theme.textSecondary)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 9)
                         .background {
@@ -233,8 +340,8 @@ struct SegmentedGlassControl<Selection: Hashable & CaseIterable>: View where Sel
         .padding(4)
         .background(
             Capsule()
-                .fill(Color(red: 0.06, green: 0.09, blue: 0.082))
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.10), lineWidth: 1))
+                .fill(Theme.surface)
+                .overlay(Capsule().strokeBorder(Theme.border, lineWidth: 1))
         )
         .sensoryFeedback(.selection, trigger: selection)
     }
@@ -261,15 +368,15 @@ struct LiquidGlassTabBar: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
                     }
-                    .foregroundStyle(isSelected ? Theme.mint : Color.white.opacity(0.76))
+                    .foregroundStyle(isSelected ? Theme.mint : Theme.textSecondary)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 9)
+                    .padding(.vertical, 10)
                     .overlay(alignment: .bottom) {
                         if isSelected {
                             Capsule()
                                 .fill(Theme.mint)
                                 .frame(width: 24, height: 2.5)
-                                .shadow(color: Theme.mint.opacity(0.8), radius: 5)
+                                .shadow(color: Theme.mint.opacity(0.65), radius: 4)
                                 .offset(y: 1)
                         }
                     }
@@ -279,30 +386,18 @@ struct LiquidGlassTabBar: View {
                 .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 4)
-        .background(
-            Capsule()
-                .fill(.ultraThinMaterial)
-                .overlay(
-                    Capsule()
-                        .fill(Color(red: 0.04, green: 0.07, blue: 0.064).opacity(0.72))
-                )
-                .overlay(
-                    Capsule()
-                        .strokeBorder(
-                            LinearGradient(
-                                colors: [Color.white.opacity(0.20), Color.white.opacity(0.05), Theme.mint.opacity(0.16)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 1
-                        )
-                )
-                .shadow(color: Color.black.opacity(0.55), radius: 18, y: 8)
-        )
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 12)
+        .padding(.top, 4)
         .padding(.bottom, 6)
+        .background(
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .overlay(Theme.bg.opacity(0.76))
+                .overlay(alignment: .top) {
+                    Rectangle().fill(Theme.borderSubtle).frame(height: 0.5)
+                }
+                .ignoresSafeArea(edges: .bottom)
+        )
         .sensoryFeedback(.selection, trigger: selection)
     }
 }
