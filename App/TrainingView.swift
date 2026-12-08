@@ -89,16 +89,16 @@ struct TrainingView: View {
                                     HStack(spacing: 6) {
                                         Image(systemName: iconForFocus(focus))
                                             .font(.caption.weight(.semibold))
-                                            .foregroundStyle(focus == .recommended ? Color.black : Theme.mint)
+                                            .foregroundStyle(focus == .recommended ? Theme.onAccent : Theme.mint)
                                         Text(focus.rawValue)
                                             .font(.caption.weight(.semibold))
-                                            .foregroundStyle(focus == .recommended ? Color.black : Theme.textPrimary)
+                                            .foregroundStyle(focus == .recommended ? Theme.onAccent : Theme.textPrimary)
                                     }
                                     .padding(.horizontal, 13)
                                     .padding(.vertical, 9)
                                     .background(
                                         Capsule()
-                                            .fill(focus == .recommended ? Theme.mint : Color.white.opacity(0.06))
+                                            .fill(focus == .recommended ? Theme.mint : Theme.subtleFill)
                                             .overlay(Capsule().strokeBorder(focus == .recommended ? Color.clear : Theme.borderSubtle, lineWidth: 1))
                                     )
                                 }
@@ -167,7 +167,7 @@ struct TrainingView: View {
                                     } label: {
                                         Image(systemName: "play.fill")
                                             .font(.caption.weight(.bold))
-                                            .foregroundStyle(Color.black)
+                                            .foregroundStyle(Theme.onAccent)
                                             .frame(width: 32, height: 32)
                                             .background(Circle().fill(Theme.mint))
                                     }
@@ -329,7 +329,7 @@ struct TrainingView: View {
                         .font(.caption.weight(.bold))
                         .foregroundStyle(Theme.textSecondary)
                         .frame(width: 30, height: 30)
-                        .background(Circle().fill(Color.white.opacity(0.08)))
+                        .background(Circle().fill(Theme.subtleFill))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Dismiss old workout")
@@ -376,7 +376,7 @@ struct TrainingView: View {
                     .font(.caption.weight(.bold))
                     .foregroundStyle(weekOffset <= -4 ? Theme.textTertiary : Theme.mint)
                     .frame(width: 30, height: 30)
-                    .background(Circle().fill(Color.white.opacity(0.06)))
+                    .background(Circle().fill(Theme.subtleFill))
             }
             .buttonStyle(.plain)
             .disabled(weekOffset <= -4)
@@ -394,7 +394,7 @@ struct TrainingView: View {
                     if weekOffset != 0 {
                         Text("Today")
                             .font(.caption2.weight(.bold))
-                            .foregroundStyle(Color.black)
+                            .foregroundStyle(Theme.onAccent)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 2)
                             .background(Capsule().fill(Theme.mint))
@@ -411,7 +411,7 @@ struct TrainingView: View {
                     .font(.caption.weight(.bold))
                     .foregroundStyle(weekOffset >= 4 ? Theme.textTertiary : Theme.mint)
                     .frame(width: 30, height: 30)
-                    .background(Circle().fill(Color.white.opacity(0.06)))
+                    .background(Circle().fill(Theme.subtleFill))
             }
             .buttonStyle(.plain)
             .disabled(weekOffset >= 4)
@@ -428,25 +428,25 @@ struct TrainingView: View {
             VStack(spacing: 6) {
                 Text(day.formatted(.dateTime.weekday(.narrow)))
                     .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(isSelected ? Color.black : (isToday ? Theme.mint : Theme.textTertiary))
+                    .foregroundStyle(isSelected ? Theme.onAccent : (isToday ? Theme.mint : Theme.textTertiary))
 
                 Text(day.formatted(.dateTime.day()))
                     .font(.subheadline.weight(.bold).monospacedDigit())
-                    .foregroundStyle(isSelected ? Color.black : Theme.textPrimary)
+                    .foregroundStyle(isSelected ? Theme.onAccent : Theme.textPrimary)
 
                 if hasCompleted {
                     Image(systemName: "checkmark")
                         .font(.system(size: 8, weight: .black))
-                        .foregroundStyle(isSelected ? Color.black : Theme.mint)
+                        .foregroundStyle(isSelected ? Theme.onAccent : Theme.mint)
                         .frame(height: 6)
                 } else if hasWorkout {
                     Circle()
-                        .fill(isSelected ? Color.black : Theme.mint)
+                        .fill(isSelected ? Theme.onAccent : Theme.mint)
                         .frame(width: 5, height: 5)
                         .frame(height: 6)
                 } else {
                     Capsule()
-                        .fill(isSelected ? Color.black.opacity(0.35) : Color.white.opacity(0.18))
+                        .fill(isSelected ? Theme.onAccent.opacity(0.35) : Theme.border)
                         .frame(width: 8, height: 2)
                         .frame(height: 6)
                 }
@@ -455,7 +455,7 @@ struct TrainingView: View {
             .padding(.vertical, 10)
             .background(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(isSelected ? Theme.mint : (isToday ? Theme.mintTint : Color.white.opacity(0.04)))
+                    .fill(isSelected ? Theme.mint : (isToday ? Theme.mintTint : Theme.subtleFill))
                     .overlay(
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
                             .strokeBorder(isToday && !isSelected ? Theme.mint.opacity(0.55) : Color.clear, lineWidth: 1)
@@ -502,7 +502,7 @@ struct TrainingView: View {
                             .foregroundStyle(Theme.textPrimary)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
-                            .background(Capsule().fill(Color.white.opacity(0.08)))
+                            .background(Capsule().fill(Theme.subtleFill))
                     }
                     .buttonStyle(.plain)
 
@@ -511,7 +511,7 @@ struct TrainingView: View {
                     } label: {
                         Text("Train Again")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color.black)
+                            .foregroundStyle(Theme.onAccent)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
                             .background(Capsule().fill(Theme.mint))
@@ -560,7 +560,7 @@ struct TrainingView: View {
                                 .foregroundStyle(Theme.textPrimary.opacity(0.85))
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 6)
-                                .background(Capsule().fill(Color.white.opacity(0.06)))
+                                .background(Capsule().fill(Theme.subtleFill))
                         }
                     }
                 }
@@ -574,10 +574,10 @@ struct TrainingView: View {
                         } label: {
                             Text(preset.rawValue)
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(active ? Color.black : Theme.textSecondary)
+                                .foregroundStyle(active ? Theme.onAccent : Theme.textSecondary)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 8)
-                                .background(Capsule().fill(active ? Theme.mint.opacity(0.88) : Color.white.opacity(0.06)))
+                                .background(Capsule().fill(active ? Theme.mint.opacity(0.88) : Theme.subtleFill))
                         }
                         .buttonStyle(.plain)
                     }
@@ -589,7 +589,7 @@ struct TrainingView: View {
                     } label: {
                         Label("Start Workout", systemImage: "play.fill")
                             .font(.headline)
-                            .foregroundStyle(Color.black)
+                            .foregroundStyle(Theme.onAccent)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 14)
                             .background(Capsule().fill(Theme.mint))
@@ -601,7 +601,7 @@ struct TrainingView: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.mint)
                             .frame(width: 48, height: 48)
-                            .background(Circle().fill(Color.white.opacity(0.08)))
+                            .background(Circle().fill(Theme.subtleFill))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Customize workout")
@@ -636,7 +636,7 @@ struct TrainingView: View {
                             .foregroundStyle(Theme.textPrimary)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
-                            .background(Capsule().fill(Color.white.opacity(0.08)))
+                            .background(Capsule().fill(Theme.subtleFill))
                     }
                     .buttonStyle(.plain)
 
@@ -645,7 +645,7 @@ struct TrainingView: View {
                     } label: {
                         Label("Train Anyway", systemImage: "play.fill")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color.black)
+                            .foregroundStyle(Theme.onAccent)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
                             .background(Capsule().fill(Theme.mint))
@@ -675,10 +675,10 @@ struct TrainingView: View {
                 VStack(spacing: 1) {
                     Text(day.formatted(.dateTime.weekday(.abbreviated)).uppercased())
                         .font(.system(size: 9.5, weight: .bold))
-                        .foregroundStyle(isToday ? Color.black : Theme.textSecondary)
+                        .foregroundStyle(isToday ? Theme.onAccent : Theme.textSecondary)
                     Text(day.formatted(.dateTime.day()))
                         .font(.caption.weight(.bold).monospacedDigit())
-                        .foregroundStyle(isToday ? Color.black : Theme.textPrimary)
+                        .foregroundStyle(isToday ? Theme.onAccent : Theme.textPrimary)
                 }
                 .frame(width: 38, height: 38)
                 .background(
@@ -716,7 +716,7 @@ struct TrainingView: View {
                     } label: {
                         Image(systemName: "play.fill")
                             .font(.caption.weight(.bold))
-                            .foregroundStyle(Color.black)
+                            .foregroundStyle(Theme.onAccent)
                             .frame(width: 30, height: 30)
                             .background(Circle().fill(Theme.mint))
                     }

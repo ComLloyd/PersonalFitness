@@ -2,8 +2,9 @@ import SwiftUI
 import FitnessCore
 
 enum PlanSegment: String, CaseIterable, Hashable {
-    case chat = "Chat"
-    case viewPlan = "View Plan"
+    case viewPlan = "Schedule"
+    case programs = "Programs"
+    case chat = "Coach"
 }
 
 struct PlanHubView: View {
@@ -14,35 +15,27 @@ struct PlanHubView: View {
     var body: some View {
         ZStack(alignment: .top) {
             Theme.bg.ignoresSafeArea()
-            AtmosphericHeaderBackdrop(height: 150, opacity: 0.56)
+            AtmosphericHeaderBackdrop(height: 155, opacity: 0.62)
                 .ignoresSafeArea(edges: .top)
 
             VStack(spacing: 14) {
                 HStack {
-                    Color.clear.frame(width: 36, height: 36)
+                    Color.clear.frame(width: 38, height: 38)
                     Spacer()
                     Text("Plan")
-                        .font(.title2.weight(.bold))
+                        .font(.system(size: 30, weight: .bold, design: .serif))
                         .foregroundStyle(Theme.textPrimary)
                     Spacer()
                     if segment == .chat && !store.data.coachHistory.isEmpty {
                         Button {
                             store.update { $0.coachHistory.removeAll() }
                         } label: {
-                            Image(systemName: "trash")
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundStyle(Theme.textSecondary)
-                                .frame(width: 36, height: 36)
-                                .background(
-                                    Circle()
-                                        .fill(Color.white.opacity(0.06))
-                                        .overlay(Circle().strokeBorder(Theme.border, lineWidth: 1))
-                                )
+                            EditorialIconButton(symbol: "trash")
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Clear chat history")
                     } else {
-                        Color.clear.frame(width: 36, height: 36)
+                        Color.clear.frame(width: 38, height: 38)
                     }
                 }
                 .padding(.horizontal, 18)
@@ -51,14 +44,17 @@ struct PlanHubView: View {
                 SegmentedGlassControl(selection: $segment) { $0.rawValue }
                     .padding(.horizontal, 18)
 
-                if segment == .chat {
-                    CoachView(onStartLive: onOpenLiveWorkout)
-                } else {
+                switch segment {
+                case .viewPlan:
                     TrainingView(onStartLive: onOpenLiveWorkout, onAskCoach: {
                         withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
                             segment = .chat
                         }
                     })
+                case .programs:
+                    ProgramsHubView()
+                case .chat:
+                    CoachView(onStartLive: onOpenLiveWorkout)
                 }
             }
         }
@@ -160,7 +156,7 @@ struct CoachView: View {
                         }
                     }
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(Color.black)
+                    .foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 5)
                     .background(Capsule().fill(Theme.mint))
@@ -191,7 +187,7 @@ struct CoachView: View {
                 .fill(Color(red: 0.08, green: 0.115, blue: 0.105))
                 .overlay(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
+                        .strokeBorder(Theme.border, lineWidth: 1)
                 )
             Image(systemName: "sparkles")
                 .font(.system(size: 14, weight: .semibold))
@@ -263,7 +259,7 @@ struct CoachView: View {
                             Button(action: action) {
                                 Label("Start Guided Workout", systemImage: "play.fill")
                                     .font(.caption.weight(.bold))
-                                    .foregroundStyle(Color.black)
+                                    .foregroundStyle(Theme.onAccent)
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 10)
                                     .background(Capsule().fill(Theme.mint))
@@ -273,7 +269,7 @@ struct CoachView: View {
                         .padding(12)
                         .background(
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(Color.white.opacity(0.05))
+                                .fill(Theme.subtleFill)
                                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.mint.opacity(0.35), lineWidth: 1))
                         )
                         .padding(.top, 4)
@@ -281,7 +277,7 @@ struct CoachView: View {
                         Button(action: action) {
                             Label(edit.actionTitle, systemImage: "checkmark.circle.fill")
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Color.black)
+                                .foregroundStyle(Theme.onAccent)
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 9)
                                 .background(Capsule().fill(Theme.mint))
@@ -357,7 +353,7 @@ struct CoachView: View {
                     .background(
                         Capsule()
                             .fill(Color(red: 0.065, green: 0.092, blue: 0.085))
-                            .overlay(Capsule().strokeBorder(Color.white.opacity(0.09), lineWidth: 1))
+                            .overlay(Capsule().strokeBorder(Theme.subtleFill, lineWidth: 1))
                     )
                 }
                 .buttonStyle(.plain)
@@ -400,7 +396,7 @@ struct CoachView: View {
                     .frame(width: 36, height: 36)
                     .background(
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(emptyDraft ? Color.white.opacity(0.04) : Theme.mint.opacity(0.14))
+                            .fill(emptyDraft ? Theme.subtleFill : Theme.mint.opacity(0.14))
                     )
             }
             .buttonStyle(.plain)
@@ -414,7 +410,7 @@ struct CoachView: View {
                 .fill(Color(red: 0.055, green: 0.082, blue: 0.075))
                 .overlay(
                     RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+                        .strokeBorder(Theme.border, lineWidth: 1)
                 )
         )
     }

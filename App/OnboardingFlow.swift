@@ -164,7 +164,7 @@ struct OnboardingView: View {
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(Theme.textPrimary)
                             .frame(width: 34, height: 34)
-                            .background(Circle().fill(Color.white.opacity(0.08)))
+                            .background(Circle().fill(Theme.subtleFill))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Previous step")
@@ -195,7 +195,7 @@ struct OnboardingView: View {
 
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.08))
+                    Capsule().fill(Theme.subtleFill)
                     Capsule()
                         .fill(Theme.mint)
                         .frame(width: geo.size.width * CGFloat(step + 1) / CGFloat(totalSteps))
@@ -243,7 +243,7 @@ struct OnboardingView: View {
                     .padding(14)
                     .background(
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(Color.white.opacity(0.05))
+                            .fill(Theme.subtleFill)
                             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.border, lineWidth: 1))
                     )
             }
@@ -260,7 +260,7 @@ struct OnboardingView: View {
                     .padding(14)
                     .background(
                         RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .fill(Color.white.opacity(0.05))
+                            .fill(Theme.subtleFill)
                             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.border, lineWidth: 1))
                     )
             }
@@ -282,7 +282,7 @@ struct OnboardingView: View {
                                 .foregroundStyle(Theme.textPrimary.opacity(0.85))
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 8)
-                                .background(Capsule().fill(Color.white.opacity(0.07)))
+                                .background(Capsule().fill(Theme.subtleFill))
                         }
                         .buttonStyle(.plain)
                     }
@@ -299,7 +299,7 @@ struct OnboardingView: View {
                             ForEach(parsedInsights.tags, id: \.self) { tag in
                                 Text(tag)
                                     .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(Color.black)
+                                    .foregroundStyle(Theme.onAccent)
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 5)
                                     .background(Capsule().fill(Theme.mint))
@@ -350,7 +350,7 @@ struct OnboardingView: View {
                                 if active {
                                     Text(priority >= 3 ? "Primary" : "Secondary")
                                         .font(.caption2.weight(.bold))
-                                        .foregroundStyle(priority >= 3 ? Color.black : Theme.mint)
+                                        .foregroundStyle(priority >= 3 ? Theme.onAccent : Theme.mint)
                                         .padding(.horizontal, 8)
                                         .padding(.vertical, 3)
                                         .background(Capsule().fill(priority >= 3 ? Theme.mint : Theme.mintTint))
@@ -444,7 +444,7 @@ struct OnboardingView: View {
                         .padding(13)
                         .background(
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(active ? Theme.mintTint : Color.white.opacity(0.04))
+                                .fill(active ? Theme.mintTint : Theme.subtleFill)
                         )
                     }
                     .buttonStyle(.plain)
@@ -482,10 +482,10 @@ struct OnboardingView: View {
                         } label: {
                             Text(symbols[day - 1])
                                 .font(.subheadline.weight(.bold))
-                                .foregroundStyle(selected ? Color.black : Theme.textSecondary)
+                                .foregroundStyle(selected ? Theme.onAccent : Theme.textSecondary)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 44)
-                                .background(Circle().fill(selected ? Theme.mint : Color.white.opacity(0.07)))
+                                .background(Circle().fill(selected ? Theme.mint : Theme.subtleFill))
                         }
                         .buttonStyle(.plain)
                     }
@@ -526,7 +526,7 @@ struct OnboardingView: View {
                     .padding(12)
                     .background(
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(hasSplitSchedule ? Theme.mintTint : Color.white.opacity(0.04))
+                            .fill(hasSplitSchedule ? Theme.mintTint : Theme.subtleFill)
                     )
                 }
                 .buttonStyle(.plain)
@@ -545,10 +545,10 @@ struct OnboardingView: View {
                         } label: {
                             Text("\(mins) min")
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(selected ? Color.black : Theme.textSecondary)
+                                .foregroundStyle(selected ? Theme.onAccent : Theme.textSecondary)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 11)
-                                .background(Capsule().fill(selected ? Theme.mint : Color.white.opacity(0.07)))
+                                .background(Capsule().fill(selected ? Theme.mint : Theme.subtleFill))
                         }
                         .buttonStyle(.plain)
                     }
@@ -612,10 +612,10 @@ struct OnboardingView: View {
                         } label: {
                             Text(freq.rawValue)
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(selected ? Color.black : Theme.textSecondary)
+                                .foregroundStyle(selected ? Theme.onAccent : Theme.textSecondary)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 11)
-                                .background(Capsule().fill(selected ? Theme.mint : Color.white.opacity(0.07)))
+                                .background(Capsule().fill(selected ? Theme.mint : Theme.subtleFill))
                         }
                         .buttonStyle(.plain)
                     }
@@ -636,10 +636,10 @@ struct OnboardingView: View {
                             } label: {
                                 Text(diet.rawValue)
                                     .font(.caption.weight(.semibold))
-                                    .foregroundStyle(selected ? Color.black : Theme.textSecondary)
+                                    .foregroundStyle(selected ? Theme.onAccent : Theme.textSecondary)
                                     .padding(.horizontal, 14)
                                     .padding(.vertical, 9)
-                                    .background(Capsule().fill(selected ? Theme.mint : Color.white.opacity(0.07)))
+                                    .background(Capsule().fill(selected ? Theme.mint : Theme.subtleFill))
                             }
                             .buttonStyle(.plain)
                         }
@@ -705,7 +705,7 @@ struct OnboardingView: View {
                     }
                 }
 
-                Divider().overlay(Color.white.opacity(0.08))
+                Divider().overlay(Theme.subtleFill)
 
                 Text("TRAINING PHASES")
                     .font(.caption2.weight(.semibold))
@@ -716,10 +716,10 @@ struct OnboardingView: View {
                         let current = ph == program.phase
                         Text(ph.rawValue)
                             .font(.caption2.weight(.bold))
-                            .foregroundStyle(current ? Color.black : Theme.textSecondary)
+                            .foregroundStyle(current ? Theme.onAccent : Theme.textSecondary)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 7)
-                            .background(Capsule().fill(current ? Theme.mint : Color.white.opacity(0.06)))
+                            .background(Capsule().fill(current ? Theme.mint : Theme.subtleFill))
                     }
                 }
                 Text(program.progressionStrategy)
@@ -754,7 +754,7 @@ struct OnboardingView: View {
                         IntensityBars(intensity: intensity)
                     }
                     .padding(12)
-                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.04)))
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.subtleFill))
                 }
             }
             .padding(16)
@@ -774,14 +774,14 @@ struct OnboardingView: View {
                         .onSubmit { applyConversationalRefinement() }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 10)
-                        .background(Capsule().fill(Color.white.opacity(0.06)))
+                        .background(Capsule().fill(Theme.subtleFill))
 
                     Button {
                         applyConversationalRefinement()
                     } label: {
                         Image(systemName: "paperplane.fill")
                             .font(.subheadline.weight(.bold))
-                            .foregroundStyle(Color.black)
+                            .foregroundStyle(Theme.onAccent)
                             .frame(width: 38, height: 38)
                             .background(Circle().fill(Theme.mint))
                     }
@@ -823,7 +823,7 @@ struct OnboardingView: View {
             } label: {
                 Text(step < totalSteps - 1 ? "Continue" : (isRevising ? "Save Updated Program" : "Accept & Start Program"))
                     .font(.headline)
-                    .foregroundStyle(Color.black)
+                    .foregroundStyle(Theme.onAccent)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 16)
                     .background(Capsule().fill(Theme.mint))
@@ -907,10 +907,10 @@ struct OnboardingView: View {
         Button(action: action) {
             Text(title)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(selected ? Color.black : Theme.textSecondary)
+                .foregroundStyle(selected ? Theme.onAccent : Theme.textSecondary)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 11)
-                .background(Capsule().fill(selected ? Theme.mint : Color.white.opacity(0.07)))
+                .background(Capsule().fill(selected ? Theme.mint : Theme.subtleFill))
         }
         .buttonStyle(.plain)
     }

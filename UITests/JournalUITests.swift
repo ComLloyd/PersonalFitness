@@ -55,7 +55,7 @@ final class JournalUITests: XCTestCase {
             profileShot.lifetime = .keepAlways
             add(profileShot)
 
-            // Switch to Light theme briefly to verify & capture Light Mode Today screen!
+            // Switch to Light theme briefly to verify & capture Light Mode across all 5 tabs!
             let lightBtn = app.buttons["Light"].firstMatch
             let closeBtn = app.buttons["Close settings"].firstMatch
             if lightBtn.waitForExistence(timeout: 2) {
@@ -64,10 +64,19 @@ final class JournalUITests: XCTestCase {
                 if closeBtn.waitForExistence(timeout: 2) {
                     closeBtn.tap()
                     usleep(400_000)
-                    let todayLightShot = XCTAttachment(screenshot: app.screenshot())
-                    todayLightShot.name = "TodayLight-simulator"
-                    todayLightShot.lifetime = .keepAlways
-                    add(todayLightShot)
+                    for title in ["Today", "Body", "Plan", "Nutrient", "Activity"] {
+                        let tab = app.buttons[title].firstMatch
+                        if tab.waitForExistence(timeout: 3) {
+                            tab.tap()
+                            usleep(350_000)
+                            let shot = XCTAttachment(screenshot: app.screenshot())
+                            shot.name = title + "Light-simulator"
+                            shot.lifetime = .keepAlways
+                            add(shot)
+                        }
+                    }
+                    app.buttons["Today"].firstMatch.tap()
+                    usleep(250_000)
                     if profileBtn.waitForExistence(timeout: 3) {
                         profileBtn.tap()
                         usleep(300_000)
@@ -146,8 +155,13 @@ final class JournalUITests: XCTestCase {
             app.buttons["Cancel"].firstMatch.tap()
         }
 
-        // 4. Test Plan -> Chat offline coach + View Plan
+        // 4. Test Plan -> Coach offline chat + Schedule
         app.buttons["Plan"].firstMatch.tap()
+        let coachSeg = app.buttons["Coach"].firstMatch
+        if coachSeg.waitForExistence(timeout: 4) {
+            coachSeg.tap()
+            usleep(300_000)
+        }
         let prompt = app.buttons["Today's workout"].firstMatch
         XCTAssertTrue(prompt.waitForExistence(timeout: 5))
         prompt.tap()
@@ -156,7 +170,7 @@ final class JournalUITests: XCTestCase {
         ).firstMatch
         XCTAssertTrue(replySource.waitForExistence(timeout: 15))
 
-        app.buttons["View Plan"].firstMatch.tap()
+        app.buttons["Schedule"].firstMatch.tap()
         usleep(350_000)
         let planShot = XCTAttachment(screenshot: app.screenshot())
         planShot.name = "ViewPlan-simulator"

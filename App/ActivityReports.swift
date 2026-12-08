@@ -34,7 +34,7 @@ struct ActivityReports: View {
                                 Image(systemName: "arrow.right")
                                     .font(.caption.weight(.bold))
                             }
-                            .foregroundStyle(Color.black)
+                            .foregroundStyle(Theme.onAccent)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 11)
                             .background(Capsule().fill(Theme.mint))
@@ -84,14 +84,14 @@ struct ActivityReports: View {
                         .foregroundStyle(Theme.textSecondary)
 
                     comparisonRow("Active time", ActivityUnits.time(total.seconds), ActivityUnits.time(previous.seconds))
-                    Divider().overlay(Color.white.opacity(0.06))
+                    Divider().overlay(Theme.subtleFill)
                     comparisonRow("Weight × reps", ActivityUnits.weight(total.volumeKG, metric: metric), ActivityUnits.weight(previous.volumeKG, metric: metric))
-                    Divider().overlay(Color.white.opacity(0.06))
+                    Divider().overlay(Theme.subtleFill)
                     comparisonRow("Distance logged", ActivityUnits.distance(total.meters, metric: metric), ActivityUnits.distance(previous.meters, metric: metric))
-                    Divider().overlay(Color.white.opacity(0.06))
+                    Divider().overlay(Theme.subtleFill)
                     comparisonRow("Confirmed sets", "\(total.sets)", "\(previous.sets)")
                     if let effort = total.effort {
-                        Divider().overlay(Color.white.opacity(0.06))
+                        Divider().overlay(Theme.subtleFill)
                         HStack {
                             Text("Rated effort").font(.subheadline).foregroundStyle(Theme.textSecondary)
                             Spacer()
@@ -145,10 +145,10 @@ struct ActivityReports: View {
                                 } label: {
                                     Text(kind.rawValue)
                                         .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(endurance == kind ? Color.black : Theme.textSecondary)
+                                        .foregroundStyle(endurance == kind ? Theme.onAccent : Theme.textSecondary)
                                         .padding(.horizontal, 10)
                                         .padding(.vertical, 5)
-                                        .background(Capsule().fill(endurance == kind ? Theme.mint : Color.white.opacity(0.06)))
+                                        .background(Capsule().fill(endurance == kind ? Theme.mint : Theme.subtleFill))
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -258,7 +258,7 @@ struct ActivityReports: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.05)))
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.subtleFill))
     }
 
     private func comparisonRow(_ title: String, _ now: String, _ before: String) -> some View {
@@ -436,7 +436,7 @@ struct ActivityWrappedView: View {
                 } label: {
                     Text(page == slides.count - 1 ? "Replay" : "Next highlight")
                         .font(.headline)
-                        .foregroundStyle(Color.black)
+                        .foregroundStyle(Theme.onAccent)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
                         .background(Capsule().fill(Theme.mint))

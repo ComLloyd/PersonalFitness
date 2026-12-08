@@ -61,7 +61,7 @@ struct JournalRoot: View {
     @EnvironmentObject var account: AccountService
     @Environment(\.scenePhase) private var scenePhase
     @State private var tab = JournalTab.today
-    @State private var planSection = PlanSegment.chat
+    @State private var planSection = PlanSegment.viewPlan
     @State private var showingProfile = false
     @State private var showingLiveWorkout = false
     @State private var showingFreshStart = false
@@ -131,7 +131,6 @@ struct JournalRoot: View {
             NavigationStack {
                 ProfileView(onClose: { showingProfile = false })
             }
-            .preferredColorScheme(.dark)
             .tint(Theme.mint)
         }
         .fullScreenCover(isPresented: $showingLiveWorkout) {
@@ -139,10 +138,9 @@ struct JournalRoot: View {
                 if let active = store.data.training.active {
                     TrainingLiveView(workout: active, onClose: { showingLiveWorkout = false })
                 } else {
-                    Color.black.onAppear { showingLiveWorkout = false }
+                    Theme.bg.ignoresSafeArea().onAppear { showingLiveWorkout = false }
                 }
             }
-            .preferredColorScheme(.dark)
             .tint(Theme.mint)
         }
         .alert("Journal needs attention", isPresented: Binding(get: { store.issue != nil && store.available }, set: { if !$0 { store.issue = nil } })) {

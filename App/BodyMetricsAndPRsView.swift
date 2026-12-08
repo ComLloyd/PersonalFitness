@@ -118,7 +118,7 @@ struct BodyMetricsAndPRsView: View {
                 } label: {
                     Text("+ Log")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(Color.black)
+                        .foregroundStyle(Theme.onAccent)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7)
                         .background(Capsule().fill(Theme.mint))
@@ -195,7 +195,7 @@ struct BodyMetricsAndPRsView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(8)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.04)))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.subtleFill))
     }
 
     // MARK: - Weekly Hypertrophy Muscle Volume (7 Days)
@@ -241,7 +241,7 @@ struct BodyMetricsAndPRsView: View {
                     }
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
-                            Capsule().fill(Color.white.opacity(0.08))
+                            Capsule().fill(Theme.subtleFill)
                             Capsule()
                                 .fill(sets >= g.target ? Theme.mint : Theme.mint.opacity(0.65))
                                 .frame(width: max(sets > 0 ? 6 : 0, geo.size.width * fraction))
@@ -338,7 +338,7 @@ struct BodyMetricsAndPRsView: View {
                         HStack {
                             ZStack {
                                 Circle()
-                                    .stroke(Color.white.opacity(0.10), lineWidth: 3)
+                                    .stroke(Theme.border, lineWidth: 3)
                                     .frame(width: 34, height: 34)
                                 Circle()
                                     .trim(from: 0, to: m.progress)

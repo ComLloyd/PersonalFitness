@@ -46,13 +46,14 @@ public struct NutritionView: View {
 
         ZStack(alignment: .top) {
             Theme.bg.ignoresSafeArea()
+            AtmosphericHeaderBackdrop(height: 155, opacity: 0.55)
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 18) {
-                    // Compact Header + Date Navigation + Subtle Preferences Link
+                    // Editorial Header + Date Navigation + Options
                     HStack(alignment: .center) {
                         Text("Nutrient")
-                            .font(.system(size: 32, weight: .bold))
+                            .font(.system(size: 36, weight: .bold, design: .serif))
                             .foregroundStyle(Theme.textPrimary)
 
                         Spacer()
@@ -65,15 +66,15 @@ public struct NutritionView: View {
                                     .font(.caption.weight(.bold))
                                     .foregroundStyle(Theme.mint)
                                     .frame(width: 28, height: 28)
-                                    .background(Circle().fill(Color.white.opacity(0.06)))
+                                    .background(Circle().fill(Theme.surface.opacity(0.86)).overlay(Circle().strokeBorder(Theme.border, lineWidth: 1)))
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Previous day")
 
                             Text(calendar.isDateInToday(date) ? "Today" : date.formatted(.dateTime.month(.abbreviated).day()))
-                                .font(.caption.weight(.semibold))
+                                .font(.system(size: 13, weight: .semibold, design: .serif))
                                 .foregroundStyle(Theme.textPrimary)
-                                .frame(minWidth: 52)
+                                .frame(minWidth: 50)
 
                             Button {
                                 if let next = calendar.date(byAdding: .day, value: 1, to: date), next <= Date() { date = next }
@@ -82,7 +83,7 @@ public struct NutritionView: View {
                                     .font(.caption.weight(.bold))
                                     .foregroundStyle(calendar.isDateInToday(date) ? Theme.textTertiary : Theme.mint)
                                     .frame(width: 28, height: 28)
-                                    .background(Circle().fill(Color.white.opacity(0.06)))
+                                    .background(Circle().fill(Theme.surface.opacity(0.86)).overlay(Circle().strokeBorder(Theme.border, lineWidth: 1)))
                             }
                             .buttonStyle(.plain)
                             .disabled(calendar.isDateInToday(date))
@@ -110,11 +111,7 @@ public struct NutritionView: View {
                             Button("Food library & recipes", systemImage: "books.vertical") { showLibrary = true }
                             Button("Dietary preferences", systemImage: "slider.horizontal.3") { showPreferences = true }
                         } label: {
-                            Image(systemName: "ellipsis")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(Theme.textSecondary)
-                                .frame(width: 32, height: 32)
-                                .background(Circle().fill(Color.white.opacity(0.06)))
+                            EditorialIconButton(symbol: "ellipsis", size: 34)
                         }
                         .accessibilityLabel("Nutrition options")
                     }
@@ -160,7 +157,7 @@ public struct NutritionView: View {
                         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.mintTint))
                     }
 
-                    // Primary Log Food Button + Smaller Barcode Scanner Button to its right
+                    // Primary Log Food + Quick Calories + Barcode Scanner
                     HStack(spacing: 10) {
                         Button {
                             loggerPresentation = FoodLoggerRequest(meal: .suggested(at: logTime), autoScan: false)
@@ -171,21 +168,34 @@ public struct NutritionView: View {
                                 Text("Log Food")
                                     .font(.headline)
                             }
-                            .foregroundStyle(Color.black)
+                            .foregroundStyle(Theme.onAccent)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 52)
-                            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.mint))
+                            .frame(height: 50)
+                            .background(Capsule().fill(Theme.accentGradient))
+                            .shadow(color: Theme.mint.opacity(0.24), radius: 10, y: 4)
                         }
                         .buttonStyle(.plain)
+
+                        Button {
+                            showQuickAdd = true
+                        } label: {
+                            Image(systemName: "bolt.fill")
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundStyle(Theme.mint)
+                                .frame(width: 50, height: 50)
+                                .background(Circle().fill(Theme.surface.opacity(0.88)).overlay(Circle().strokeBorder(Theme.border, lineWidth: 1)))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Quick add calories and macros")
 
                         Button {
                             loggerPresentation = FoodLoggerRequest(meal: .suggested(at: logTime), autoScan: true)
                         } label: {
                             Image(systemName: "barcode.viewfinder")
-                                .font(.system(size: 20, weight: .semibold))
+                                .font(.system(size: 19, weight: .semibold))
                                 .foregroundStyle(Theme.mint)
-                                .frame(width: 56, height: 52)
-                                .glassCard(cornerRadius: 16)
+                                .frame(width: 50, height: 50)
+                                .background(Circle().fill(Theme.surface.opacity(0.88)).overlay(Circle().strokeBorder(Theme.border, lineWidth: 1)))
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Scan barcode")
@@ -293,52 +303,50 @@ public struct NutritionView: View {
         }()
 
         return VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .lastTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(targetLabel.uppercased())
-                        .font(.caption2.weight(.semibold))
-                        .tracking(0.9)
-                        .foregroundStyle(Theme.mint)
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+            HStack(alignment: .center, spacing: 18) {
+                // Smooth Editorial Calorie Ring
+                ZStack {
+                    Circle()
+                        .stroke(Theme.subtleFill, lineWidth: 8)
+                    Circle()
+                        .trim(from: 0, to: calProgress)
+                        .stroke(Theme.accentGradient, style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .animation(.easeOut(duration: 0.35), value: calProgress)
+                    VStack(spacing: 1) {
                         Text(kcalText)
-                            .font(.system(size: 42, weight: .bold, design: .rounded))
-                            .monospacedDigit()
+                            .font(.system(size: 22, weight: .bold, design: .serif).monospacedDigit())
                             .foregroundStyle(Theme.textPrimary)
-                        Text("/ \(targetCalories.formatted()) kcal")
-                            .font(.subheadline.weight(.semibold).monospacedDigit())
+                        Text("kcal")
+                            .font(.caption2.weight(.medium))
                             .foregroundStyle(Theme.textSecondary)
                     }
                 }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text("\(remainingKcal.formatted()) left")
-                        .font(.caption.weight(.bold).monospacedDigit())
-                        .foregroundStyle(Theme.mint)
-                    if summary.foodCount > 0 {
-                        Text("\(summary.foodCount) \(summary.foodCount == 1 ? "item" : "items")")
-                            .font(.caption2)
+                .frame(width: 92, height: 92)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    EditorialSectionKicker(title: targetLabel)
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text("\(remainingKcal.formatted())")
+                            .font(.system(size: 28, weight: .bold, design: .serif).monospacedDigit())
+                            .foregroundStyle(Theme.textPrimary)
+                        Text("left")
+                            .font(.subheadline)
                             .foregroundStyle(Theme.textSecondary)
                     }
+                    Text("Goal \(targetCalories.formatted()) kcal · \(summary.foodCount) \(summary.foodCount == 1 ? "item" : "items")")
+                        .font(.caption)
+                        .foregroundStyle(Theme.textSecondary)
                 }
+                Spacer(minLength: 0)
             }
 
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.08))
-                    Capsule()
-                        .fill(Theme.mint)
-                        .frame(width: max(loggedKcal > 0 ? 6 : 0, geo.size.width * calProgress))
-                        .animation(.easeOut(duration: 0.25), value: calProgress)
-                }
-            }
-            .frame(height: 6)
+            EditorialHairline()
 
-            Divider().overlay(Color.white.opacity(0.08))
-
-            HStack(spacing: 12) {
+            HStack(spacing: 14) {
                 macroStat(label: "Protein", value: summary.nutrients.proteinGrams, target: targetProtein, accent: Theme.mint)
-                macroStat(label: "Carbs", value: summary.nutrients.carbohydrateGrams, target: baseTargets.carbsGrams, accent: Color(red: 0.44, green: 0.78, blue: 0.96))
-                macroStat(label: "Fat", value: summary.nutrients.fatGrams, target: baseTargets.fatGrams, accent: Color(red: 0.94, green: 0.75, blue: 0.36))
+                macroStat(label: "Carbs", value: summary.nutrients.carbohydrateGrams, target: baseTargets.carbsGrams, accent: Color(red: 0.44, green: 0.72, blue: 0.88))
+                macroStat(label: "Fat", value: summary.nutrients.fatGrams, target: baseTargets.fatGrams, accent: Color(red: 0.90, green: 0.68, blue: 0.34))
             }
         }
         .padding(18)
@@ -365,7 +373,7 @@ public struct NutritionView: View {
             }
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.08))
+                    Capsule().fill(Theme.subtleFill)
                     Capsule()
                         .fill(accent)
                         .frame(width: max(current > 0 ? 4 : 0, geo.size.width * fraction))
@@ -408,7 +416,7 @@ public struct NutritionView: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Theme.textSecondary)
                         .frame(width: 30, height: 30)
-                        .background(Circle().fill(Color.white.opacity(0.06)))
+                        .background(Circle().fill(Theme.subtleFill))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Undo last water entry")
@@ -490,7 +498,7 @@ public struct NutritionView: View {
             .padding(.vertical, 14)
 
             if isExpanded && !items.isEmpty {
-                Divider().overlay(Color.white.opacity(0.06)).padding(.horizontal, 16)
+                Divider().overlay(Theme.subtleFill).padding(.horizontal, 16)
                 VStack(spacing: 0) {
                     ForEach(items) { entry in
                         HStack(spacing: 10) {
@@ -527,7 +535,7 @@ public struct NutritionView: View {
                         .padding(.vertical, 10)
 
                         if entry.id != items.last?.id {
-                            Divider().overlay(Color.white.opacity(0.05)).padding(.horizontal, 16)
+                            Divider().overlay(Theme.subtleFill).padding(.horizontal, 16)
                         }
                     }
 

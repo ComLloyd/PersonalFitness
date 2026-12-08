@@ -103,7 +103,7 @@ struct WeeklyReportView: View {
                         HStack(spacing: 14) {
                             ZStack {
                                 Circle()
-                                    .stroke(Color.white.opacity(0.09), lineWidth: 5)
+                                    .stroke(Theme.subtleFill, lineWidth: 5)
                                     .frame(width: 52, height: 52)
                                 Circle()
                                     .trim(from: 0, to: ch.progress)

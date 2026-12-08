@@ -343,6 +343,21 @@ struct TrainingLiveView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Audio coaching settings")
 
+                if workout.completedCount > 0 {
+                    Button {
+                        showEndEarlyConfirm = true
+                    } label: {
+                        Text("Finish")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(Theme.onAccent)
+                            .padding(.horizontal, 13)
+                            .frame(height: 36)
+                            .background(Capsule().fill(Theme.accentGradient))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Finish workout")
+                }
+
                 Menu {
                     Button("Exercise queue (\(workout.items.count))", systemImage: "list.number") { showExerciseQueue = true }
                     if let item = currentItem, !swaps.isEmpty, !workout.sets.contains(where: { $0.exerciseID == item.exerciseID }) {

@@ -104,10 +104,10 @@ struct NutritionFoodPicker: View {
                             } label: {
                                 Text(tab.rawValue)
                                     .font(.caption.weight(.semibold))
-                                    .foregroundStyle(selected ? Color.black : Theme.textSecondary)
+                                    .foregroundStyle(selected ? Theme.onAccent : Theme.textSecondary)
                                     .padding(.horizontal, 13)
                                     .padding(.vertical, 7)
-                                    .background(Capsule().fill(selected ? Theme.mint : Color.white.opacity(0.06)))
+                                    .background(Capsule().fill(selected ? Theme.mint : Theme.subtleFill))
                             }
                             .buttonStyle(.plain)
                         }

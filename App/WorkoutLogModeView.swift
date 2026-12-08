@@ -93,7 +93,7 @@ struct WorkoutLogModeView: View {
                                 fireLightHaptic()
                             }
                             .font(.caption.weight(.bold))
-                            .foregroundStyle(Color.black)
+                            .foregroundStyle(Theme.onAccent)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 7)
                             .background(Capsule().fill(Theme.mint))
@@ -153,7 +153,7 @@ struct WorkoutLogModeView: View {
                         Button(action: onFinish) {
                             Text("Finish Workout (\(workout.completedCount) sets)")
                                 .font(.headline.weight(.bold))
-                                .foregroundStyle(Color.black)
+                                .foregroundStyle(Theme.onAccent)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 15)
                                 .background(Capsule().fill(Theme.mint))
@@ -554,7 +554,7 @@ struct WorkoutLogModeView: View {
                     .font(.caption.weight(.bold))
                     .foregroundStyle(Theme.textSecondary)
                     .frame(width: 30, height: 30)
-                    .background(Circle().fill(Color.white.opacity(0.06)))
+                    .background(Circle().fill(Theme.subtleFill))
             }
         }
     }
@@ -679,7 +679,7 @@ struct WorkoutLogModeView: View {
         .padding(.horizontal, 6)
         .background(
             RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .fill(isDone ? Theme.mint.opacity(0.11) : Color.white.opacity(0.03))
+                .fill(isDone ? Theme.mint.opacity(0.11) : Theme.subtleFill)
         )
     }
 
@@ -711,7 +711,7 @@ struct WorkoutLogModeView: View {
                     .frame(width: 28, height: 26)
                 Text(isPR ? "PR" : badgeLabel)
                     .font(.system(size: isPR ? 9.5 : 12, weight: .bold).monospacedDigit())
-                    .foregroundStyle(isPR ? Color.black : badgeColor)
+                    .foregroundStyle(isPR ? Theme.onAccent : badgeColor)
             }
             .background(isPR ? RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Theme.mint) : nil)
         }
@@ -765,7 +765,7 @@ struct WorkoutLogModeView: View {
                 .padding(.vertical, 6)
                 .background(
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(isDone ? Color.clear : Color.white.opacity(0.06))
+                        .fill(isDone ? Color.clear : Theme.subtleFill)
                 )
         }
         .buttonStyle(.plain)
@@ -783,7 +783,7 @@ struct WorkoutLogModeView: View {
                 .padding(.vertical, 6)
                 .background(
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(isDone ? Color.clear : Color.white.opacity(0.06))
+                        .fill(isDone ? Color.clear : Theme.subtleFill)
                 )
         }
         .buttonStyle(.plain)
@@ -796,7 +796,7 @@ struct WorkoutLogModeView: View {
         return HStack(spacing: 10) {
             ZStack {
                 Circle()
-                    .stroke(Color.white.opacity(0.12), lineWidth: 3.5)
+                    .stroke(Theme.border, lineWidth: 3.5)
                     .frame(width: 36, height: 36)
                 Circle()
                     .trim(from: 0, to: progress)
@@ -832,7 +832,7 @@ struct WorkoutLogModeView: View {
                     .foregroundStyle(Theme.textSecondary)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 8)
-                    .background(Capsule().fill(Color.white.opacity(0.08)))
+                    .background(Capsule().fill(Theme.subtleFill))
             }
             .buttonStyle(.plain)
 
@@ -845,7 +845,7 @@ struct WorkoutLogModeView: View {
                     .foregroundStyle(Theme.textPrimary)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 8)
-                    .background(Capsule().fill(Color.white.opacity(0.10)))
+                    .background(Capsule().fill(Theme.border))
             }
             .buttonStyle(.plain)
 
@@ -855,7 +855,7 @@ struct WorkoutLogModeView: View {
             } label: {
                 Text("Skip")
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(Color.black)
+                    .foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
                     .background(Capsule().fill(Theme.mint))
@@ -868,7 +868,7 @@ struct WorkoutLogModeView: View {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .fill(Color(red: 0.06, green: 0.09, blue: 0.08).opacity(0.96))
                 .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.mint.opacity(0.45), lineWidth: 1))
-                .shadow(color: Color.black.opacity(0.6), radius: 16, y: 8)
+                .shadow(color: Theme.onAccent.opacity(0.6), radius: 16, y: 8)
         )
     }
 
@@ -1042,7 +1042,7 @@ struct QuickNumericKeypadSheet: View {
                 .foregroundStyle(isPositive ? Theme.mint : Theme.textSecondary)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                .background(Capsule().fill(isPositive ? Theme.mintTint : Color.white.opacity(0.07)))
+                .background(Capsule().fill(isPositive ? Theme.mintTint : Theme.subtleFill))
         }
         .buttonStyle(.plain)
     }
@@ -1053,7 +1053,7 @@ struct QuickNumericKeypadSheet: View {
         } label: {
             Text("Apply \(formatNumber(parsedValue)) \(unit)")
                 .font(.headline.weight(.bold))
-                .foregroundStyle(Color.black)
+                .foregroundStyle(Theme.onAccent)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
                 .background(Capsule().fill(Theme.mint))
@@ -1126,7 +1126,7 @@ private struct QuickExerciseDemoSheet: View {
                             HStack(alignment: .top, spacing: 10) {
                                 Text("\(i + 1)")
                                     .font(.caption.weight(.bold))
-                                    .foregroundStyle(Color.black)
+                                    .foregroundStyle(Theme.onAccent)
                                     .frame(width: 22, height: 22)
                                     .background(Circle().fill(Theme.mint))
                                 Text("\(step).")

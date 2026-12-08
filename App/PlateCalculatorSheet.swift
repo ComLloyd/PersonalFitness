@@ -52,10 +52,10 @@ struct PlateCalculatorSheet: View {
                             } label: {
                                 Text("\(delta > 0 ? "+" : "")\(delta.formatted(.number.precision(.fractionLength(0...1))))")
                                     .font(.caption.weight(.bold).monospacedDigit())
-                                    .foregroundStyle(delta > 0 ? Color.black : Theme.textPrimary)
+                                    .foregroundStyle(delta > 0 ? Theme.onAccent : Theme.textPrimary)
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 10)
-                                    .background(Capsule().fill(delta > 0 ? Theme.mint : Color.white.opacity(0.08)))
+                                    .background(Capsule().fill(delta > 0 ? Theme.mint : Theme.subtleFill))
                             }
                             .buttonStyle(.plain)
                         }
@@ -83,7 +83,7 @@ struct PlateCalculatorSheet: View {
                                         .overlay(
                                             Text(plate.formatted(.number.precision(.fractionLength(0...1))))
                                                 .font(.system(size: 9, weight: .bold))
-                                                .foregroundStyle(Color.black)
+                                                .foregroundStyle(Theme.onAccent)
                                                 .rotationEffect(.degrees(-90))
                                                 .fixedSize()
                                         )
@@ -123,10 +123,10 @@ struct PlateCalculatorSheet: View {
                                 Button { targetWeight = w } label: {
                                     Text("\(Int(w)) \(unit)")
                                         .font(.subheadline.weight(.semibold).monospacedDigit())
-                                        .foregroundStyle(abs(targetWeight - w) < 0.1 ? Color.black : Theme.textPrimary)
+                                        .foregroundStyle(abs(targetWeight - w) < 0.1 ? Theme.onAccent : Theme.textPrimary)
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 10)
-                                        .background(RoundedRectangle(cornerRadius: 12).fill(abs(targetWeight - w) < 0.1 ? Theme.mint : Color.white.opacity(0.06)))
+                                        .background(RoundedRectangle(cornerRadius: 12).fill(abs(targetWeight - w) < 0.1 ? Theme.mint : Theme.subtleFill))
                                 }
                                 .buttonStyle(.plain)
                             }

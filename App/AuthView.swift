@@ -104,7 +104,7 @@ struct AuthView: View {
                                 Text(mode == .signIn ? "Sign In" : "Create Account")
                                     .font(.headline.weight(.bold))
                             }
-                            .foregroundStyle(Color.black)
+                            .foregroundStyle(Theme.onAccent)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 15)
                             .background(Capsule().fill(account.isConfigured ? Theme.mint : Theme.mint.opacity(0.35)))
@@ -182,7 +182,7 @@ struct AuthView: View {
             } label: {
                 Text("Connect Free Supabase Project")
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(Color.black)
+                    .foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
                     .background(Capsule().fill(Theme.mint))
@@ -317,7 +317,7 @@ struct SupabaseConfigSheet: View {
                     } label: {
                         Text("Save Connection")
                             .font(.headline.weight(.bold))
-                            .foregroundStyle(Color.black)
+                            .foregroundStyle(Theme.onAccent)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 14)
                             .background(Capsule().fill(Theme.mint))
@@ -384,7 +384,7 @@ struct PasswordResetSheet: View {
                 } label: {
                     Text("Send Reset Link")
                         .font(.headline.weight(.bold))
-                        .foregroundStyle(Color.black)
+                        .foregroundStyle(Theme.onAccent)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
                         .background(Capsule().fill(Theme.mint))
@@ -480,7 +480,7 @@ struct FreshStartResetSheet: View {
                     } label: {
                         Text("Start Fresh")
                             .font(.headline.weight(.bold))
-                            .foregroundStyle(Color.black)
+                            .foregroundStyle(Theme.onAccent)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 15)
                             .background(Capsule().fill(Theme.mint))

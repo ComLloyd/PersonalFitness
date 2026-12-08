@@ -423,3 +423,40 @@ enum WorkoutVisuals {
         return "WorkoutStrength"
     }
 }
+
+/// Editorial uppercase tracked section label used consistently across all 5 tabs.
+struct EditorialSectionKicker: View {
+    let title: String
+    var body: some View {
+        Text(title.uppercased())
+            .font(.system(size: 11, weight: .semibold))
+            .tracking(2.2)
+            .foregroundStyle(Theme.mint)
+    }
+}
+
+/// Subtle warm hairline divider that replaces heavy nested card borders.
+struct EditorialHairline: View {
+    var body: some View {
+        Rectangle()
+            .fill(Theme.borderSubtle)
+            .frame(height: 0.7)
+    }
+}
+
+/// Adaptive circular icon button used in top bars across all tabs.
+struct EditorialIconButton: View {
+    let symbol: String
+    var size: CGFloat = 38
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.41, weight: .semibold))
+            .foregroundStyle(Theme.mint)
+            .frame(width: size, height: size)
+            .background(
+                Circle()
+                    .fill(Theme.surface.opacity(0.86))
+                    .overlay(Circle().strokeBorder(Theme.border, lineWidth: 1))
+            )
+    }
+}
