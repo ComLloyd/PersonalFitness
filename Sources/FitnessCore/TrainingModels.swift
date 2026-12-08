@@ -16,9 +16,29 @@ public enum TrainingMovement: String, CaseIterable, Codable {
 }
 
 public enum TrainingGear: String, CaseIterable, Codable, Sendable {
-    case chair = "Stable chair", bench = "Workout bench", dumbbells = "Dumbbells"
-    case kettlebell = "Kettlebell", barbell = "Barbell", rack = "Barbell rack", band = "Resistance band"
-    case cable = "Cable machine", pullupBar = "Pull-up bar", bike = "Bicycle", step = "Stable step"
+    case barbell = "Barbell", bench = "Workout bench", dumbbells = "Dumbbells"
+    case treadmill = "Treadmill", rower = "Rowing machine"
+    case rack = "Barbell rack", pullupBar = "Pull-up bar", kettlebell = "Kettlebell"
+    case band = "Resistance band", cable = "Cable machine", bike = "Bicycle"
+    case chair = "Stable chair", step = "Stable step"
+
+    public var symbol: String {
+        switch self {
+        case .barbell: return "dumbbell.fill"
+        case .bench: return "bed.double.fill"
+        case .dumbbells: return "dumbbell"
+        case .treadmill: return "figure.run"
+        case .rower: return "figure.rower"
+        case .rack: return "square.grid.2x2"
+        case .pullupBar: return "figure.climbing"
+        case .kettlebell: return "scalemass.fill"
+        case .band: return "wave.3.right"
+        case .cable: return "arrow.up.and.down"
+        case .bike: return "bicycle"
+        case .chair: return "chair.fill"
+        case .step: return "stairs"
+        }
+    }
 }
 
 public enum TrainingExperience: String, CaseIterable, Codable, Sendable {

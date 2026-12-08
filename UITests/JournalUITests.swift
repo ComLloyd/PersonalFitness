@@ -150,6 +150,17 @@ final class JournalUITests: XCTestCase {
             logShot.lifetime = .keepAlways
             add(logShot)
 
+            // Tap into Guided mode briefly to capture the new human athlete Exercise Demo!
+            let guidedBtn = app.buttons["Guided"].firstMatch
+            if guidedBtn.waitForExistence(timeout: 3) {
+                guidedBtn.tap()
+                usleep(500_000)
+                let demoShot = XCTAttachment(screenshot: app.screenshot())
+                demoShot.name = "ExerciseDemo-simulator"
+                demoShot.lifetime = .keepAlways
+                add(demoShot)
+            }
+
             let minimize = app.buttons["Minimize workout"].firstMatch
             if minimize.waitForExistence(timeout: 3) {
                 minimize.tap()

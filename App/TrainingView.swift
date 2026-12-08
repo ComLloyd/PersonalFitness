@@ -10,6 +10,7 @@ struct TrainingView: View {
     @State private var selectedDate: Date = Calendar.current.startOfDay(for: Date())
     @State private var selectedPreset: LiveIntensityPreset = .normal
     @State private var manual = false
+    @State private var showEquipmentPicker = false
     @State private var pendingStartDay: TrainingPlanDay? = nil
     @State private var pendingAdaptiveFocus: AdaptiveFocus? = nil
     @State private var pendingRoutine: SavedRoutine? = nil
@@ -264,6 +265,10 @@ struct TrainingView: View {
             }
             .tint(Theme.mint)
         }
+        .sheet(isPresented: $showEquipmentPicker) {
+            EquipmentPickerSheet()
+                .tint(Theme.mint)
+        }
         .confirmationDialog("Replace your current active workout?", isPresented: $confirmReplaceActive, titleVisibility: .visible) {
             Button("Discard previous & start new", role: .destructive) {
                 if let day = pendingStartDay {
@@ -351,8 +356,11 @@ struct TrainingView: View {
                     .foregroundStyle(Theme.textPrimary)
             }
             Spacer()
-            Button(action: onAskCoach) {
-                Label("Adjust", systemImage: "sparkles")
+            Button {
+                showEquipmentPicker = true
+            } label: {
+                let count = store.data.training.profile.equipment.count
+                Label(count == 0 ? "Equipment" : "Equipment (\(count))", systemImage: "dumbbell.fill")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Theme.mint)
                     .padding(.horizontal, 12)
@@ -1382,6 +1390,121 @@ private struct TrainingManualView: View {
                 .disabled(selected.isEmpty)
             }
             ToolbarItem(placement: .bottomBar) { EditButton() }
+        }
+    }
+}
+
+/// Interactive Equipment Checklist Sheet — lets you select the exact equipment you own
+/// (Barbell, Bench, Dumbbells, Treadmill, Rowing Machine, etc.) and immediately rebuilds your weekly plan.
+struct EquipmentPickerSheet: View {
+    @EnvironmentObject var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let profile = store.data.training.profile
+        let owned = profile.equipment
+
+        NavigationStack {
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 18) {
+                    Text("Select everything you have access to. Your weekly plan and workout suggestions will only use exercises matching your gear.")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.textSecondary)
+
+                    // Quick Location Presets
+                    HStack(spacing: 8) {
+                        ForEach(profile.locations) { loc in
+                            let selected = profile.locationID == loc.id
+                            Button {
+                                store.update { data in
+                                    data.training.profile.locationID = loc.id
+                                    data.training.refreshPlan(now: Date())
+                                }
+                            } label: {
+                                Text(loc.name)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(selected ? Theme.onAccent : Theme.textSecondary)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 9)
+                                    .background(
+                                        Capsule()
+                                            .fill(selected ? Theme.mint : Theme.subtleFill)
+                                            .overlay(Capsule().strokeBorder(selected ? Color.clear : Theme.borderSubtle, lineWidth: 1))
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    EditorialHairline()
+
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                        ForEach(TrainingGear.allCases, id: \.self) { gear in
+                            let isOwned = owned.contains(gear)
+                            Button {
+                                store.update { data in
+                                    let locID = data.training.profile.locationID
+                                    if let idx = data.training.profile.locations.firstIndex(where: { $0.id == locID }) {
+                                        if data.training.profile.locations[idx].equipment.contains(gear) {
+                                            data.training.profile.locations[idx].equipment.remove(gear)
+                                        } else {
+                                            data.training.profile.locations[idx].equipment.insert(gear)
+                                        }
+                                        data.training.refreshPlan(now: Date())
+                                    }
+                                }
+                            } label: {
+                                HStack(spacing: 9) {
+                                    Image(systemName: isOwned ? "checkmark.circle.fill" : gear.symbol)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(isOwned ? Theme.onAccent : Theme.mint)
+                                        .frame(width: 20)
+                                    Text(gear.rawValue)
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(isOwned ? Theme.onAccent : Theme.textPrimary)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.85)
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 12)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                        .fill(isOwned ? Theme.mint : Theme.subtleFill)
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                                .strokeBorder(isOwned ? Color.clear : Theme.borderSubtle, lineWidth: 1)
+                                        )
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    Button {
+                        store.refreshPlan(now: Date())
+                        dismiss()
+                    } label: {
+                        Text("Update My Plan (\(owned.count) selected)")
+                            .font(.headline.weight(.bold))
+                            .foregroundStyle(Theme.onAccent)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .background(Capsule().fill(Theme.accentGradient))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 6)
+                }
+                .padding(20)
+            }
+            .darkScreenBackground()
+            .navigationTitle("My Equipment")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
         }
     }
 }

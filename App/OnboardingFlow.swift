@@ -555,35 +555,81 @@ struct OnboardingView: View {
                 }
             }
 
-            VStack(alignment: .leading, spacing: 10) {
-                Text("PRIMARY EQUIPMENT PROFILE")
+            VStack(alignment: .leading, spacing: 12) {
+                Text("WHAT EQUIPMENT DO YOU HAVE?")
                     .font(.caption2.weight(.semibold))
                     .tracking(0.8)
-                    .foregroundStyle(Theme.textTertiary)
-                ForEach(profile.locations) { loc in
-                    let selected = profile.locationID == loc.id
-                    Button {
-                        store.update { $0.training.profile.locationID = loc.id }
-                    } label: {
-                        HStack(spacing: 12) {
-                            WorkoutIconTile(symbol: loc.equipment.isEmpty ? "figure.walk" : "dumbbell.fill", size: 38)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(loc.name)
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(Theme.textPrimary)
-                                Text(loc.equipment.isEmpty ? "No equipment needed" : loc.equipment.map(\.rawValue).sorted().prefix(4).joined(separator: " · "))
-                                    .font(.caption)
-                                    .foregroundStyle(Theme.textSecondary)
-                                    .lineLimit(1)
-                            }
-                            Spacer()
-                            Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(selected ? Theme.mint : Theme.textTertiary)
+                    .foregroundStyle(Theme.mint)
+
+                // Quick Preset Pills (Home Gym, Full Gym, Bodyweight)
+                HStack(spacing: 8) {
+                    ForEach(profile.locations) { loc in
+                        let selected = profile.locationID == loc.id
+                        Button {
+                            store.update { $0.training.profile.locationID = loc.id }
+                        } label: {
+                            Text(loc.name)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(selected ? Theme.onAccent : Theme.textSecondary)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 9)
+                                .background(
+                                    Capsule()
+                                        .fill(selected ? Theme.mint : Theme.subtleFill)
+                                        .overlay(Capsule().strokeBorder(selected ? Color.clear : Theme.borderSubtle, lineWidth: 1))
+                                )
                         }
-                        .padding(14)
-                        .glassCard(cornerRadius: 18, highlighted: selected)
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
+                }
+
+                // Exact Equipment Checklist (tap everything you own — updates your plan immediately!)
+                let activeEquipment = profile.equipment
+                Text(activeEquipment.isEmpty ? "Bodyweight only — tap any gear you own below:" : "Tap to toggle your exact equipment (\(activeEquipment.count) selected):")
+                    .font(.caption)
+                    .foregroundStyle(Theme.textSecondary)
+
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                    ForEach(TrainingGear.allCases, id: \.self) { gear in
+                        let owned = activeEquipment.contains(gear)
+                        Button {
+                            store.update { data in
+                                let locID = data.training.profile.locationID
+                                if let idx = data.training.profile.locations.firstIndex(where: { $0.id == locID }) {
+                                    if data.training.profile.locations[idx].equipment.contains(gear) {
+                                        data.training.profile.locations[idx].equipment.remove(gear)
+                                    } else {
+                                        data.training.profile.locations[idx].equipment.insert(gear)
+                                    }
+                                    data.training.refreshPlan(now: Date())
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: owned ? "checkmark.circle.fill" : gear.symbol)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(owned ? Theme.onAccent : Theme.mint)
+                                    .frame(width: 18)
+                                Text(gear.rawValue)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(owned ? Theme.onAccent : Theme.textPrimary)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.85)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 10)
+                            .background(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(owned ? Theme.mint : Theme.subtleFill)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                            .strokeBorder(owned ? Color.clear : Theme.borderSubtle, lineWidth: 1)
+                                    )
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
             }
         }
