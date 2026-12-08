@@ -507,7 +507,7 @@ struct TrainingDemo: View {
             hand = pt(shoulder.x + 2, shoulder.y + upperArmL + forearmL - 4)
             elbow = solveIK2Bone(root: shoulder, target: hand, len1: upperArmL, len2: forearmL, bendSign: 1)
             if hasDumbbell { heldProp = .dumbbell(hand) }
-            else if hasBarbell { drawPropAfterArm = { drawBarbell(at: pt(shoulder.x - 2, shoulder.y - 3), plateRadius: 11) } }
+            else if hasBarbell { heldProp = .barbell(pt(shoulder.x - 2, shoulder.y - 3), 11) }
 
         } else if id.contains("dip") || exName.contains("dip") {
             var bar = Path(); bar.move(to: pt(90, 78)); bar.addLine(to: pt(138, 78))
