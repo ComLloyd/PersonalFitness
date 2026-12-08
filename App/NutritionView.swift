@@ -368,7 +368,7 @@ public struct NutritionView: View {
             Button {
                 let added = store.update { $0.nutrition.addWater(milliliters: quickAddML, at: logTime) }
                 if added {
-                    AppSoundEngine.shared.play(.waterLogged, prefs: store.data.preferences.audioCoach)
+                    AppSoundEngine.shared.play(.foodLogged, prefs: store.data.preferences.audioCoach)
                 }
             } label: {
                 Text(quickAddLabel)
@@ -464,7 +464,7 @@ public struct NutritionView: View {
         }
 
         return VStack(alignment: .leading, spacing: 18) {
-            ForEach(nonEmptyMeals) { meal in
+            ForEach(nonEmptyMeals, id: \.self) { meal in
                 let items = entries.filter { $0.meal == meal }
                 let mealKcal = items.compactMap { $0.nutrients.energyKcal }.reduce(0, +)
 
