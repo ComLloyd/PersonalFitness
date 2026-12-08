@@ -584,7 +584,7 @@ struct OnboardingView: View {
                 }
 
                 // Exact Equipment Checklist (tap everything you own — updates your plan immediately!)
-                let activeEquipment = profile.equipment
+                let activeEquipment = profile.gear
                 Text(activeEquipment.isEmpty ? "Bodyweight only — tap any gear you own below:" : "Tap to toggle your exact equipment (\(activeEquipment.count) selected):")
                     .font(.caption)
                     .foregroundStyle(Theme.textSecondary)

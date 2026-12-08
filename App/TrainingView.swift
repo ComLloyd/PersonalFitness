@@ -359,7 +359,7 @@ struct TrainingView: View {
             Button {
                 showEquipmentPicker = true
             } label: {
-                let count = store.data.training.profile.equipment.count
+                let count = store.data.training.profile.gear.count
                 Label(count == 0 ? "Equipment" : "Equipment (\(count))", systemImage: "dumbbell.fill")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Theme.mint)
@@ -1402,7 +1402,7 @@ struct EquipmentPickerSheet: View {
 
     var body: some View {
         let profile = store.data.training.profile
-        let owned = profile.equipment
+        let owned = profile.gear
 
         NavigationStack {
             ScrollView(showsIndicators: false) {
