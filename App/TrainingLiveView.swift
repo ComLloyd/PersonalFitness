@@ -308,27 +308,28 @@ struct TrainingLiveView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Minimize workout")
 
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text(workout.title)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Theme.textSecondary)
-                            .lineLimit(1)
-                        Spacer()
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(workout.title)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.textPrimary)
+                        .lineLimit(1)
+                    HStack(spacing: 6) {
                         Text("\(formatClock(Int(workout.elapsed(at: lastTick)))) · \(workout.completedCount)/\(workout.targetCount)")
-                            .font(.caption.weight(.semibold).monospacedDigit())
+                            .font(.caption2.weight(.semibold).monospacedDigit())
                             .foregroundStyle(Theme.mint)
-                    }
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(Theme.subtleFill)
-                            Capsule()
-                                .fill(Theme.mint)
-                                .frame(width: max(6, geo.size.width * overallProgress))
-                                .animation(.easeOut(duration: 0.25), value: overallProgress)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(Theme.subtleFill)
+                                Capsule()
+                                    .fill(Theme.mint)
+                                    .frame(width: max(6, geo.size.width * overallProgress))
+                                    .animation(.easeOut(duration: 0.25), value: overallProgress)
+                            }
                         }
+                        .frame(height: 4)
                     }
-                    .frame(height: 5)
                 }
 
                 Button {

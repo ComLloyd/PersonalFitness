@@ -553,14 +553,14 @@ private struct NinetyDayHeatmapGrid: View {
                                 let level = maxVal > 0 ? min(1, mode.amount(summary) / maxVal) : 0
                                 let fill: Color = summary.active
                                     ? Theme.mint.opacity(0.25 + 0.72 * level)
-                                    : Color.white.opacity(0.065)
+                                    : Theme.subtleFill
 
                                 Button { onSelect(day) } label: {
                                     RoundedRectangle(cornerRadius: 4.5, style: .continuous)
                                         .fill(fill)
                                         .overlay(
                                             RoundedRectangle(cornerRadius: 4.5, style: .continuous)
-                                                .strokeBorder(isToday ? Theme.mint : Color.clear, lineWidth: isToday ? 1.8 : 0)
+                                                .strokeBorder(isToday ? Theme.mint : Theme.borderSubtle, lineWidth: isToday ? 1.8 : 0.6)
                                         )
                                         .shadow(color: isToday ? Theme.mint.opacity(0.45) : .clear, radius: 5)
                                         .frame(width: cellSize, height: cellSize)
@@ -759,13 +759,13 @@ private struct ActivityHeatmap: View {
         let corner: CGFloat = year ? 3.5 : 9
 
         let fillColor: Color = {
-            if future { return Color.white.opacity(0.025) }
+            if future { return Theme.subtleFill.opacity(0.45) }
             if amount > 0 {
                 let ratio = sqrt(amount / Swift.max(maximum, 0.01))
                 return Theme.mint.opacity(0.24 + 0.72 * ratio)
             }
-            if isRecovery { return Theme.mint.opacity(0.06) }
-            return Color.white.opacity(0.065)
+            if isRecovery { return Theme.mint.opacity(0.08) }
+            return Theme.subtleFill
         }()
 
         return Button { onSelect(startDay) } label: {
@@ -783,7 +783,7 @@ private struct ActivityHeatmap: View {
                 }
                 if isToday {
                     RoundedRectangle(cornerRadius: corner, style: .continuous)
-                        .strokeBorder(Color.white, lineWidth: year ? 1.2 : 1.6)
+                        .strokeBorder(Theme.mint, lineWidth: year ? 1.2 : 1.6)
                 }
             }
             .frame(minWidth: year ? 14 : 26, minHeight: year ? 14 : 36)
