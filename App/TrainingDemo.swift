@@ -415,7 +415,12 @@ struct TrainingDemo: View {
         var backElbow: CGPoint? = nil
         var backHand: CGPoint? = nil
         var facingRight = true
-        var drawPropAfterArm: (() -> Void)? = nil
+        enum HeldProp {
+            case barbell(CGPoint, CGFloat)
+            case dumbbell(CGPoint)
+            case kettlebell(CGPoint)
+        }
+        var heldProp: HeldProp? = nil
 
         if isRower {
             // Authentic Seated Rowing Machine Stroke (catch -> drive -> finish)
@@ -501,7 +506,7 @@ struct TrainingDemo: View {
             head = spineHead(hip: hip, shoulder: shoulder, neckLen: 14)
             hand = pt(shoulder.x + 2, shoulder.y + upperArmL + forearmL - 4)
             elbow = solveIK2Bone(root: shoulder, target: hand, len1: upperArmL, len2: forearmL, bendSign: 1)
-            if hasDumbbell { drawPropAfterArm = { drawDumbbell(at: hand) } }
+            if hasDumbbell { heldProp = .dumbbell(hand) }
             else if hasBarbell { drawPropAfterArm = { drawBarbell(at: pt(shoulder.x - 2, shoulder.y - 3), plateRadius: 11) } }
 
         } else if id.contains("dip") || exName.contains("dip") {
@@ -548,7 +553,7 @@ struct TrainingDemo: View {
             knee = solveIK2Bone(root: hip, target: ankle, len1: thighL, len2: shinL, bendSign: -1)
             elbow = pt(shoulder.x, shoulder.y - upperArmL)
             hand = pointFrom(elbow, angleDeg: -90 - 102 * t, length: forearmL)
-            drawPropAfterArm = { hasBarbell ? drawBarbell(at: hand, plateRadius: 8) : drawDumbbell(at: hand) }
+            heldProp = hasBarbell ? .barbell(hand, 8) : .dumbbell(hand)
 
         } else if id.contains("crunch") || id.contains("vup") || id.contains("sit-up") || exName.contains("crunch") {
             hip = pt(116, 131)
@@ -576,11 +581,11 @@ struct TrainingDemo: View {
                 if hasBarbell {
                     hand = pt(shoulder.x - 3, shoulder.y - 2)
                     elbow = solveIK2Bone(root: shoulder, target: hand, len1: upperArmL, len2: forearmL, bendSign: 1)
-                    drawPropAfterArm = { drawBarbell(at: hand, plateRadius: 12) }
+                    heldProp = .barbell(hand, 12)
                 } else if hasDumbbell || hasKettlebell {
                     hand = pt(shoulder.x + 14, shoulder.y + 8)
                     elbow = solveIK2Bone(root: shoulder, target: hand, len1: upperArmL, len2: forearmL, bendSign: 1)
-                    drawPropAfterArm = { hasKettlebell ? drawKettlebell(at: hand) : drawDumbbell(at: hand) }
+                    heldProp = hasKettlebell ? .kettlebell(hand) : .dumbbell(hand)
                 } else {
                     hand = pt(shoulder.x + 26 * d + 8, shoulder.y + 18 - 18 * d)
                     elbow = solveIK2Bone(root: shoulder, target: hand, len1: upperArmL, len2: forearmL, bendSign: 1)
@@ -599,11 +604,11 @@ struct TrainingDemo: View {
                 if hasBarbell {
                     hand = pt(shoulder.x - 2, shoulder.y - 2)
                     elbow = solveIK2Bone(root: shoulder, target: hand, len1: upperArmL, len2: forearmL, bendSign: 1)
-                    drawPropAfterArm = { drawBarbell(at: hand, plateRadius: 11) }
+                    heldProp = .barbell(hand, 11)
                 } else {
                     hand = pt(shoulder.x + 2, shoulder.y + upperArmL + forearmL - 4)
                     elbow = solveIK2Bone(root: shoulder, target: hand, len1: upperArmL, len2: forearmL, bendSign: 1)
-                    if hasDumbbell { drawPropAfterArm = { drawDumbbell(at: hand) } }
+                    if hasDumbbell { heldProp = .dumbbell(hand) }
                 }
 
             case .hinge:
@@ -617,7 +622,7 @@ struct TrainingDemo: View {
                     head = spineHead(hip: hip, shoulder: shoulder, neckLen: 13.5)
                     hand = pt(hip.x, hip.y - 3)
                     elbow = solveIK2Bone(root: shoulder, target: hand, len1: upperArmL, len2: forearmL, bendSign: -1)
-                    if hasBarbell { drawPropAfterArm = { drawBarbell(at: hand, plateRadius: 11) } }
+                    if hasBarbell { heldProp = .barbell(hand, 11) }
                 } else {
                     let d = t
                     ankle = pt(112, 132); foot = pt(125, 135)
@@ -627,9 +632,9 @@ struct TrainingDemo: View {
                     head = spineHead(hip: hip, shoulder: shoulder, neckLen: 14)
                     hand = pt(shoulder.x + 2, min(126, shoulder.y + upperArmL + forearmL - 3))
                     elbow = solveIK2Bone(root: shoulder, target: hand, len1: upperArmL, len2: forearmL, bendSign: 1)
-                    if hasBarbell { drawPropAfterArm = { drawBarbell(at: hand, plateRadius: 12) } }
-                    else if hasKettlebell { drawPropAfterArm = { drawKettlebell(at: hand) } }
-                    else if hasDumbbell { drawPropAfterArm = { drawDumbbell(at: hand) } }
+                    if hasBarbell { heldProp = .barbell(hand, 12) }
+                    else if hasKettlebell { heldProp = .kettlebell(hand) }
+                    else if hasDumbbell { heldProp = .dumbbell(hand) }
                 }
 
             case .push:
@@ -643,7 +648,7 @@ struct TrainingDemo: View {
                     knee = solveIK2Bone(root: hip, target: ankle, len1: thighL, len2: shinL, bendSign: -1)
                     hand = pt(shoulder.x + 10 + 4 * t, shoulder.y - 10 - 26 * t)
                     elbow = solveIK2Bone(root: shoulder, target: hand, len1: upperArmL, len2: forearmL, bendSign: 1)
-                    drawPropAfterArm = { hasBarbell ? drawBarbell(at: hand, plateRadius: 11) : drawDumbbell(at: hand) }
+                    heldProp = hasBarbell ? .barbell(hand, 11) : .dumbbell(hand)
                 } else if hasBench || id.contains("floor-press") {
                     facingRight = false
                     let benchY: CGFloat = hasBench ? 104 : 130
@@ -655,7 +660,7 @@ struct TrainingDemo: View {
                     knee = solveIK2Bone(root: hip, target: ankle, len1: thighL, len2: shinL, bendSign: -1)
                     hand = pt(96, benchY - 16 - 26 * t)
                     elbow = solveIK2Bone(root: shoulder, target: hand, len1: upperArmL, len2: forearmL, bendSign: -1)
-                    drawPropAfterArm = { hasBarbell ? drawBarbell(at: hand, plateRadius: 12) : drawDumbbell(at: hand) }
+                    heldProp = hasBarbell ? .barbell(hand, 12) : .dumbbell(hand)
                 } else {
                     let bodyAngleDeg: CGFloat = -24 + 17 * t
                     ankle = pt(58, 132); foot = pt(54, 135)
@@ -687,8 +692,8 @@ struct TrainingDemo: View {
                     head = spineHead(hip: hip, shoulder: shoulder, neckLen: 14)
                     hand = pt(shoulder.x + 6 - 18 * t, shoulder.y + 34 - 22 * t)
                     elbow = solveIK2Bone(root: shoulder, target: hand, len1: upperArmL, len2: forearmL, bendSign: 1)
-                    if hasBarbell { drawPropAfterArm = { drawBarbell(at: hand, plateRadius: 11) } }
-                    else if hasDumbbell { drawPropAfterArm = { drawDumbbell(at: hand) } }
+                    if hasBarbell { heldProp = .barbell(hand, 11) }
+                    else if hasDumbbell { heldProp = .dumbbell(hand) }
                 }
 
             case .overhead:
@@ -699,8 +704,8 @@ struct TrainingDemo: View {
                 head = spineHead(hip: hip, shoulder: shoulder, neckLen: 14)
                 hand = pt(shoulder.x + 6 - 4 * t, shoulder.y - 6 - 29 * t)
                 elbow = solveIK2Bone(root: shoulder, target: hand, len1: upperArmL, len2: forearmL, bendSign: -1)
-                if hasBarbell { drawPropAfterArm = { drawBarbell(at: hand, plateRadius: 10) } }
-                else if hasDumbbell { drawPropAfterArm = { drawDumbbell(at: hand) } }
+                if hasBarbell { heldProp = .barbell(hand, 10) }
+                else if hasDumbbell { heldProp = .dumbbell(hand) }
 
             case .isolation:
                 ankle = pt(112, 132); foot = pt(125, 135)
@@ -718,7 +723,7 @@ struct TrainingDemo: View {
                     elbow = pt(shoulder.x + 2, shoulder.y + upperArmL)
                     hand = pointFrom(elbow, angleDeg: 82 - 140 * t, length: forearmL)
                 }
-                drawPropAfterArm = { hasBarbell ? drawBarbell(at: hand, plateRadius: 8.5) : drawDumbbell(at: hand) }
+                heldProp = hasBarbell ? .barbell(hand, 8.5) : .dumbbell(hand)
 
             case .core:
                 if id.contains("hanging") {
@@ -812,6 +817,11 @@ struct TrainingDemo: View {
         drawTargetHighlight(along: elbow, to: hand, pos: 0.36, offset: 0.6, length: 9, width: 3.6, keys: ["forearms"])
 
         // 6. Equipment held in hands (drawn cleanly over grip!)
-        drawPropAfterArm?()
+        switch heldProp {
+        case .barbell(let p, let r): drawBarbell(at: p, plateRadius: r)
+        case .dumbbell(let p): drawDumbbell(at: p)
+        case .kettlebell(let p): drawKettlebell(at: p)
+        case nil: break
+        }
     }
 }
