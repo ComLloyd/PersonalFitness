@@ -231,7 +231,7 @@ struct WorkoutLibraryView: View {
             WorkoutTemplateDetailView(template: template, onStartLive: onStartLive)
         }
         .navigationDestination(isPresented: $showPrograms) {
-            ProgramsHubView(onStartLive: onStartLive)
+            ProgramsHubView()
         }
         .navigationDestination(isPresented: $showHistory) {
             WorkoutHistoryView()
