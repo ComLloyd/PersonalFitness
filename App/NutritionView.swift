@@ -466,7 +466,7 @@ public struct NutritionView: View {
         return VStack(alignment: .leading, spacing: 18) {
             ForEach(nonEmptyMeals, id: \.self) { meal in
                 let items = entries.filter { $0.meal == meal }
-                let mealKcal = items.compactMap { $0.nutrients.energyKcal }.reduce(0, +)
+                let mealKcal = items.compactMap { $0.portion.value(.energy) }.reduce(0, +)
 
                 VStack(alignment: .leading, spacing: 0) {
                     HStack {
@@ -495,16 +495,17 @@ public struct NutritionView: View {
                         Button { editing = entry } label: {
                             HStack(spacing: 12) {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(entry.food.name)
+                                    Text(entry.portion.food.name)
                                         .font(.subheadline.weight(.medium))
                                         .foregroundStyle(Theme.textPrimary)
                                         .lineLimit(1)
-                                    Text(NutritionView.portionText(entry))
+                                    let unitText = (entry.portion.food.unit == .servings && entry.portion.amount == 1) ? "serving" : entry.portion.food.unit.rawValue
+                                    Text("\(NutritionFoodEditor.string(entry.portion.amount)) \(unitText)")
                                         .font(.caption)
                                         .foregroundStyle(Theme.textSecondary)
                                 }
                                 Spacer()
-                                if let kcal = entry.nutrients.energyKcal {
+                                if let kcal = entry.portion.value(.energy) {
                                     Text("\(Int(kcal.rounded())) kcal")
                                         .font(.subheadline.weight(.semibold).monospacedDigit())
                                         .foregroundStyle(Theme.textSecondary)
