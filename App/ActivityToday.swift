@@ -215,11 +215,14 @@ struct TodayView: View {
     private var resolvedDisplayName: String {
         let custom = store.data.preferences.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
         if !custom.isEmpty { return custom }
-        if let name = account.session?.user.displayName.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
-            if name.caseInsensitiveCompare("Personal Athlete") == .orderedSame {
-                return "Athlete"
+        if let raw = account.session?.user.displayName {
+            let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !name.isEmpty {
+                if name.caseInsensitiveCompare("Personal Athlete") == .orderedSame {
+                    return "Athlete"
+                }
+                return name
             }
-            return name
         }
         return "Athlete"
     }
