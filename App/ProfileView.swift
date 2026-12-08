@@ -77,16 +77,16 @@ struct ProfileView: View {
                                         .scaledToFill()
                                 }
                             }
-                            .frame(width: 144, height: 144)
+                            .frame(width: 122, height: 122)
                             .clipShape(Circle())
                             .overlay(Circle().strokeBorder(Theme.mint, lineWidth: 2))
                             .shadow(color: Theme.mint.opacity(0.24), radius: 14, y: 2)
 
                             Button { editingIdentity = true } label: {
                                 Image(systemName: "pencil")
-                                    .font(.system(size: 14, weight: .semibold))
+                                    .font(.system(size: 13, weight: .semibold))
                                     .foregroundStyle(Theme.mint)
-                                    .frame(width: 36, height: 36)
+                                    .frame(width: 34, height: 34)
                                     .background(
                                         Circle()
                                             .fill(Theme.surfaceElevated)
@@ -97,13 +97,13 @@ struct ProfileView: View {
                             .offset(x: -2, y: -2)
                             .accessibilityLabel("Edit profile photo and name")
                         }
-                        .padding(.top, 30)
+                        .padding(.top, 20)
 
                         // Centered Display Name & Verified Email
                         Text(shownName)
-                            .font(.system(size: 28, weight: .bold, design: .serif))
+                            .font(.system(size: 26, weight: .bold, design: .serif))
                             .foregroundStyle(Theme.textPrimary)
-                            .padding(.top, 20)
+                            .padding(.top, 14)
 
                         HStack(spacing: 6) {
                             Text(email)
@@ -208,9 +208,9 @@ struct ProfileView: View {
                                 .buttonStyle(.plain)
                             }
                         }
-                        .padding(.top, 34)
+                        .padding(.top, 22)
                         .padding(.horizontal, 42)
-                        .padding(.bottom, 120)
+                        .padding(.bottom, 64)
                     }
                     .frame(minHeight: outer.size.height + 60)
                 }
@@ -259,7 +259,7 @@ struct ProfileView: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.vertical, 21)
+        .padding(.vertical, 15)
         .contentShape(Rectangle())
     }
 }

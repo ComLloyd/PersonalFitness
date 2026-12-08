@@ -63,7 +63,7 @@ public struct NutritionView: View {
 
                         Spacer()
 
-                        HStack(spacing: 6) {
+                        HStack(spacing: 4) {
                             Button {
                                 if let prev = calendar.date(byAdding: .day, value: -1, to: date) { date = prev }
                             } label: {
@@ -71,7 +71,6 @@ public struct NutritionView: View {
                                     .font(.caption.weight(.bold))
                                     .foregroundStyle(Theme.mint)
                                     .frame(width: 28, height: 28)
-                                    .background(Circle().fill(Theme.surface.opacity(0.86)).overlay(Circle().strokeBorder(Theme.border, lineWidth: 1)))
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Previous day")
@@ -79,21 +78,27 @@ public struct NutritionView: View {
                             Text(calendar.isDateInToday(date) ? "Today" : date.formatted(.dateTime.month(.abbreviated).day()))
                                 .font(.system(size: 13, weight: .semibold, design: .serif))
                                 .foregroundStyle(Theme.textPrimary)
-                                .frame(minWidth: 50)
+                                .frame(minWidth: 46)
 
                             Button {
                                 if let next = calendar.date(byAdding: .day, value: 1, to: date), next <= Date() { date = next }
                             } label: {
                                 Image(systemName: "chevron.right")
                                     .font(.caption.weight(.bold))
-                                    .foregroundStyle(calendar.isDateInToday(date) ? Theme.textTertiary : Theme.mint)
+                                    .foregroundStyle(calendar.isDateInToday(date) ? Theme.textTertiary.opacity(0.6) : Theme.mint)
                                     .frame(width: 28, height: 28)
-                                    .background(Circle().fill(Theme.surface.opacity(0.86)).overlay(Circle().strokeBorder(Theme.border, lineWidth: 1)))
                             }
                             .buttonStyle(.plain)
                             .disabled(calendar.isDateInToday(date))
                             .accessibilityLabel("Next day")
                         }
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(
+                            Capsule()
+                                .fill(Theme.surface.opacity(0.88))
+                                .overlay(Capsule().strokeBorder(Theme.border, lineWidth: 1))
+                        )
 
                         Menu {
                             Button("Quick add calories & macros", systemImage: "bolt.fill") { showQuickAdd = true }
@@ -515,6 +520,14 @@ public struct NutritionView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .contextMenu {
+                            Button("Duplicate", systemImage: "plus.square.on.square") {
+                                _ = store.update { $0.nutrition.log(food: entry.portion.food, amount: entry.portion.amount, meal: entry.meal, at: logTime) }
+                            }
+                            Button("Delete", systemImage: "trash", role: .destructive) {
+                                _ = store.update { $0.nutrition.removeEntry(id: entry.id) }
+                            }
+                        }
 
                         if idx < items.count - 1 {
                             EditorialHairline()
@@ -522,7 +535,47 @@ public struct NutritionView: View {
                     }
                 }
             }
+
+            // Compact 1-tap quick-add strip below logged meals
+            VStack(alignment: .leading, spacing: 8) {
+                EditorialHairline()
+                EditorialSectionKicker(title: "Quick Add")
+                    .padding(.top, 4)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        quickStapleChip("Shake · 160", name: "Protein Shake", kcal: 160, p: 30, c: 5, f: 2)
+                        quickStapleChip("Chicken & Rice · 520", name: "Chicken & Rice", kcal: 520, p: 45, c: 58, f: 10)
+                        quickStapleChip("Eggs & Oats · 380", name: "Eggs & Oats", kcal: 380, p: 24, c: 42, f: 13)
+                        quickStapleChip("Yogurt · 190", name: "Greek Yogurt Bowl", kcal: 190, p: 20, c: 18, f: 4)
+                    }
+                }
+            }
         }
+    }
+
+    private func quickStapleChip(_ label: String, name: String, kcal: Double, p: Double, c: Double, f: Double) -> some View {
+        Button {
+            let food = NutritionFood(
+                name: name,
+                unit: .servings,
+                referenceAmount: 1,
+                facts: NutritionFacts(proteinGrams: p, carbohydrateGrams: c, fatGrams: f, energyKcal: kcal)
+            )
+            store.update { _ = $0.nutrition.log(food: food, amount: 1, meal: .suggested(at: logTime), at: logTime) }
+            AppSoundEngine.shared.play(.foodLogged, prefs: store.data.preferences.audioCoach)
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "plus")
+                    .font(.caption2.weight(.bold))
+                Text(label)
+                    .font(.caption.weight(.semibold))
+            }
+            .foregroundStyle(Theme.mint)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(Capsule().fill(Theme.mintTint))
+        }
+        .buttonStyle(.plain)
     }
 
     private func calorieSummaryCard(summary: NutritionDaySummary) -> some View {

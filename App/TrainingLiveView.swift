@@ -26,11 +26,11 @@ struct TrainingLiveView: View {
     @State private var syncedExerciseID = ""
 
     private enum LiveDisplayMode: String, CaseIterable {
-        case guided = "Guided"
         case log = "Log"
+        case guided = "Guided"
     }
 
-    @State private var displayMode: LiveDisplayMode = .guided
+    @State private var displayMode: LiveDisplayMode = .log
     // Secondary sheets & dialogs
     @State private var showAudioSettings = false
     @State private var showExerciseQueue = false

@@ -356,10 +356,10 @@ struct ActivityView: View {
                         }
 
                         if recentSessions.isEmpty {
-                            Text("Completed workouts appear here with sets, volume, and PRs. Start one from Today or tap + above to log cardio.")
-                                .font(.subheadline)
+                            Text("No completed sessions yet — finish a workout or tap + above.")
+                                .font(.system(size: 14, weight: .regular, design: .serif).italic())
                                 .foregroundStyle(Theme.textSecondary)
-                                .padding(.vertical, 6)
+                                .padding(.vertical, 4)
                         } else {
                             VStack(spacing: 0) {
                                 ForEach(Array(recentSessions.enumerated()), id: \.element.id) { idx, session in
@@ -532,7 +532,7 @@ private struct NinetyDayHeatmapGrid: View {
 
         GeometryReader { proxy in
             let spacing: CGFloat = 4.5
-            let cellSize = max(14, (proxy.size.width - spacing * CGFloat(columns - 1)) / CGFloat(columns))
+            let cellSize = min(23.5, max(14, (proxy.size.width - spacing * CGFloat(columns - 1)) / CGFloat(columns)))
 
             VStack(spacing: spacing) {
                 ForEach(0..<rows, id: \.self) { row in
@@ -566,7 +566,7 @@ private struct NinetyDayHeatmapGrid: View {
                 }
             }
         }
-        .frame(height: 174)
+        .frame(height: 194)
     }
 }
 
