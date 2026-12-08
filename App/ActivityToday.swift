@@ -2,6 +2,7 @@ import SwiftUI
 import FitnessCore
 
 struct TodayView: View {
+    @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject var store: AppStore
     @EnvironmentObject var account: AccountService
     var onOpenProfile: () -> Void
@@ -168,6 +169,7 @@ struct TodayView: View {
                         .font(.system(size: 17, weight: .medium, design: .serif))
                         .foregroundStyle(Theme.textPrimary)
                         .lineLimit(1)
+                        .shadow(color: colorScheme == .dark ? Color.black.opacity(0.45) : Theme.bg.opacity(0.85), radius: 6, y: 1)
 
                     Group {
                         if let data = store.avatarImageData, let uiImage = UIImage(data: data) {
@@ -175,7 +177,7 @@ struct TodayView: View {
                                 .resizable()
                                 .scaledToFill()
                         } else {
-                            Image("MountainHeader")
+                            Image(colorScheme == .dark ? "MountainDuskDark" : "MountainSunriseLight")
                                 .resizable()
                                 .scaledToFill()
                         }

@@ -134,7 +134,7 @@ struct IntervalTimerView: View {
                 } label: {
                     Label("Start \(preset.rawValue)", systemImage: "play.fill")
                         .font(.headline.weight(.bold))
-                        .foregroundStyle(Color.black)
+                        .foregroundStyle(Theme.onAccent)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 16)
                         .background(Capsule().fill(Theme.mint))
@@ -159,7 +159,7 @@ struct IntervalTimerView: View {
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(Theme.textSecondary)
                         .frame(width: 36, height: 36)
-                        .background(Circle().fill(Color.white.opacity(0.08)))
+                        .background(Circle().fill(Theme.subtleFill))
                 }
                 .buttonStyle(.plain)
 
@@ -201,7 +201,7 @@ struct IntervalTimerView: View {
 
             ZStack {
                 Circle()
-                    .stroke(Color.white.opacity(0.08), lineWidth: 10)
+                    .stroke(Theme.subtleFill, lineWidth: 10)
                     .frame(width: 240, height: 240)
                 Circle()
                     .trim(from: 0, to: info.progress)
@@ -230,7 +230,7 @@ struct IntervalTimerView: View {
                 } label: {
                     Label(isPaused ? "Resume" : "Pause", systemImage: isPaused ? "play.fill" : "pause.fill")
                         .font(.headline.weight(.bold))
-                        .foregroundStyle(Color.black)
+                        .foregroundStyle(Theme.onAccent)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 15)
                         .background(Capsule().fill(Theme.mint))
@@ -249,7 +249,7 @@ struct IntervalTimerView: View {
                         .foregroundStyle(Theme.textPrimary)
                         .padding(.horizontal, 24)
                         .padding(.vertical, 15)
-                        .background(Capsule().fill(Color.white.opacity(0.10)))
+                        .background(Capsule().fill(Theme.subtleFill))
                 }
                 .buttonStyle(.plain)
             }
@@ -277,7 +277,7 @@ struct IntervalTimerView: View {
             } label: {
                 Label(loggedToHistory ? "Logged to Activity" : "Log to Activity Streak", systemImage: loggedToHistory ? "checkmark.circle.fill" : "plus.circle.fill")
                     .font(.headline.weight(.bold))
-                    .foregroundStyle(loggedToHistory ? Theme.mint : Color.black)
+                    .foregroundStyle(loggedToHistory ? Theme.mint : Theme.onAccent)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 15)
                     .background(Capsule().fill(loggedToHistory ? Theme.mintTint : Theme.mint))

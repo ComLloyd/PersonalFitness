@@ -17,6 +17,7 @@ struct PreferenceSwitch: View {
 /// Final approved Settings screen: misty mountain header, centered avatar with mint ring & pencil edit,
 /// centered display name, centered verified email, and 5 minimal centered rows with dynamic scroll-fade.
 struct ProfileView: View {
+    @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject var store: AppStore
     @EnvironmentObject var account: AccountService
     var onClose: () -> Void = {}
@@ -47,7 +48,7 @@ struct ProfileView: View {
                                         .frame(width: 40, height: 40)
                                         .background(
                                             Circle()
-                                                .fill(Color.white.opacity(0.08))
+                                                .fill(Theme.surface.opacity(0.85))
                                                 .overlay(Circle().strokeBorder(Theme.border, lineWidth: 1))
                                         )
                                 }
@@ -57,13 +58,13 @@ struct ProfileView: View {
                             }
 
                             Text("Settings")
-                                .font(.headline.weight(.semibold))
+                                .font(.system(size: 20, weight: .semibold, design: .serif))
                                 .foregroundStyle(Theme.textPrimary)
                         }
                         .padding(.horizontal, 18)
                         .padding(.top, 10)
 
-                        // Centered circular avatar with mint ring + bottom-right pencil button
+                        // Centered circular avatar with copper/terracotta ring + bottom-right pencil button
                         ZStack(alignment: .bottomTrailing) {
                             Group {
                                 if let data = store.avatarImageData, let uiImage = UIImage(data: data) {
@@ -71,7 +72,7 @@ struct ProfileView: View {
                                         .resizable()
                                         .scaledToFill()
                                 } else {
-                                    Image("MountainHeader")
+                                    Image(colorScheme == .dark ? "MountainDuskDark" : "MountainSunriseLight")
                                         .resizable()
                                         .scaledToFill()
                                 }
@@ -100,7 +101,7 @@ struct ProfileView: View {
 
                         // Centered Display Name & Verified Email
                         Text(shownName)
-                            .font(.system(size: 27, weight: .bold))
+                            .font(.system(size: 28, weight: .bold, design: .serif))
                             .foregroundStyle(Theme.textPrimary)
                             .padding(.top, 20)
 
@@ -202,7 +203,7 @@ struct ProfileView: View {
 
     private var minimalDivider: some View {
         Rectangle()
-            .fill(Color.white.opacity(0.08))
+            .fill(Theme.borderSubtle)
             .frame(height: 0.7)
             .padding(.horizontal, 12)
     }
@@ -284,7 +285,7 @@ struct TrainingHubSettingsView: View {
                             Image(systemName: "arrow.right")
                                 .font(.caption.weight(.bold))
                         }
-                        .foregroundStyle(Color.black)
+                        .foregroundStyle(Theme.onAccent)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 12)
                         .background(Capsule().fill(Theme.mint))
@@ -549,7 +550,7 @@ struct ReminderSettings: View {
                     } label: {
                         Text(permission == .denied ? "Open Notification Settings" : "Allow Notifications")
                             .font(.subheadline.weight(.bold))
-                            .foregroundStyle(Color.black)
+                            .foregroundStyle(Theme.onAccent)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 13)
                             .background(Capsule().fill(Theme.mint))
@@ -559,18 +560,18 @@ struct ReminderSettings: View {
 
                 VStack(spacing: 14) {
                     PreferenceSwitch(title: "Upcoming workouts", key: \.workoutReminder)
-                    Divider().overlay(Color.white.opacity(0.06))
+                    Divider().overlay(Theme.borderSubtle)
                     DatePicker("Reminder time", selection: Binding(get: {
                         Calendar.current.date(bySettingHour: store.data.preferences.reminderHour, minute: store.data.preferences.reminderMinute, second: 0, of: Date()) ?? Date()
                     }, set: { date in
                         let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
                         store.update { $0.preferences.reminderHour = parts.hour ?? 18; $0.preferences.reminderMinute = parts.minute ?? 0 }
                     }), displayedComponents: .hourAndMinute)
-                    Divider().overlay(Color.white.opacity(0.06))
+                    Divider().overlay(Theme.borderSubtle)
                     PreferenceSwitch(title: "End of a rest timer", key: \.restReminder)
-                    Divider().overlay(Color.white.opacity(0.06))
+                    Divider().overlay(Theme.borderSubtle)
                     PreferenceSwitch(title: "Recovery check-ins", key: \.recoveryReminder)
-                    Divider().overlay(Color.white.opacity(0.06))
+                    Divider().overlay(Theme.borderSubtle)
                     PreferenceSwitch(title: "Training milestones", key: \.milestoneReminder)
                 }
                 .font(.subheadline)

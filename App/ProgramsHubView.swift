@@ -56,12 +56,12 @@ struct ProgramsHubView: View {
                             } label: {
                                 Text(item.rawValue)
                                     .font(.caption.weight(.semibold))
-                                    .foregroundStyle(active ? Color.black : Theme.textSecondary)
+                                    .foregroundStyle(active ? Theme.onAccent : Theme.textSecondary)
                                     .padding(.horizontal, 13)
                                     .padding(.vertical, 8)
                                     .background(
                                         Capsule()
-                                            .fill(active ? Theme.mint : Color.white.opacity(0.06))
+                                            .fill(active ? Theme.mint : Theme.subtleFill)
                                             .overlay(Capsule().strokeBorder(active ? Color.clear : Theme.borderSubtle, lineWidth: 1))
                                     )
                             }
@@ -138,7 +138,7 @@ struct ProgramsHubView: View {
             .foregroundStyle(Theme.textSecondary)
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
-            .background(Capsule().fill(Color.white.opacity(0.06)))
+            .background(Capsule().fill(Theme.subtleFill))
     }
 }
 
@@ -198,7 +198,7 @@ private struct ProgramDetailSheet: View {
                     Button(action: onEnroll) {
                         Label("Enroll & Build My Schedule", systemImage: "sparkles")
                             .font(.headline.weight(.bold))
-                            .foregroundStyle(Color.black)
+                            .foregroundStyle(Theme.onAccent)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 16)
                             .background(Capsule().fill(Theme.mint))

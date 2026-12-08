@@ -97,7 +97,7 @@ struct WorkoutHistoryView: View {
                     if prCount > 0 {
                         Text("\(prCount) PR")
                             .font(.system(size: 9.5, weight: .black))
-                            .foregroundStyle(Color.black)
+                            .foregroundStyle(Theme.onAccent)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(Capsule().fill(Theme.mint))

@@ -303,7 +303,7 @@ struct TrainingLiveView: View {
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(Theme.textPrimary)
                         .frame(width: 38, height: 38)
-                        .background(Circle().fill(Color.white.opacity(0.08)))
+                        .background(Circle().fill(Theme.subtleFill))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Minimize workout")
@@ -321,7 +321,7 @@ struct TrainingLiveView: View {
                     }
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
-                            Capsule().fill(Color.white.opacity(0.10))
+                            Capsule().fill(Theme.subtleFill)
                             Capsule()
                                 .fill(Theme.mint)
                                 .frame(width: max(6, geo.size.width * overallProgress))
@@ -338,7 +338,7 @@ struct TrainingLiveView: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(store.data.preferences.audioCoach.enabled ? Theme.mint : Theme.textTertiary)
                         .frame(width: 38, height: 38)
-                        .background(Circle().fill(Color.white.opacity(0.08)))
+                        .background(Circle().fill(Theme.subtleFill))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Audio coaching settings")
@@ -375,7 +375,7 @@ struct TrainingLiveView: View {
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(Theme.textPrimary)
                         .frame(width: 38, height: 38)
-                        .background(Circle().fill(Color.white.opacity(0.08)))
+                        .background(Circle().fill(Theme.subtleFill))
                 }
                 .accessibilityLabel("Workout options")
             }
@@ -415,7 +415,7 @@ struct TrainingLiveView: View {
 
             ZStack {
                 Circle()
-                    .stroke(Color.white.opacity(0.08), lineWidth: 5)
+                    .stroke(Theme.subtleFill, lineWidth: 5)
                     .frame(width: 102, height: 102)
                 Circle()
                     .trim(from: 0, to: machine.currentPhaseProgress())
@@ -531,7 +531,7 @@ struct TrainingLiveView: View {
                             let done = num <= doneCount
                             let current = num == machine.setNumber
                             Capsule()
-                                .fill(done ? Theme.mint : (current ? Theme.mint.opacity(0.45) : Color.white.opacity(0.12)))
+                                .fill(done ? Theme.mint : (current ? Theme.mint.opacity(0.45) : Theme.subtleFill))
                                 .frame(width: current ? 24 : 14, height: 5)
                         }
                     }
@@ -555,7 +555,7 @@ struct TrainingLiveView: View {
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(Theme.textSecondary)
                         .frame(width: 42, height: 42)
-                        .background(Circle().fill(Color.white.opacity(0.06)))
+                        .background(Circle().fill(Theme.subtleFill))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Decrease repetitions")
@@ -613,7 +613,7 @@ struct TrainingLiveView: View {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         #endif
                     } label: {
-                        Image(systemName: "minus").font(.caption.weight(.bold)).frame(width: 32, height: 32).background(Circle().fill(Color.white.opacity(0.08)))
+                        Image(systemName: "minus").font(.caption.weight(.bold)).frame(width: 32, height: 32).background(Circle().fill(Theme.subtleFill))
                     }
                     .buttonStyle(.plain)
                     Button { showWeightKeypad = true } label: {
@@ -622,7 +622,7 @@ struct TrainingLiveView: View {
                             .foregroundStyle(Theme.textPrimary)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 7)
-                            .background(Capsule().fill(Color.white.opacity(0.07)))
+                            .background(Capsule().fill(Theme.subtleFill))
                     }
                     .buttonStyle(.plain)
                     Button {
@@ -676,7 +676,7 @@ struct TrainingLiveView: View {
 
             ZStack {
                 Circle()
-                    .stroke(Color.white.opacity(0.08), lineWidth: 6)
+                    .stroke(Theme.subtleFill, lineWidth: 6)
                     .frame(width: 132, height: 132)
                 Circle()
                     .trim(from: 0, to: machine.currentPhaseProgress())
@@ -764,7 +764,7 @@ struct TrainingLiveView: View {
                         .foregroundStyle(Theme.textSecondary)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 14)
-                        .background(Capsule().fill(Color.white.opacity(0.07)))
+                        .background(Capsule().fill(Theme.subtleFill))
                 }
                 .buttonStyle(.plain)
 
@@ -779,7 +779,7 @@ struct TrainingLiveView: View {
                         .foregroundStyle(Theme.textPrimary)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 14)
-                        .background(Capsule().fill(Color.white.opacity(0.09)))
+                        .background(Capsule().fill(Theme.subtleFill))
                 }
                 .buttonStyle(.plain)
 
@@ -790,7 +790,7 @@ struct TrainingLiveView: View {
                         .font(.headline)
                         .foregroundStyle(Theme.textPrimary)
                         .frame(width: 50, height: 50)
-                        .background(Circle().fill(Color.white.opacity(0.09)))
+                        .background(Circle().fill(Theme.subtleFill))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(paused ? "Resume rest" : "Pause rest")
@@ -802,7 +802,7 @@ struct TrainingLiveView: View {
                 } label: {
                     Text("Skip Rest")
                         .font(.headline)
-                        .foregroundStyle(Color.black)
+                        .foregroundStyle(Theme.onAccent)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
                         .background(Capsule().fill(Theme.mint))
@@ -828,7 +828,7 @@ struct TrainingLiveView: View {
             } label: {
                 Text("Save & View Summary")
                     .font(.headline)
-                    .foregroundStyle(Color.black)
+                    .foregroundStyle(Theme.onAccent)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 16)
                     .background(Capsule().fill(Theme.mint))
@@ -844,7 +844,7 @@ struct TrainingLiveView: View {
         GeometryReader { geo in
             let progress = machine.currentPhaseProgress()
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.10))
+                Capsule().fill(Theme.subtleFill)
                 Capsule()
                     .fill(Theme.mint)
                     .frame(width: max(6, geo.size.width * progress))
@@ -884,10 +884,10 @@ struct TrainingLiveView: View {
                 } label: {
                     Text("\(label) · \(value)")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(selected ? Color.black : Theme.textSecondary)
+                        .foregroundStyle(selected ? Theme.onAccent : Theme.textSecondary)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
-                        .background(Capsule().fill(selected ? Theme.mint : Color.white.opacity(0.06)))
+                        .background(Capsule().fill(selected ? Theme.mint : Theme.subtleFill))
                 }
                 .buttonStyle(.plain)
             }
@@ -899,10 +899,10 @@ struct TrainingLiveView: View {
             Button(action: onPrimary) {
                 Label(primaryLabel, systemImage: primaryIcon)
                     .font(.headline)
-                    .foregroundStyle(paused ? Theme.textTertiary : Color.black)
+                    .foregroundStyle(paused ? Theme.textTertiary : Theme.onAccent)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 16)
-                    .background(Capsule().fill(paused ? Color.white.opacity(0.08) : Theme.mint))
+                    .background(Capsule().fill(paused ? Theme.subtleFill : Theme.mint))
             }
             .buttonStyle(.plain)
             .disabled(paused)
@@ -918,7 +918,7 @@ struct TrainingLiveView: View {
                         .font(.headline)
                         .foregroundStyle(machine.exerciseIndex == 0 ? Theme.textTertiary : Theme.textPrimary)
                         .frame(width: 52, height: 52)
-                        .background(Circle().fill(Color.white.opacity(0.08)))
+                        .background(Circle().fill(Theme.subtleFill))
                 }
                 .buttonStyle(.plain)
                 .disabled(machine.exerciseIndex == 0)
@@ -932,7 +932,7 @@ struct TrainingLiveView: View {
                         .foregroundStyle(Theme.textPrimary)
                         .frame(maxWidth: .infinity)
                         .frame(height: 52)
-                        .background(Capsule().fill(Color.white.opacity(0.09)))
+                        .background(Capsule().fill(Theme.subtleFill))
                 }
                 .buttonStyle(.plain)
 
@@ -943,7 +943,7 @@ struct TrainingLiveView: View {
                         .font(.headline)
                         .foregroundStyle(Theme.textPrimary)
                         .frame(width: 52, height: 52)
-                        .background(Circle().fill(Color.white.opacity(0.08)))
+                        .background(Circle().fill(Theme.subtleFill))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Skip exercise")
@@ -1153,10 +1153,10 @@ private struct WorkoutCompletionView: View {
                             } label: {
                                 Text(label)
                                     .font(.caption.weight(.semibold))
-                                    .foregroundStyle(selected ? Color.black : Theme.textSecondary)
+                                    .foregroundStyle(selected ? Theme.onAccent : Theme.textSecondary)
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 10)
-                                    .background(Capsule().fill(selected ? Theme.mint : Color.white.opacity(0.06)))
+                                    .background(Capsule().fill(selected ? Theme.mint : Theme.subtleFill))
                             }
                             .buttonStyle(.plain)
                         }
@@ -1205,7 +1205,7 @@ private struct WorkoutCompletionView: View {
                                 .foregroundStyle(Theme.textSecondary)
                         }
                         if id != exerciseIDs.last {
-                            Divider().overlay(Color.white.opacity(0.07))
+                            Divider().overlay(Theme.subtleFill)
                         }
                     }
                 }
@@ -1243,7 +1243,7 @@ private struct WorkoutCompletionView: View {
                 Button(action: onDone) {
                     Text("Done")
                         .font(.headline)
-                        .foregroundStyle(Color.black)
+                        .foregroundStyle(Theme.onAccent)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 16)
                         .background(Capsule().fill(Theme.mint))
@@ -1338,12 +1338,12 @@ private struct GuidedQueueSheet: View {
                         HStack(spacing: 12) {
                             ZStack {
                                 Circle()
-                                    .fill(isComplete ? Theme.mint : (isCurrent ? Theme.mintTint : Color.white.opacity(0.07)))
+                                    .fill(isComplete ? Theme.mint : (isCurrent ? Theme.mintTint : Theme.subtleFill))
                                     .frame(width: 32, height: 32)
                                 if isComplete {
                                     Image(systemName: "checkmark")
                                         .font(.caption.weight(.bold))
-                                        .foregroundStyle(Color.black)
+                                        .foregroundStyle(Theme.onAccent)
                                 } else {
                                     Text("\(idx + 1)")
                                         .font(.caption.weight(.bold).monospacedDigit())
@@ -1363,7 +1363,7 @@ private struct GuidedQueueSheet: View {
                             if isCurrent {
                                 Text("CURRENT")
                                     .font(.caption2.weight(.bold))
-                                    .foregroundStyle(Color.black)
+                                    .foregroundStyle(Theme.onAccent)
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 4)
                                     .background(Capsule().fill(Theme.mint))

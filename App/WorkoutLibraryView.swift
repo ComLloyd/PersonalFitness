@@ -3,6 +3,7 @@ import FitnessCore
 
 /// Browseable Workout Discovery & Library Hub — accessible from Today & Plan without adding a 6th tab.
 struct WorkoutLibraryView: View {
+    @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var store: AppStore
     var onStartLive: () -> Void = {}
 
@@ -15,6 +16,9 @@ struct WorkoutLibraryView: View {
     @State private var previewTemplate: WorkoutTemplate?
     @State private var pendingTemplate: WorkoutTemplate?
     @State private var confirmReplace = false
+    @State private var showPrograms = false
+    @State private var showIntervalTimer = false
+    @State private var showHistory = false
 
     private let featuredCategories: [WorkoutCategory] = [
         .all, .fatLoss, .fullBody, .upper, .lower, .push, .pull, .core,
@@ -36,49 +40,102 @@ struct WorkoutLibraryView: View {
             query: search
         )
 
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 16) {
-                // Search bar
-                HStack(spacing: 10) {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundStyle(Theme.textTertiary)
-                    TextField("Search workouts, goals, or styles...", text: $search)
-                        .foregroundStyle(Theme.textPrimary)
-                    if !search.isEmpty {
-                        Button { search = "" } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .foregroundStyle(Theme.textTertiary)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 11)
-                .glassCard(cornerRadius: 16)
+        ZStack(alignment: .top) {
+            Theme.bg.ignoresSafeArea()
+            AtmosphericHeaderBackdrop(height: 175, tintOpacity: 0.25)
 
-                // Category chips
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(featuredCategories) { cat in
-                            let active = selectedCategory == cat
-                            Button {
-                                withAnimation(.easeInOut(duration: 0.16)) { selectedCategory = cat }
-                            } label: {
-                                Text(cat.rawValue)
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(active ? Color.black : Theme.textSecondary)
-                                    .padding(.horizontal, 13)
-                                    .padding(.vertical, 8)
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 16) {
+                    // Editorial top bar matching Today & Settings
+                    ZStack {
+                        HStack {
+                            Button { dismiss() } label: {
+                                Image(systemName: "chevron.left")
+                                    .font(.system(size: 16, weight: .semibold))
+                                    .foregroundStyle(Theme.mint)
+                                    .frame(width: 40, height: 40)
                                     .background(
-                                        Capsule()
-                                            .fill(active ? Theme.mint : Color.white.opacity(0.06))
-                                            .overlay(Capsule().strokeBorder(active ? Color.clear : Theme.borderSubtle, lineWidth: 1))
+                                        Circle()
+                                            .fill(Theme.surface.opacity(0.85))
+                                            .overlay(Circle().strokeBorder(Theme.border, lineWidth: 1))
                                     )
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Back to Today")
+                            Spacer()
+                        }
+
+                        Text("Workouts")
+                            .font(.system(size: 24, weight: .bold, design: .serif))
+                            .foregroundStyle(Theme.textPrimary)
+                    }
+                    .padding(.top, 8)
+
+                    // Quick Launch Hub (Freestyle, Programs, HIIT Timer, History)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            quickToolPill(icon: "plus.circle.fill", title: "Empty Workout", accented: true) {
+                                store.update { _ = $0.training.startEmptyWorkout(title: "Freestyle Workout") }
+                                onStartLive()
+                            }
+                            quickToolPill(icon: "flag.checkered", title: "Programs", accented: false) {
+                                showPrograms = true
+                            }
+                            quickToolPill(icon: "timer", title: "HIIT Timer", accented: false) {
+                                showIntervalTimer = true
+                            }
+                            quickToolPill(icon: "clock.arrow.circlepath", title: "History", accented: false) {
+                                showHistory = true
+                            }
+                        }
+                    }
+
+                    // Search bar
+                    HStack(spacing: 10) {
+                        Image(systemName: "magnifyingglass")
+                            .foregroundStyle(Theme.mint)
+                        TextField("Search workouts, goals, or styles...", text: $search)
+                            .font(.system(size: 15, weight: .regular, design: .serif))
+                            .foregroundStyle(Theme.textPrimary)
+                        if !search.isEmpty {
+                            Button { search = "" } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundStyle(Theme.textTertiary)
                             }
                             .buttonStyle(.plain)
                         }
                     }
-                }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .background(
+                        Capsule()
+                            .fill(Theme.surface.opacity(0.88))
+                            .overlay(Capsule().strokeBorder(Theme.border, lineWidth: 1))
+                    )
+
+                    // Category chips
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(featuredCategories) { cat in
+                                let active = selectedCategory == cat
+                                Button {
+                                    withAnimation(.easeInOut(duration: 0.16)) { selectedCategory = cat }
+                                } label: {
+                                    Text(cat.rawValue)
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(active ? Theme.onAccent : Theme.textSecondary)
+                                        .padding(.horizontal, 13)
+                                        .padding(.vertical, 8)
+                                        .background(
+                                            Capsule()
+                                                .fill(active ? Theme.mint : Theme.subtleFill)
+                                                .overlay(Capsule().strokeBorder(active ? Color.clear : Theme.borderSubtle, lineWidth: 1))
+                                        )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
 
                 // Compact Filter Row (Favorites, Duration, Difficulty, Bodyweight)
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -165,15 +222,23 @@ struct WorkoutLibraryView: View {
                     }
                 }
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 10)
-            .padding(.bottom, Theme.tabBarClearance)
+                .padding(.horizontal, 18)
+                .padding(.bottom, Theme.tabBarClearance)
+            }
         }
-        .darkScreenBackground()
-        .navigationTitle("Workout Library")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(item: $previewTemplate) { template in
             WorkoutTemplateDetailView(template: template, onStartLive: onStartLive)
+        }
+        .navigationDestination(isPresented: $showPrograms) {
+            ProgramsHubView(onStartLive: onStartLive)
+        }
+        .navigationDestination(isPresented: $showHistory) {
+            WorkoutHistoryView()
+        }
+        .sheet(isPresented: $showIntervalTimer) {
+            IntervalTimerView()
+                .tint(Theme.mint)
         }
         .confirmationDialog("Replace your current active workout?", isPresented: $confirmReplace, titleVisibility: .visible) {
             Button("Discard previous & start this", role: .destructive) {
@@ -191,13 +256,33 @@ struct WorkoutLibraryView: View {
         }
     }
 
+    private func quickToolPill(icon: String, title: String, accented: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.caption.weight(.semibold))
+                Text(title)
+                    .font(.caption.weight(.semibold))
+            }
+            .foregroundStyle(accented ? Theme.onAccent : Theme.textPrimary)
+            .padding(.horizontal, 13)
+            .padding(.vertical, 9)
+            .background(
+                Capsule()
+                    .fill(accented ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.surface.opacity(0.88)))
+                    .overlay(Capsule().strokeBorder(accented ? Color.clear : Theme.border, lineWidth: 1))
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
     private func templateCard(_ template: WorkoutTemplate, isFavorite: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
                 WorkoutIconTile(symbol: template.symbol, size: 42)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(template.title)
-                        .font(.headline)
+                        .font(.system(size: 18, weight: .semibold, design: .serif))
                         .foregroundStyle(Theme.textPrimary)
                     Text(template.subtitle)
                         .font(.caption)
@@ -218,7 +303,7 @@ struct WorkoutLibraryView: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(isFavorite ? Theme.mint : Theme.textTertiary)
                         .frame(width: 34, height: 34)
-                        .background(Circle().fill(Color.white.opacity(0.05)))
+                        .background(Circle().fill(Theme.subtleFill))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(isFavorite ? "Remove from favorites" : "Add to favorites")
@@ -251,7 +336,7 @@ struct WorkoutLibraryView: View {
                         .foregroundStyle(Theme.textPrimary)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
-                        .background(Capsule().fill(Color.white.opacity(0.08)))
+                        .background(Capsule().fill(Theme.subtleFill))
                 }
                 .buttonStyle(.plain)
 
@@ -271,10 +356,10 @@ struct WorkoutLibraryView: View {
                         Text("Start")
                             .font(.caption.weight(.bold))
                     }
-                    .foregroundStyle(Color.black)
+                    .foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
-                    .background(Capsule().fill(Theme.mint))
+                    .background(Capsule().fill(Theme.accentGradient))
                 }
                 .buttonStyle(.plain)
             }
@@ -295,12 +380,12 @@ struct WorkoutLibraryView: View {
                 Text(title)
                     .font(.caption2.weight(.semibold))
             }
-            .foregroundStyle(active ? Color.black : Theme.textSecondary)
+            .foregroundStyle(active ? Theme.onAccent : Theme.textSecondary)
             .padding(.horizontal, 11)
             .padding(.vertical, 7)
             .background(
                 Capsule()
-                    .fill(active ? Theme.mint : Color.white.opacity(0.05))
+                    .fill(active ? Theme.mint : Theme.subtleFill)
                     .overlay(Capsule().strokeBorder(active ? Color.clear : Theme.borderSubtle, lineWidth: 1))
             )
         }
@@ -319,7 +404,7 @@ struct WorkoutLibraryView: View {
         .padding(.vertical, 7)
         .background(
             Capsule()
-                .fill(active ? Theme.mintTint : Color.white.opacity(0.05))
+                .fill(active ? Theme.mintTint : Theme.subtleFill)
                 .overlay(Capsule().strokeBorder(active ? Theme.mint.opacity(0.4) : Theme.borderSubtle, lineWidth: 1))
         )
     }
@@ -355,7 +440,7 @@ struct WorkoutTemplateDetailView: View {
                                 .font(.system(size: 16, weight: .semibold))
                                 .foregroundStyle(Theme.mint)
                                 .frame(width: 40, height: 40)
-                                .background(Circle().fill(Color.white.opacity(0.08)).overlay(Circle().strokeBorder(Theme.border, lineWidth: 1)))
+                                .background(Circle().fill(Theme.surface.opacity(0.85)).overlay(Circle().strokeBorder(Theme.border, lineWidth: 1)))
                         }
                         .buttonStyle(.plain)
                         Spacer()
@@ -376,7 +461,7 @@ struct WorkoutTemplateDetailView: View {
                             .foregroundStyle(Theme.mint)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
-                            .background(Capsule().fill(Color.white.opacity(0.08)))
+                            .background(Capsule().fill(Theme.surface.opacity(0.85)).overlay(Capsule().strokeBorder(Theme.border, lineWidth: 1)))
                         }
                     }
                     .padding(.top, 8)
@@ -387,7 +472,7 @@ struct WorkoutTemplateDetailView: View {
                             .tracking(2.0)
                             .foregroundStyle(Theme.mint)
                         Text(template.title)
-                            .font(.system(size: 30, weight: .bold))
+                            .font(.system(size: 32, weight: .bold, design: .serif))
                             .foregroundStyle(Theme.textPrimary)
                         Text(template.subtitle)
                             .font(.subheadline)
@@ -396,9 +481,9 @@ struct WorkoutTemplateDetailView: View {
 
                     HStack(spacing: 0) {
                         statItem(icon: "timer", bold: "\(template.minutes)", unit: "min")
-                        Rectangle().fill(Color.white.opacity(0.14)).frame(width: 1, height: 22)
+                        Rectangle().fill(Theme.border).frame(width: 1, height: 22)
                         statItem(icon: "square.stack.3d.up.fill", bold: "\(totalSets)", unit: "sets")
-                        Rectangle().fill(Color.white.opacity(0.14)).frame(width: 1, height: 22)
+                        Rectangle().fill(Theme.border).frame(width: 1, height: 22)
                         statItem(icon: "list.bullet", bold: "\(items.count)", unit: "exercises")
                     }
                     .padding(.vertical, 6)
@@ -460,7 +545,7 @@ struct WorkoutTemplateDetailView: View {
                                     .padding(.vertical, 13)
 
                                     if idx < items.count - 1 {
-                                        Rectangle().fill(Color.white.opacity(0.08)).frame(height: 0.6)
+                                        Rectangle().fill(Theme.borderSubtle).frame(height: 0.6)
                                     }
                                 }
                             }
@@ -478,10 +563,10 @@ struct WorkoutTemplateDetailView: View {
                     } label: {
                         Label("Start Workout", systemImage: "play.fill")
                             .font(.headline.weight(.bold))
-                            .foregroundStyle(Color.black)
+                            .foregroundStyle(Theme.onAccent)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 15)
-                            .background(Capsule().fill(Theme.mint))
+                            .background(Capsule().fill(Theme.accentGradient))
                     }
                     .buttonStyle(.plain)
                     .padding(.top, 6)

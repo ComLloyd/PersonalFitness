@@ -835,7 +835,7 @@ struct TrainingPlanView: View {
                                 .frame(width: 40, height: 40)
                                 .background(
                                     Circle()
-                                        .fill(Color.white.opacity(0.08))
+                                        .fill(Theme.surface.opacity(0.85))
                                         .overlay(Circle().strokeBorder(Theme.border, lineWidth: 1))
                                 )
                         }
@@ -863,7 +863,7 @@ struct TrainingPlanView: View {
                                 .frame(width: 40, height: 40)
                                 .background(
                                     Circle()
-                                        .fill(Color.white.opacity(0.08))
+                                        .fill(Theme.surface.opacity(0.85))
                                         .overlay(Circle().strokeBorder(Theme.border, lineWidth: 1))
                                 )
                         }
@@ -872,17 +872,17 @@ struct TrainingPlanView: View {
 
                     // Kicker, Title, Date
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("WORKOUT")
+                        Text("FROM YOUR PLAN")
                             .font(.caption.weight(.semibold))
                             .tracking(2.2)
-                            .foregroundStyle(Theme.textSecondary)
+                            .foregroundStyle(Theme.mint)
 
                         Text(current.title)
-                            .font(.system(size: 32, weight: .bold))
+                            .font(.system(size: 34, weight: .bold, design: .serif))
                             .foregroundStyle(Theme.textPrimary)
 
                         Text(current.date.formatted(.dateTime.month(.abbreviated).day().year()))
-                            .font(.subheadline)
+                            .font(.system(size: 15, weight: .regular, design: .serif).italic())
                             .foregroundStyle(Theme.textSecondary)
                     }
 
@@ -963,7 +963,7 @@ struct TrainingPlanView: View {
 
                                     if idx < current.items.count - 1 {
                                         Rectangle()
-                                            .fill(Color.white.opacity(0.08))
+                                            .fill(Theme.surface.opacity(0.85))
                                             .frame(height: 0.6)
                                     }
                                 }
@@ -1004,7 +1004,7 @@ struct TrainingPlanView: View {
                     } label: {
                         Label("Start Guided Workout", systemImage: "play.fill")
                             .font(.headline.weight(.bold))
-                            .foregroundStyle(Color.black)
+                            .foregroundStyle(Theme.onAccent)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 15)
                             .background(Capsule().fill(Theme.mint))
@@ -1043,7 +1043,7 @@ struct TrainingPlanView: View {
 
     private var verticalStatDivider: some View {
         Rectangle()
-            .fill(Color.white.opacity(0.14))
+            .fill(Theme.border)
             .frame(width: 1, height: 22)
             .padding(.horizontal, 12)
     }
@@ -1110,7 +1110,7 @@ struct TrainingRecap: View {
                                 .frame(width: 40, height: 40)
                                 .background(
                                     Circle()
-                                        .fill(Color.white.opacity(0.08))
+                                        .fill(Theme.surface.opacity(0.85))
                                         .overlay(Circle().strokeBorder(Theme.border, lineWidth: 1))
                                 )
                         }
@@ -1140,7 +1140,7 @@ struct TrainingRecap: View {
                                 .frame(width: 40, height: 40)
                                 .background(
                                     Circle()
-                                        .fill(Color.white.opacity(0.08))
+                                        .fill(Theme.surface.opacity(0.85))
                                         .overlay(Circle().strokeBorder(Theme.border, lineWidth: 1))
                                 )
                         }
@@ -1148,26 +1148,26 @@ struct TrainingRecap: View {
                     .padding(.top, 8)
 
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("WORKOUT")
+                        Text("WORKOUT RECAP")
                             .font(.caption.weight(.semibold))
                             .tracking(2.2)
-                            .foregroundStyle(Theme.textSecondary)
+                            .foregroundStyle(Theme.mint)
 
                         Text(session.title)
-                            .font(.system(size: 32, weight: .bold))
+                            .font(.system(size: 34, weight: .bold, design: .serif))
                             .foregroundStyle(Theme.textPrimary)
 
                         Text(session.startedAt.formatted(date: .abbreviated, time: .shortened))
-                            .font(.subheadline)
+                            .font(.system(size: 15, weight: .regular, design: .serif).italic())
                             .foregroundStyle(Theme.textSecondary)
                     }
 
                     // 3-stat horizontal strip (min | sets | volume or effort)
                     HStack(spacing: 0) {
                         recapInlineStat(icon: "timer", bold: "\(minutes)", unit: "min")
-                        Rectangle().fill(Color.white.opacity(0.14)).frame(width: 1, height: 22).padding(.horizontal, 10)
+                        Rectangle().fill(Theme.border).frame(width: 1, height: 22).padding(.horizontal, 10)
                         recapInlineStat(icon: "square.stack.3d.up.fill", bold: "\(session.sets.count)", unit: "sets")
-                        Rectangle().fill(Color.white.opacity(0.14)).frame(width: 1, height: 22).padding(.horizontal, 10)
+                        Rectangle().fill(Theme.border).frame(width: 1, height: 22).padding(.horizontal, 10)
                         if session.totalVolumeKg > 0 {
                             let vol = store.data.preferences.metric ? session.totalVolumeKg : (session.totalVolumeKg / 0.45359237)
                             recapInlineStat(icon: "scalemass.fill", bold: Int(vol.rounded()).formatted(), unit: store.data.preferences.metric ? "kg" : "lb")
@@ -1218,7 +1218,7 @@ struct TrainingRecap: View {
                                             if hasPR {
                                                 Text("PR")
                                                     .font(.system(size: 10, weight: .bold))
-                                                    .foregroundStyle(Color.black)
+                                                    .foregroundStyle(Theme.onAccent)
                                                     .padding(.horizontal, 6)
                                                     .padding(.vertical, 2)
                                                     .background(Capsule().fill(Theme.mint))
@@ -1246,7 +1246,7 @@ struct TrainingRecap: View {
 
                                 if idx < ids.count - 1 {
                                     Rectangle()
-                                        .fill(Color.white.opacity(0.08))
+                                        .fill(Theme.surface.opacity(0.85))
                                         .frame(height: 0.6)
                                 }
                             }
