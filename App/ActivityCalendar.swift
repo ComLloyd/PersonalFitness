@@ -36,11 +36,13 @@ private enum ActivityColorMetric: String, CaseIterable {
 
 struct ActivityView: View {
     @EnvironmentObject var store: AppStore
+    var onStartLiveWorkout: () -> Void = {}
     @State private var log = false
     @State private var period = ActivityPeriod.ninetyDays
     @State private var date = Date()
     @State private var mode = ActivityColorMetric.duration
     @State private var selectedDay: Date?
+    @State private var showingMetrics = false
     @State private var showingReports = false
     @State private var showingWeeklyReport = false
     @State private var showingHealth = false
@@ -54,19 +56,29 @@ struct ActivityView: View {
         let recoveryDays = store.data.activity.recoveryDays
         let yearSummary = index.summary(in: ActivityPeriod.year.interval(date))
         let weekSummary = index.summary(in: ActivityPeriod.week.interval(.now))
-        let recentSessions = Array(store.data.training.history.sorted { $0.startedAt > $1.startedAt }.prefix(5))
+        let recentSessions = Array(store.data.training.history.sorted { $0.startedAt > $1.startedAt }.prefix(8))
+        let prCount = store.data.training.personalRecordsWall(limit: 20).count
+        let latestWeight = store.data.activity.bodyMeasurements
+            .filter { $0.weightKg != nil }
+            .sorted { $0.date > $1.date }
+            .first?.weightKg
         let metric = store.data.preferences.metric
 
         ZStack(alignment: .top) {
             Theme.bg.ignoresSafeArea()
-            AtmosphericHeaderBackdrop(height: 175, opacity: 0.62)
+            VStack(spacing: 0) {
+                AtmosphericHeaderBackdrop(height: 175, opacity: 0.72)
+                Spacer()
+                AtmosphericBottomBackdrop(height: 170, opacity: 0.55)
+            }
+            .ignoresSafeArea()
 
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 18) {
-                    // Editorial Header: Activity title + 1-tap Log + Tools menu
+                VStack(alignment: .leading, spacing: 20) {
+                    // Editorial Header: Log title + 1-tap Log Activity + Tools
                     HStack(alignment: .center, spacing: 10) {
-                        Text("Activity")
-                            .font(.system(size: 36, weight: .bold, design: .serif))
+                        Text("Log")
+                            .font(.system(size: 38, weight: .bold, design: .serif))
                             .foregroundStyle(Theme.textPrimary)
                         Spacer()
                         Button { log = true } label: {
@@ -76,16 +88,14 @@ struct ActivityView: View {
                         .accessibilityLabel("Log activity")
 
                         Menu {
-                            Button { log = true } label: { Label("Log Activity", systemImage: "plus.circle") }
-                            Button { showingWeeklyReport = true } label: { Label("Weekly Report & Challenges", systemImage: "chart.bar.doc.horizontal") }
-                            Button { showingReports = true } label: { Label("Progress Reports & Records", systemImage: "chart.xyaxis.line") }
+                            Button { log = true } label: { Label("Log Cardio / Activity", systemImage: "plus.circle") }
+                            Button { showingMetrics = true } label: { Label("Body Weight & PR Wall", systemImage: "scalemass") }
+                            Button { showingWeeklyReport = true } label: { Label("Weekly Report", systemImage: "chart.bar.doc.horizontal") }
+                            Button { showingReports = true } label: { Label("Progress Reports", systemImage: "chart.xyaxis.line") }
                             if yearSummary.active {
-                                Button { showingWrapped = true } label: { Label("\(date.formatted(.dateTime.year())) Fitness Wrapped", systemImage: "sparkles") }
+                                Button { showingWrapped = true } label: { Label("\(date.formatted(.dateTime.year())) Wrapped", systemImage: "sparkles") }
                             }
-                            if store.data.preferences.showLevels {
-                                Button { showingMilestones = true } label: { Label("Levels & Milestones", systemImage: "medal") }
-                            }
-                            Button { showingHealth = true } label: { Label("Apple Health & Check-Ins", systemImage: "heart.text.square") }
+                            Button { showingHealth = true } label: { Label("Apple Health & Recovery", systemImage: "heart.text.square") }
                             Divider()
                             Menu("Color Heatmap By") {
                                 ForEach(ActivityColorMetric.allCases, id: \.self) { m in
@@ -105,76 +115,74 @@ struct ActivityView: View {
                         }
                         .accessibilityLabel("Activity tools")
                     }
-                    .padding(.top, 38)
+                    .padding(.top, 10)
 
-                    // Card 1: Streak Card (matches approved Activity mockup)
-                    ZStack(alignment: .bottomTrailing) {
-                        streakSparkline(index: index)
-                            .frame(width: 175, height: 64)
-                            .padding(.trailing, 8)
-                            .padding(.bottom, 6)
-                            .allowsHitTesting(false)
-
-                        HStack(spacing: 0) {
-                            HStack(spacing: 14) {
+                    // Open-Canvas 3-Column KPI Strip (NO boxes — pure typography & vertical hairlines)
+                    HStack(spacing: 0) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 5) {
                                 Image(systemName: "flame.fill")
-                                    .font(.system(size: 34, weight: .semibold))
+                                    .font(.caption.weight(.semibold))
                                     .foregroundStyle(Theme.mint)
-                                    .shadow(color: Theme.mint.opacity(0.30), radius: 10)
-
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Streak")
-                                        .font(.caption.weight(.medium))
-                                        .foregroundStyle(Theme.textSecondary)
-                                    HStack(alignment: .firstTextBaseline, spacing: 5) {
-                                        Text("\(streak.current)")
-                                            .font(.system(size: 36, weight: .bold).monospacedDigit())
-                                            .foregroundStyle(Theme.textPrimary)
-                                        Text(streak.current == 1 ? "day" : "days")
-                                            .font(.subheadline)
-                                            .foregroundStyle(Theme.textSecondary)
-                                    }
-                                }
+                                Text("STREAK")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .tracking(1.4)
+                                    .foregroundStyle(Theme.textTertiary)
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-
-                            Rectangle()
-                                .fill(Theme.border)
-                                .frame(width: 1, height: 48)
-                                .padding(.horizontal, 16)
-
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Best")
-                                    .font(.caption.weight(.medium))
+                            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                                Text("\(streak.current)")
+                                    .font(.system(size: 30, weight: .bold, design: .serif).monospacedDigit())
+                                    .foregroundStyle(Theme.textPrimary)
+                                Text("d")
+                                    .font(.subheadline)
                                     .foregroundStyle(Theme.textSecondary)
-                                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                                    Text("\(streak.longest)")
-                                        .font(.system(size: 22, weight: .bold).monospacedDigit())
-                                        .foregroundStyle(Theme.textPrimary)
-                                    Text(streak.longest == 1 ? "day" : "days")
-                                        .font(.caption)
-                                        .foregroundStyle(Theme.textSecondary)
-                                }
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            Text("Best \(streak.longest)d")
+                                .font(.caption2)
+                                .foregroundStyle(Theme.textSecondary)
                         }
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 22)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                        Rectangle().fill(Theme.borderSubtle).frame(width: 1, height: 48).padding(.horizontal, 12)
+
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("THIS WEEK")
+                                .font(.system(size: 10, weight: .semibold))
+                                .tracking(1.4)
+                                .foregroundStyle(Theme.textTertiary)
+                            Text("\(weekSummary.sessions)")
+                                .font(.system(size: 30, weight: .bold, design: .serif).monospacedDigit())
+                                .foregroundStyle(Theme.textPrimary)
+                            Text("\(Int((weekSummary.seconds / 60).rounded())) min")
+                                .font(.caption2)
+                                .foregroundStyle(Theme.textSecondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                        Rectangle().fill(Theme.borderSubtle).frame(width: 1, height: 48).padding(.horizontal, 12)
+
+                        let volDisplay = metric ? weekSummary.volumeKG : weekSummary.volumeKG * 2.20462262
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("VOLUME")
+                                .font(.system(size: 10, weight: .semibold))
+                                .tracking(1.4)
+                                .foregroundStyle(Theme.textTertiary)
+                            Text(volDisplay >= 1000 ? String(format: "%.1fk", volDisplay / 1000) : "\(Int(volDisplay.rounded()))")
+                                .font(.system(size: 30, weight: .bold, design: .serif).monospacedDigit())
+                                .foregroundStyle(Theme.textPrimary)
+                            Text(metric ? "kg lifted" : "lb lifted")
+                                .font(.caption2)
+                                .foregroundStyle(Theme.textSecondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .glassCard(cornerRadius: 24, highlighted: true)
+                    .padding(.vertical, 4)
 
-                    // Card 2: Last 90 Days Heatmap Card (matches approved Activity mockup)
-                    VStack(alignment: .leading, spacing: 18) {
+                    EditorialHairline()
+
+                    // Open-Canvas Consistency Heatmap (NO giant box)
+                    VStack(alignment: .leading, spacing: 14) {
                         HStack(spacing: 10) {
-                            Image(systemName: "calendar")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Theme.mint)
-                                .frame(width: 30, height: 30)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .fill(Theme.mintTint)
-                                )
-
                             Menu {
                                 ForEach(ActivityPeriod.allCases, id: \.self) { p in
                                     Button {
@@ -190,11 +198,11 @@ struct ActivityView: View {
                             } label: {
                                 HStack(spacing: 6) {
                                     Text(periodLabel)
-                                        .font(.headline.weight(.semibold))
+                                        .font(.system(size: 18, weight: .semibold, design: .serif))
                                         .foregroundStyle(Theme.textPrimary)
                                     Image(systemName: "chevron.down")
                                         .font(.caption2.weight(.bold))
-                                        .foregroundStyle(Theme.textSecondary)
+                                        .foregroundStyle(Theme.mint)
                                 }
                             }
 
@@ -205,7 +213,7 @@ struct ActivityView: View {
                                     Image(systemName: "chevron.left")
                                         .font(.caption.weight(.bold))
                                         .foregroundStyle(Theme.textPrimary)
-                                        .frame(width: 32, height: 32)
+                                        .frame(width: 28, height: 28)
                                         .background(Circle().fill(Theme.subtleFill))
                                 }
                                 .buttonStyle(.plain)
@@ -216,7 +224,7 @@ struct ActivityView: View {
                                     Image(systemName: "chevron.right")
                                         .font(.caption.weight(.bold))
                                         .foregroundStyle(atPresent ? Theme.textTertiary : Theme.textPrimary)
-                                        .frame(width: 32, height: 32)
+                                        .frame(width: 28, height: 28)
                                         .background(Circle().fill(Theme.subtleFill))
                                 }
                                 .buttonStyle(.plain)
@@ -246,20 +254,19 @@ struct ActivityView: View {
                             }
                         }
 
-                        // Compact Legend: Less □□□□□ More   □ Today
                         HStack(spacing: 8) {
                             Text("Less")
-                                .font(.caption)
+                                .font(.caption2)
                                 .foregroundStyle(Theme.textSecondary)
                             HStack(spacing: 4) {
                                 ForEach([0.0, 0.25, 0.5, 0.75, 1.0], id: \.self) { level in
                                     RoundedRectangle(cornerRadius: 3.5, style: .continuous)
                                         .fill(level == 0 ? Theme.subtleFill : Theme.mint.opacity(0.22 + 0.74 * level))
-                                        .frame(width: 13, height: 13)
+                                        .frame(width: 12, height: 12)
                                 }
                             }
                             Text("More")
-                                .font(.caption)
+                                .font(.caption2)
                                 .foregroundStyle(Theme.textSecondary)
 
                             Spacer()
@@ -267,83 +274,80 @@ struct ActivityView: View {
                             HStack(spacing: 6) {
                                 RoundedRectangle(cornerRadius: 3.5, style: .continuous)
                                     .strokeBorder(Theme.mint, lineWidth: 1.5)
-                                    .frame(width: 13, height: 13)
+                                    .frame(width: 12, height: 12)
                                 Text("Today")
-                                    .font(.caption)
+                                    .font(.caption2)
                                     .foregroundStyle(Theme.textSecondary)
                             }
                         }
                     }
-                    .padding(18)
-                    .glassCard(cornerRadius: 24)
 
-                    // This Week Summary Strip
-                    HStack(spacing: 10) {
-                        weekStatTile(
-                            title: "Sessions",
-                            value: "\(weekSummary.sessions)",
-                            detail: "this week"
-                        )
-                        weekStatTile(
-                            title: "Active Time",
-                            value: "\(Int((weekSummary.seconds / 60).rounded()))",
-                            detail: "minutes"
-                        )
-                        let volDisplay = metric ? weekSummary.volumeKG : weekSummary.volumeKG * 2.20462262
-                        weekStatTile(
-                            title: "Volume",
-                            value: volDisplay >= 1000 ? String(format: "%.1fk", volDisplay / 1000) : "\(Int(volDisplay.rounded()))",
-                            detail: metric ? "kg lifted" : "lb lifted"
-                        )
-                    }
+                    EditorialHairline()
 
-                    // Weekly Report & Progress Insights Shortcuts
-                    HStack(spacing: 10) {
-                        Button { showingWeeklyReport = true } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: "chart.bar.doc.horizontal")
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(Theme.mint)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Weekly Report")
-                                        .font(.system(size: 14, weight: .semibold, design: .serif))
-                                        .foregroundStyle(Theme.textPrimary)
-                                    Text("Trends & goals")
-                                        .font(.caption2)
-                                        .foregroundStyle(Theme.textSecondary)
-                                }
-                                Spacer()
-                            }
-                            .padding(13)
-                            .glassCard(cornerRadius: 16)
-                        }
-                        .buttonStyle(.plain)
-
-                        Button { showingReports = true } label: {
-                            HStack(spacing: 10) {
+                    // Open-Canvas Body Weight, PRs & Muscle Recovery Links
+                    VStack(spacing: 0) {
+                        Button { showingMetrics = true } label: {
+                            HStack(spacing: 14) {
                                 Image(systemName: "trophy")
-                                    .font(.subheadline.weight(.semibold))
+                                    .font(.system(size: 16, weight: .medium))
                                     .foregroundStyle(Theme.mint)
+                                    .frame(width: 28)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("Records")
-                                        .font(.system(size: 14, weight: .semibold, design: .serif))
+                                    Text("Personal Records & Body Weight")
+                                        .font(.system(size: 17, weight: .semibold, design: .serif))
                                         .foregroundStyle(Theme.textPrimary)
-                                    Text("PRs & totals")
-                                        .font(.caption2)
+                                    let weightLabel: String = {
+                                        guard let w = latestWeight else { return "\(prCount) PRs  •  Log body weight" }
+                                        let val = metric ? w : w * 2.20462262
+                                        return "\(val.formatted(.number.precision(.fractionLength(1)))) \(metric ? "kg" : "lb")  •  \(prCount) PRs"
+                                    }()
+                                    Text(weightLabel)
+                                        .font(.caption)
                                         .foregroundStyle(Theme.textSecondary)
                                 }
                                 Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(Theme.textTertiary)
                             }
-                            .padding(13)
-                            .glassCard(cornerRadius: 16)
+                            .padding(.vertical, 12)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        EditorialHairline()
+
+                        Button { showingWeeklyReport = true } label: {
+                            HStack(spacing: 14) {
+                                Image(systemName: "chart.bar.doc.horizontal")
+                                    .font(.system(size: 16, weight: .medium))
+                                    .foregroundStyle(Theme.mint)
+                                    .frame(width: 28)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Weekly Report & Muscle Volume")
+                                        .font(.system(size: 17, weight: .semibold, design: .serif))
+                                        .foregroundStyle(Theme.textPrimary)
+                                    Text("Week-over-week trends & goals")
+                                        .font(.caption)
+                                        .foregroundStyle(Theme.textSecondary)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(Theme.textTertiary)
+                            }
+                            .padding(.vertical, 12)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
 
-                    // Recent Sessions Timeline (matching Today's editorial rows)
-                    VStack(alignment: .leading, spacing: 10) {
+                    EditorialHairline()
+
+                    // Open-Canvas Workout History Ledger
+                    VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            EditorialSectionKicker(title: "Recent Sessions")
+                            EditorialSectionKicker(title: "Workout History")
                             Spacer()
                             Button("Log Activity") { log = true }
                                 .font(.caption.weight(.semibold))
@@ -352,27 +356,15 @@ struct ActivityView: View {
                         }
 
                         if recentSessions.isEmpty {
-                            HStack(spacing: 12) {
-                                Image(systemName: "figure.strengthtraining.traditional")
-                                    .font(.title3)
-                                    .foregroundStyle(Theme.mint)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("No sessions logged yet")
-                                        .font(.system(size: 16, weight: .semibold, design: .serif))
-                                        .foregroundStyle(Theme.textPrimary)
-                                    Text("Complete a workout from Today or tap + to log a run, walk, or ride.")
-                                        .font(.caption)
-                                        .foregroundStyle(Theme.textSecondary)
-                                }
-                            }
-                            .padding(14)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .glassCard(cornerRadius: 18)
+                            Text("Completed workouts appear here with sets, volume, and PRs. Start one from Today or tap + above to log cardio.")
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.textSecondary)
+                                .padding(.vertical, 6)
                         } else {
                             VStack(spacing: 0) {
                                 ForEach(Array(recentSessions.enumerated()), id: \.element.id) { idx, session in
                                     Button { selectedRecap = session } label: {
-                                        HStack(spacing: 12) {
+                                        HStack(spacing: 14) {
                                             Image(systemName: "dumbbell.fill")
                                                 .font(.system(size: 16, weight: .medium))
                                                 .foregroundStyle(Theme.mint)
@@ -405,13 +397,14 @@ struct ActivityView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 18)
-                .padding(.bottom, Theme.tabBarClearance + 20)
+                .padding(.horizontal, 22)
+                .padding(.bottom, Theme.tabBarClearance + 24)
             }
         }
         .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(item: $selectedDay) { day in ActivityDayDetail(date: day) }
         .navigationDestination(item: $selectedRecap) { session in TrainingRecap(session: session) }
+        .navigationDestination(isPresented: $showingMetrics) { BodyMetricsAndPRsView() }
         .navigationDestination(isPresented: $showingWeeklyReport) { WeeklyReportView() }
         .navigationDestination(isPresented: $showingReports) { ActivityReports() }
         .navigationDestination(isPresented: $showingHealth) { ActivityHealthView() }

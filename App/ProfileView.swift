@@ -128,9 +128,42 @@ struct ProfileView: View {
                         .padding(.horizontal, 42)
                         .padding(.top, 18)
 
-                        // Centered 5-item Settings List with dynamic scroll-fade
+                        // Quick Units Toggle: lb | kg
+                        HStack(spacing: 8) {
+                            ForEach([false, true], id: \.self) { isMetric in
+                                let active = store.data.preferences.metric == isMetric
+                                Button {
+                                    store.update { $0.preferences.metric = isMetric }
+                                } label: {
+                                    Text(isMetric ? "kg / cm" : "lb / in")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(active ? Theme.onAccent : Theme.textSecondary)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 8)
+                                        .background(
+                                            Capsule()
+                                                .fill(active ? Theme.mint : Theme.subtleFill)
+                                                .overlay(Capsule().strokeBorder(active ? Color.clear : Theme.borderSubtle, lineWidth: 1))
+                                        )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 68)
+                        .padding(.top, 10)
+
+                        // Centered Settings List with dynamic scroll-fade
                         VStack(spacing: 0) {
                             ScrollFadeRow(viewportHeight: outer.size.height, baseIndex: 0) {
+                                NavigationLink { TrainingView() } label: {
+                                    minimalRow(icon: "calendar", title: "Weekly Plan", destructive: false)
+                                }
+                                .buttonStyle(.plain)
+                            }
+
+                            minimalDivider
+
+                            ScrollFadeRow(viewportHeight: outer.size.height, baseIndex: 1) {
                                 NavigationLink { TrainingHubSettingsView() } label: {
                                     minimalRow(icon: "dumbbell", title: "Training", destructive: false)
                                 }

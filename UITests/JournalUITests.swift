@@ -55,7 +55,7 @@ final class JournalUITests: XCTestCase {
             profileShot.lifetime = .keepAlways
             add(profileShot)
 
-            // Switch to Light theme briefly to verify & capture Light Mode across all 5 tabs!
+            // Switch to Light theme briefly to verify & capture Light Mode across all 3 tabs!
             let lightBtn = app.buttons["Light"].firstMatch
             let closeBtn = app.buttons["Close settings"].firstMatch
             if lightBtn.waitForExistence(timeout: 2) {
@@ -64,7 +64,7 @@ final class JournalUITests: XCTestCase {
                 if closeBtn.waitForExistence(timeout: 2) {
                     closeBtn.tap()
                     usleep(400_000)
-                    for title in ["Today", "Body", "Plan", "Nutrient", "Activity"] {
+                    for title in ["Today", "Fuel", "Log"] {
                         let tab = app.buttons[title].firstMatch
                         if tab.waitForExistence(timeout: 3) {
                             tab.tap()
@@ -97,8 +97,8 @@ final class JournalUITests: XCTestCase {
             }
         }
 
-        // 1. Capture all 5 redesigned tabs in exact order
-        for title in ["Today", "Body", "Plan", "Nutrient", "Activity"] {
+        // 1. Capture all 3 clean tabs in Dark Mode
+        for title in ["Today", "Fuel", "Log"] {
             let tab = app.buttons[title].firstMatch
             XCTAssertTrue(tab.waitForExistence(timeout: 5), title)
             tab.tap()
@@ -109,23 +109,12 @@ final class JournalUITests: XCTestCase {
             add(screen)
         }
 
-        // 2. Capture Body Rear view
-        app.buttons["Body"].firstMatch.tap()
-        let rearBtn = app.buttons["Rear"].firstMatch
-        if rearBtn.waitForExistence(timeout: 4) {
-            rearBtn.tap()
-            usleep(350_000)
-            let rearShot = XCTAttachment(screenshot: app.screenshot())
-            rearShot.name = "BodyRear-simulator"
-            rearShot.lifetime = .keepAlways
-            add(rearShot)
-        }
-
-        // 3. Test Nutrient quick water add + manual food log + verify updated calories & macros
-        app.buttons["Nutrient"].firstMatch.tap()
-        let waterAdd = app.buttons.containing(NSPredicate(format: "label CONTAINS[c] %@", "+")).firstMatch
-        if waterAdd.waitForExistence(timeout: 3) {
-            waterAdd.tap()
+        // 2. Test Fuel quick water add + 1-tap staple + food picker
+        app.buttons["Fuel"].firstMatch.tap()
+        let quickShake = app.buttons["Quick log Protein Shake"].firstMatch
+        if quickShake.waitForExistence(timeout: 3) {
+            quickShake.tap()
+            usleep(300_000)
         }
         let logFoodBtn = app.buttons["Log Food"].firstMatch
         XCTAssertTrue(logFoodBtn.waitForExistence(timeout: 5))
@@ -137,45 +126,18 @@ final class JournalUITests: XCTestCase {
         add(foodShot)
 
         let quickOats = app.buttons["Quick add Rolled oats (dry)"].firstMatch
-        let quickYogurt = app.buttons["Quick add Greek yogurt (plain, 2%)"].firstMatch
         if quickOats.waitForExistence(timeout: 4) {
             quickOats.tap()
             usleep(200_000)
-            if quickYogurt.waitForExistence(timeout: 2) {
-                quickYogurt.tap()
-                usleep(200_000)
-            }
             app.buttons["Cancel"].firstMatch.tap()
             usleep(450_000)
             let loggedShot = XCTAttachment(screenshot: app.screenshot())
-            loggedShot.name = "NutrientLogged-simulator"
+            loggedShot.name = "FuelLogged-simulator"
             loggedShot.lifetime = .keepAlways
             add(loggedShot)
         } else {
             app.buttons["Cancel"].firstMatch.tap()
         }
-
-        // 4. Test Plan -> Coach offline chat + Schedule
-        app.buttons["Plan"].firstMatch.tap()
-        let coachSeg = app.buttons["Coach"].firstMatch
-        if coachSeg.waitForExistence(timeout: 4) {
-            coachSeg.tap()
-            usleep(300_000)
-        }
-        let prompt = app.buttons["Today's workout"].firstMatch
-        XCTAssertTrue(prompt.waitForExistence(timeout: 5))
-        prompt.tap()
-        let replySource = app.staticTexts.containing(
-            NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@", "Offline coach", "local journal")
-        ).firstMatch
-        XCTAssertTrue(replySource.waitForExistence(timeout: 15))
-
-        app.buttons["Schedule"].firstMatch.tap()
-        usleep(350_000)
-        let planShot = XCTAttachment(screenshot: app.screenshot())
-        planShot.name = "ViewPlan-simulator"
-        planShot.lifetime = .keepAlways
-        add(planShot)
 
         // 5. Launch Guided Workout from Today, confirm a set, capture Active + Recovery + Completion + updated Today & Body!
         app.buttons["Today"].firstMatch.tap()

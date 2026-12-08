@@ -82,6 +82,84 @@ struct TodayView: View {
                         // Recent Workouts (or Upcoming Scheduled Workouts if history is empty)
                         recentOrUpcomingList(recent: recentSessions, upcoming: upcoming, dailyDay: dailyPlanDay, training: training)
                             .padding(.top, 20)
+
+                        // Quick Start Empty Workout (Hevy / Strong staple — open canvas, zero boxes)
+                        EditorialHairline()
+                            .padding(.top, 14)
+
+                        Button {
+                            store.update { _ = $0.training.startEmptyWorkout(title: "Freestyle Workout") }
+                            onOpenLiveWorkout()
+                        } label: {
+                            HStack(spacing: 16) {
+                                Image(systemName: "plus")
+                                    .font(.system(size: 18, weight: .semibold))
+                                    .foregroundStyle(Theme.mint)
+                                    .frame(width: 34)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Start Empty Workout")
+                                        .font(.system(size: 18, weight: .semibold, design: .serif))
+                                        .foregroundStyle(Theme.textPrimary)
+                                    Text("Log any exercises on the fly")
+                                        .font(.system(size: 13))
+                                        .foregroundStyle(Theme.textSecondary)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(Theme.textTertiary)
+                            }
+                            .padding(.vertical, 14)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        // Saved Routines (if any)
+                        if !training.savedRoutines.isEmpty {
+                            VStack(alignment: .leading, spacing: 0) {
+                                EditorialSectionKicker(title: "My Routines")
+                                    .padding(.top, 16)
+                                    .padding(.bottom, 6)
+
+                                ForEach(Array(training.savedRoutines.enumerated()), id: \.element.id) { idx, routine in
+                                    HStack(spacing: 16) {
+                                        Image(systemName: "bookmark.fill")
+                                            .font(.system(size: 16, weight: .medium))
+                                            .foregroundStyle(Theme.mint)
+                                            .frame(width: 34)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(routine.title)
+                                                .font(.system(size: 18, weight: .semibold, design: .serif))
+                                                .foregroundStyle(Theme.textPrimary)
+                                                .lineLimit(1)
+                                            Text("\(routine.exerciseIDs.count) exercises")
+                                                .font(.system(size: 13))
+                                                .foregroundStyle(Theme.textSecondary)
+                                        }
+                                        Spacer()
+                                        Button {
+                                            var ok = false
+                                            store.update { ok = $0.training.startRoutine(routine) }
+                                            if ok { onOpenLiveWorkout() }
+                                        } label: {
+                                            Image(systemName: "play.fill")
+                                                .font(.system(size: 12, weight: .bold))
+                                                .foregroundStyle(Theme.mint)
+                                                .offset(x: 1)
+                                                .frame(width: 38, height: 38)
+                                                .background(Circle().fill(Theme.mintTint))
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityLabel("Start \(routine.title)")
+                                    }
+                                    .padding(.vertical, 12)
+
+                                    if idx < training.savedRoutines.count - 1 {
+                                        EditorialHairline()
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 .padding(.horizontal, 22)

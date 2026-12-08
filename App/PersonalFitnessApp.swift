@@ -30,28 +30,22 @@ struct PersonalFitnessApp: App {
 
 enum JournalTab: String, CaseIterable, Hashable {
     case today = "Today"
-    case bodyMap = "Body"
-    case plan = "Plan"
-    case nutrient = "Nutrient"
-    case activity = "Activity"
+    case fuel = "Fuel"
+    case log = "Log"
 
     var icon: String {
         switch self {
         case .today: return "house"
-        case .bodyMap: return "figure.stand"
-        case .plan: return "calendar"
-        case .nutrient: return "fork.knife"
-        case .activity: return "chart.bar"
+        case .fuel: return "fork.knife"
+        case .log: return "chart.bar"
         }
     }
 
     var selectedIcon: String {
         switch self {
         case .today: return "house"
-        case .bodyMap: return "figure.stand"
-        case .plan: return "calendar"
-        case .nutrient: return "fork.knife"
-        case .activity: return "chart.bar.fill"
+        case .fuel: return "fork.knife"
+        case .log: return "chart.bar.fill"
         }
     }
 }
@@ -61,7 +55,6 @@ struct JournalRoot: View {
     @EnvironmentObject var account: AccountService
     @Environment(\.scenePhase) private var scenePhase
     @State private var tab = JournalTab.today
-    @State private var planSection = PlanSegment.viewPlan
     @State private var showingProfile = false
     @State private var showingLiveWorkout = false
     @State private var showingFreshStart = false
@@ -94,28 +87,16 @@ struct JournalRoot: View {
                             NavigationStack {
                                 TodayView(
                                     onOpenProfile: { showingProfile = true },
-                                    onOpenCoach: {
-                                        planSection = .chat
-                                        tab = .plan
-                                    },
+                                    onOpenCoach: { showingProfile = true },
                                     onOpenLiveWorkout: { showingLiveWorkout = true }
                                 )
                             }
-                        case .bodyMap:
-                            NavigationStack {
-                                BodyView(onStartLiveWorkout: { showingLiveWorkout = true })
-                            }
-                        case .plan:
-                            NavigationStack {
-                                PlanHubView(
-                                    segment: $planSection,
-                                    onOpenLiveWorkout: { showingLiveWorkout = true }
-                                )
-                            }
-                        case .nutrient:
+                        case .fuel:
                             NavigationStack { NutritionView() }
-                        case .activity:
-                            NavigationStack { ActivityView() }
+                        case .log:
+                            NavigationStack {
+                                ActivityView(onStartLiveWorkout: { showingLiveWorkout = true })
+                            }
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -166,8 +147,7 @@ struct JournalRoot: View {
                 if store.data.training.active != nil {
                     showingLiveWorkout = true
                 } else {
-                    planSection = .viewPlan
-                    tab = .plan
+                    tab = .today
                 }
             }
         }
@@ -176,13 +156,11 @@ struct JournalRoot: View {
             if store.data.training.active != nil {
                 showingLiveWorkout = true
             } else {
-                planSection = .viewPlan
-                tab = .plan
+                tab = .today
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .openCoachChat)) { _ in
-            planSection = .chat
-            tab = .plan
+            tab = .today
         }
         .task(id: WorkoutPresentation(store.data)) { await WorkoutServices.sync(WorkoutPresentation(store.data)) }
         .task(id: ReminderSchedule(store.data)) { await ReminderService.sync(ReminderSchedule(store.data)) }

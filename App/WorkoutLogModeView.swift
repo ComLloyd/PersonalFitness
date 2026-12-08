@@ -140,12 +140,12 @@ struct WorkoutLogModeView: View {
                     }
 
                     Button { showingAddExercise = true } label: {
-                        Label("Add Exercise", systemImage: "plus.circle.fill")
+                        Label("Add Exercise", systemImage: "plus")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.mint)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 13)
-                            .glassCard(cornerRadius: 16, highlighted: true)
+                            .background(Capsule().fill(Theme.mintTint))
                     }
                     .buttonStyle(.plain)
 
@@ -156,7 +156,7 @@ struct WorkoutLogModeView: View {
                                 .foregroundStyle(Theme.onAccent)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 15)
-                                .background(Capsule().fill(Theme.mint))
+                                .background(Capsule().fill(Theme.accentGradient))
                         }
                         .buttonStyle(.plain)
                     }
@@ -268,10 +268,15 @@ struct WorkoutLogModeView: View {
             workout.sets.filter { $0.exerciseID == item.exerciseID }.count >= item.sets
         }.count
 
-        return HStack(spacing: 10) {
-            metricPill(label: "VOLUME", value: volDisplay)
-            metricPill(label: "SETS", value: "\(workout.completedCount)/\(workout.targetCount)")
-            metricPill(label: "EXERCISES", value: "\(completedExercises)/\(workout.items.count)")
+        return VStack(spacing: 10) {
+            HStack(spacing: 0) {
+                metricPill(label: "VOLUME", value: volDisplay)
+                Rectangle().fill(Theme.borderSubtle).frame(width: 1, height: 28)
+                metricPill(label: "SETS", value: "\(workout.completedCount)/\(workout.targetCount)")
+                Rectangle().fill(Theme.borderSubtle).frame(width: 1, height: 28)
+                metricPill(label: "EXERCISES", value: "\(completedExercises)/\(workout.items.count)")
+            }
+            EditorialHairline()
         }
     }
 
@@ -279,17 +284,16 @@ struct WorkoutLogModeView: View {
         VStack(spacing: 2) {
             Text(label)
                 .font(.system(size: 9.5, weight: .bold))
-                .tracking(0.8)
+                .tracking(1.0)
                 .foregroundStyle(Theme.textTertiary)
             Text(value)
-                .font(.subheadline.weight(.bold).monospacedDigit())
+                .font(.system(size: 16, weight: .bold, design: .serif).monospacedDigit())
                 .foregroundStyle(Theme.textPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 9)
-        .glassCard(cornerRadius: 14)
+        .padding(.vertical, 4)
     }
 
     // MARK: - Exercise Block
@@ -417,11 +421,13 @@ struct WorkoutLogModeView: View {
                         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.mintTint.opacity(0.75)))
                 }
                 .buttonStyle(.plain)
-                .padding(.top, 2)
+                .padding(.top, 4)
+
+                EditorialHairline()
+                    .padding(.top, 10)
             }
         }
-        .padding(14)
-        .glassCard(cornerRadius: 18, highlighted: inSuperset)
+        .padding(.vertical, 4)
     }
 
     private func exerciseHeader(
@@ -443,7 +449,7 @@ struct WorkoutLogModeView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
                             Text(exercise.name)
-                                .font(.headline.weight(.bold))
+                                .font(.system(size: 19, weight: .bold, design: .serif))
                                 .foregroundStyle(Theme.mint)
                                 .lineLimit(1)
                             Image(systemName: "play.circle")

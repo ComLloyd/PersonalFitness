@@ -46,14 +46,19 @@ public struct NutritionView: View {
 
         ZStack(alignment: .top) {
             Theme.bg.ignoresSafeArea()
-            AtmosphericHeaderBackdrop(height: 155, opacity: 0.55)
+            VStack(spacing: 0) {
+                AtmosphericHeaderBackdrop(height: 175, opacity: 0.72)
+                Spacer()
+                AtmosphericBottomBackdrop(height: 170, opacity: 0.55)
+            }
+            .ignoresSafeArea()
 
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 20) {
                     // Editorial Header + Date Navigation + Options
                     HStack(alignment: .center) {
-                        Text("Nutrient")
-                            .font(.system(size: 36, weight: .bold, design: .serif))
+                        Text("Fuel")
+                            .font(.system(size: 38, weight: .bold, design: .serif))
                             .foregroundStyle(Theme.textPrimary)
 
                         Spacer()
@@ -115,6 +120,7 @@ public struct NutritionView: View {
                         }
                         .accessibilityLabel("Nutrition options")
                     }
+                    .padding(.top, 10)
 
                     if let toast = copyToast {
                         HStack(spacing: 8) {
@@ -130,34 +136,16 @@ public struct NutritionView: View {
                             }
                             .buttonStyle(.plain)
                         }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .glassCard(cornerRadius: 14, highlighted: true)
+                        .padding(.vertical, 6)
                     }
 
-                    // Prominent Calorie + Macro Summary Card (tap to customize targets)
+                    // Open-Canvas Calorie & Macro Hero (ZERO boxes — tap to edit targets)
                     Button { showTargetEditor = true } label: {
-                        calorieSummaryCard(summary: summary)
+                        openCalorieHero(summary: summary)
                     }
                     .buttonStyle(.plain)
 
-                    if let todayWorkout = store.data.training.history.last(where: { calendar.isDate($0.startedAt, inSameDayAs: date) }) {
-                        HStack(spacing: 8) {
-                            Image(systemName: "sparkles")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(Theme.mint)
-                            Text("\(todayWorkout.title) logged — prioritize protein and hydration for recovery.")
-                                .font(.caption)
-                                .foregroundStyle(Theme.textSecondary)
-                                .lineLimit(2)
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.mintTint))
-                    }
-
-                    // Primary Log Food + Quick Calories + Barcode Scanner
+                    // Primary Action Strip: Log Food + Quick Calories + Barcode Scanner
                     HStack(spacing: 10) {
                         Button {
                             loggerPresentation = FoodLoggerRequest(meal: .suggested(at: logTime), autoScan: false)
@@ -170,7 +158,7 @@ public struct NutritionView: View {
                             }
                             .foregroundStyle(Theme.onAccent)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 50)
+                            .frame(height: 48)
                             .background(Capsule().fill(Theme.accentGradient))
                             .shadow(color: Theme.mint.opacity(0.24), radius: 10, y: 4)
                         }
@@ -179,11 +167,7 @@ public struct NutritionView: View {
                         Button {
                             showQuickAdd = true
                         } label: {
-                            Image(systemName: "bolt.fill")
-                                .font(.system(size: 18, weight: .semibold))
-                                .foregroundStyle(Theme.mint)
-                                .frame(width: 50, height: 50)
-                                .background(Circle().fill(Theme.surface.opacity(0.88)).overlay(Circle().strokeBorder(Theme.border, lineWidth: 1)))
+                            EditorialIconButton(symbol: "bolt.fill", size: 48)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Quick add calories and macros")
@@ -191,30 +175,28 @@ public struct NutritionView: View {
                         Button {
                             loggerPresentation = FoodLoggerRequest(meal: .suggested(at: logTime), autoScan: true)
                         } label: {
-                            Image(systemName: "barcode.viewfinder")
-                                .font(.system(size: 19, weight: .semibold))
-                                .foregroundStyle(Theme.mint)
-                                .frame(width: 50, height: 50)
-                                .background(Circle().fill(Theme.surface.opacity(0.88)).overlay(Circle().strokeBorder(Theme.border, lineWidth: 1)))
+                            EditorialIconButton(symbol: "barcode.viewfinder", size: 48)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Scan barcode")
                     }
 
-                    // Simple Compact Hydration Row
-                    hydrationRow(summary: summary, drinks: drinks)
+                    EditorialHairline()
 
-                    // Compact Expandable Meals
-                    VStack(spacing: 10) {
-                        ForEach(NutritionMeal.allCases) { meal in
-                            let items = entries.filter { $0.meal == meal }
-                            expandableMealRow(meal: meal, items: items)
-                        }
+                    // Open-Canvas Hydration Row (NO box)
+                    openHydrationRow(summary: summary, drinks: drinks)
+
+                    EditorialHairline()
+
+                    // Open-Canvas Food Ledger (ONLY logged meals, or 1-tap Quick Staples when empty)
+                    if entries.isEmpty {
+                        quickStaplesSection
+                    } else {
+                        openLoggedMealsSection(entries: entries)
                     }
                 }
-                .padding(.horizontal, 18)
-                .padding(.top, 10)
-                .padding(.bottom, Theme.tabBarClearance)
+                .padding(.horizontal, 22)
+                .padding(.bottom, Theme.tabBarClearance + 24)
             }
         }
         .toolbar(.hidden, for: .navigationBar)
@@ -283,6 +265,261 @@ public struct NutritionView: View {
         .onChange(of: store.data.nutrition.entries.count) { _, _ in
             for entry in entryList {
                 expandedMeals.insert(entry.meal)
+            }
+        }
+    }
+
+    private func openCalorieHero(summary: NutritionDaySummary) -> some View {
+        let baseTargets = AdaptiveNutritionTargets.compute(training: store.data.training, activity: store.data.activity)
+        let targetCalories = store.data.preferences.customCalorieTarget ?? baseTargets.calories
+        let targetProtein = store.data.preferences.customProteinTarget ?? baseTargets.proteinGrams
+        let targetLabel = (store.data.preferences.customCalorieTarget != nil || store.data.preferences.customProteinTarget != nil) ? "Custom Target" : baseTargets.label
+        let loggedKcal = summary.nutrients.energyKcal ?? 0
+        let remainingKcal = max(0, targetCalories - Int(loggedKcal.rounded()))
+        let calProgress = min(1.0, max(0.0, loggedKcal / Double(max(1, targetCalories))))
+
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 14) {
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(
+                        LinearGradient(
+                            colors: [Theme.mint.opacity(0.18), Theme.mint, Theme.mint.opacity(0.18)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .frame(width: 3, height: 76)
+                    .shadow(color: Theme.mint.opacity(0.45), radius: 6)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    EditorialSectionKicker(title: targetLabel)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("\(remainingKcal.formatted())")
+                            .font(.system(size: 46, weight: .bold, design: .serif).monospacedDigit())
+                            .foregroundStyle(Theme.textPrimary)
+                        Text("kcal left")
+                            .font(.system(size: 16, weight: .regular, design: .serif).italic())
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+                    Text("\(Int(loggedKcal.rounded()).formatted()) of \(targetCalories.formatted()) kcal logged")
+                        .font(.caption)
+                        .foregroundStyle(Theme.textSecondary)
+                }
+                Spacer(minLength: 0)
+            }
+
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Theme.subtleFill)
+                    Capsule()
+                        .fill(Theme.accentGradient)
+                        .frame(width: max(loggedKcal > 0 ? 6 : 0, geo.size.width * calProgress))
+                        .animation(.easeOut(duration: 0.3), value: calProgress)
+                }
+            }
+            .frame(height: 5)
+
+            HStack(spacing: 14) {
+                macroStat(label: "Protein", value: summary.nutrients.proteinGrams, target: targetProtein, accent: Theme.mint)
+                macroStat(label: "Carbs", value: summary.nutrients.carbohydrateGrams, target: baseTargets.carbsGrams, accent: Color(red: 0.44, green: 0.72, blue: 0.88))
+                macroStat(label: "Fat", value: summary.nutrients.fatGrams, target: baseTargets.fatGrams, accent: Color(red: 0.90, green: 0.68, blue: 0.34))
+            }
+            .padding(.top, 2)
+        }
+    }
+
+    private func openHydrationRow(summary: NutritionDaySummary, drinks: [NutritionWater]) -> some View {
+        let quickAddML: Double = metric ? 250 : 8 * 29.5735
+        let quickAddLabel = metric ? "+250 mL" : "+8 fl oz"
+
+        return HStack(spacing: 12) {
+            Button { loggingWater = true } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "drop.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color(red: 0.44, green: 0.80, blue: 0.94))
+                    Text("Water")
+                        .font(.system(size: 17, weight: .semibold, design: .serif))
+                        .foregroundStyle(Theme.textPrimary)
+                    Text(summary.waterML > 0 ? "· \(Self.waterText(summary.waterML, metric: metric))" : "· None yet")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.textSecondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Spacer()
+
+            if let lastDrink = drinks.last {
+                Button {
+                    _ = store.update { $0.nutrition.removeWater(id: lastDrink.id) }
+                } label: {
+                    Image(systemName: "arrow.uturn.backward")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.textSecondary)
+                        .frame(width: 30, height: 30)
+                        .background(Circle().fill(Theme.subtleFill))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Undo last water")
+            }
+
+            Button {
+                let added = store.update { $0.nutrition.addWater(milliliters: quickAddML, at: logTime) }
+                if added {
+                    AppSoundEngine.shared.play(.waterLogged, prefs: store.data.preferences.audioCoach)
+                }
+            } label: {
+                Text(quickAddLabel)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Theme.mint)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(Capsule().fill(Theme.mintTint))
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var quickStaplesSection: some View {
+        let staples: [(name: String, kcal: Double, p: Double, c: Double, f: Double, icon: String)] = [
+            ("Protein Shake", 160, 30, 5, 2, "cup.and.saucer.fill"),
+            ("Chicken & Rice", 520, 45, 58, 10, "fork.knife"),
+            ("Eggs & Oats", 380, 24, 42, 13, "sun.horizon.fill"),
+            ("Greek Yogurt Bowl", 190, 20, 18, 4, "leaf.fill")
+        ]
+
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                EditorialSectionKicker(title: "1-Tap Quick Add")
+                Spacer()
+                Button("Copy yesterday") {
+                    if let yesterday = calendar.date(byAdding: .day, value: -1, to: date) {
+                        var count = 0
+                        store.update { count = $0.nutrition.copyDay(from: yesterday, to: logTime, calendar: calendar) }
+                        copyToast = count > 0 ? "Copied \(count) items from yesterday" : "No meals logged yesterday"
+                    }
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Theme.mint)
+                .buttonStyle(.plain)
+            }
+            .padding(.bottom, 8)
+
+            ForEach(Array(staples.enumerated()), id: \.element.name) { idx, item in
+                HStack(spacing: 14) {
+                    Image(systemName: item.icon)
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(Theme.mint)
+                        .frame(width: 28)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.name)
+                            .font(.system(size: 17, weight: .semibold, design: .serif))
+                            .foregroundStyle(Theme.textPrimary)
+                        Text("\(Int(item.kcal)) kcal  •  \(Int(item.p))g protein")
+                            .font(.caption)
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+
+                    Spacer()
+
+                    Button {
+                        let food = NutritionFood(
+                            name: item.name,
+                            unit: .servings,
+                            referenceAmount: 1,
+                            facts: NutritionFacts(
+                                proteinGrams: item.p,
+                                carbohydrateGrams: item.c,
+                                fatGrams: item.f,
+                                energyKcal: item.kcal
+                            )
+                        )
+                        store.update { _ = $0.nutrition.log(food: food, amount: 1, meal: .suggested(at: logTime), at: logTime) }
+                        AppSoundEngine.shared.play(.foodLogged, prefs: store.data.preferences.audioCoach)
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(Theme.mint)
+                            .frame(width: 34, height: 34)
+                            .background(Circle().fill(Theme.mintTint))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Quick log \(item.name)")
+                }
+                .padding(.vertical, 12)
+
+                if idx < staples.count - 1 {
+                    EditorialHairline()
+                }
+            }
+        }
+    }
+
+    private func openLoggedMealsSection(entries: [NutritionEntry]) -> some View {
+        let nonEmptyMeals = NutritionMeal.allCases.filter { meal in
+            entries.contains { $0.meal == meal }
+        }
+
+        return VStack(alignment: .leading, spacing: 18) {
+            ForEach(nonEmptyMeals) { meal in
+                let items = entries.filter { $0.meal == meal }
+                let mealKcal = items.compactMap { $0.nutrients.energyKcal }.reduce(0, +)
+
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack {
+                        Text(meal.rawValue)
+                            .font(.system(size: 19, weight: .semibold, design: .serif))
+                            .foregroundStyle(Theme.textPrimary)
+                        Text("· \(Int(mealKcal.rounded())) kcal")
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.textSecondary)
+                        Spacer()
+                        Button {
+                            loggerPresentation = FoodLoggerRequest(meal: meal, autoScan: false)
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(Theme.mint)
+                                .frame(width: 30, height: 30)
+                                .background(Circle().fill(Theme.mintTint))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Add to \(meal.rawValue)")
+                    }
+                    .padding(.bottom, 6)
+
+                    ForEach(Array(items.enumerated()), id: \.element.id) { idx, entry in
+                        Button { editing = entry } label: {
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(entry.food.name)
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(Theme.textPrimary)
+                                        .lineLimit(1)
+                                    Text(NutritionView.portionText(entry))
+                                        .font(.caption)
+                                        .foregroundStyle(Theme.textSecondary)
+                                }
+                                Spacer()
+                                if let kcal = entry.nutrients.energyKcal {
+                                    Text("\(Int(kcal.rounded())) kcal")
+                                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                                        .foregroundStyle(Theme.textSecondary)
+                                }
+                            }
+                            .padding(.vertical, 10)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        if idx < items.count - 1 {
+                            EditorialHairline()
+                        }
+                    }
+                }
             }
         }
     }
