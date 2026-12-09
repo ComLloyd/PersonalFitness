@@ -40,6 +40,7 @@ struct WorkoutLogModeView: View {
     @State private var restTotal: Int = 0
     @State private var restRunning: Bool = false
     @State private var restLabel: String = ""
+    @State private var prToast: String? = nil
 
     private let restTicker = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
     private var unit: String { metric ? "kg" : "lb" }
@@ -101,6 +102,28 @@ struct WorkoutLogModeView: View {
                         }
                         .padding(12)
                         .glassCard(cornerRadius: 16, highlighted: true)
+                    }
+
+                    if let prMessage = prToast {
+                        HStack(spacing: 10) {
+                            Image(systemName: "trophy.fill")
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.onAccent)
+                            Text(prMessage)
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(Theme.onAccent)
+                            Spacer()
+                            Button { prToast = nil } label: {
+                                Image(systemName: "xmark")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(Theme.onAccent.opacity(0.8))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(Capsule().fill(Theme.accentGradient))
+                        .transition(.move(edge: .top).combined(with: .opacity))
                     }
 
                     liveMetricsStrip(state: state)
@@ -663,6 +686,9 @@ struct WorkoutLogModeView: View {
                         if hitPR {
                             AppSoundEngine.shared.play(.personalRecord, prefs: store.data.preferences.audioCoach)
                             fireSuccessHaptic()
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                                prToast = "New PR · \(exercise.name)"
+                            }
                         } else {
                             fireMediumHaptic()
                             onSetLogged(item.exerciseID)

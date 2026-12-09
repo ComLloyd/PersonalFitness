@@ -13,6 +13,7 @@ struct TodayView: View {
     @State private var selectedPlanDay: TrainingPlanDay?
     @State private var selectedSession: TrainingSession?
     @State private var showWorkoutLibrary = false
+    @State private var showEquipmentPicker = false
     @State private var showHealth = false
     @State private var showQuickCheckIn = false
     @State private var pendingTemplate: WorkoutTemplate?
@@ -178,6 +179,10 @@ struct TodayView: View {
         }
         .navigationDestination(isPresented: $showHealth) {
             ActivityHealthView()
+        }
+        .sheet(isPresented: $showEquipmentPicker) {
+            EquipmentPickerSheet()
+                .tint(Theme.mint)
         }
         .sheet(isPresented: $showQuickCheckIn) {
             NavigationStack {
@@ -387,10 +392,27 @@ struct TodayView: View {
         onPlayTap: @escaping () -> Void
     ) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(kicker)
-                .font(.system(size: 11.5, weight: .semibold))
-                .tracking(2.0)
-                .foregroundStyle(Theme.mint)
+            HStack {
+                Text(kicker)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .tracking(2.0)
+                    .foregroundStyle(Theme.mint)
+                Spacer()
+                Button {
+                    showEquipmentPicker = true
+                } label: {
+                    let gearCount = store.data.training.profile.gear.count
+                    HStack(spacing: 4) {
+                        Image(systemName: "dumbbell")
+                            .font(.system(size: 10, weight: .semibold))
+                        Text(gearCount == 0 ? "Set gear" : "\(gearCount) gear")
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .foregroundStyle(Theme.textSecondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Select my equipment")
+            }
 
             HStack(alignment: .center, spacing: 16) {
                 Button(action: onBodyTap) {

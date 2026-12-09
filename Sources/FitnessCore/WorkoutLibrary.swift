@@ -84,6 +84,72 @@ public struct WorkoutTemplate: Identifiable, Codable, Equatable, Hashable, Senda
 public enum WorkoutCatalog {
     public static let flagshipTemplates: [WorkoutTemplate] = [
         WorkoutTemplate(
+            id: "home-gym-push-barbell-db",
+            title: "Home Gym Push (Barbell & DB)",
+            subtitle: "Barbell bench, incline DB press, shoulders & triceps",
+            minutes: 45,
+            difficulty: .intermediate,
+            categories: [.push, .upper, .strength, .hypertrophy, .home],
+            equipment: [.barbell, .bench, .dumbbells],
+            exerciseIDs: ["bar-bench", "db-incline-press", "db-overhead", "lateral-raise", "skull-crusher"],
+            symbol: "dumbbell.fill"
+        ),
+        WorkoutTemplate(
+            id: "home-gym-pull-barbell-rower",
+            title: "Home Gym Pull & Rower",
+            subtitle: "Rowing warm-up, heavy rows, rear delts & biceps",
+            minutes: 40,
+            difficulty: .intermediate,
+            categories: [.pull, .upper, .strength, .home],
+            equipment: [.barbell, .bench, .dumbbells, .rower],
+            exerciseIDs: ["rower-steady", "bar-rdl", "row", "curl", "plank"],
+            symbol: "figure.rower"
+        ),
+        WorkoutTemplate(
+            id: "home-gym-legs-barbell-db",
+            title: "Home Gym Legs (Barbell & DB)",
+            subtitle: "Barbell squats, RDLs, split squats & glutes",
+            minutes: 45,
+            difficulty: .intermediate,
+            categories: [.lower, .strength, .hypertrophy, .home],
+            equipment: [.barbell, .bench, .dumbbells],
+            exerciseIDs: ["bar-squat", "bar-rdl", "bulgarian-split", "db-lunge", "bridge"],
+            symbol: "figure.strengthtraining.traditional"
+        ),
+        WorkoutTemplate(
+            id: "treadmill-incline-walk-30",
+            title: "Treadmill 12-3-30 Incline Walk",
+            subtitle: "Low-impact Zone 2 fat-burn incline walk",
+            minutes: 30,
+            difficulty: .beginner,
+            categories: [.cardio, .walking, .fatLoss, .home],
+            equipment: [.treadmill],
+            exerciseIDs: ["treadmill-walk"],
+            symbol: "figure.walk"
+        ),
+        WorkoutTemplate(
+            id: "treadmill-hiit-sprints",
+            title: "Treadmill HIIT Sprints",
+            subtitle: "20-minute conditioning intervals on the treadmill",
+            minutes: 20,
+            difficulty: .intermediate,
+            categories: [.cardio, .running, .fatLoss, .athletic, .home, .short],
+            equipment: [.treadmill],
+            exerciseIDs: ["treadmill-walk", "treadmill-intervals"],
+            symbol: "figure.run"
+        ),
+        WorkoutTemplate(
+            id: "rower-20-conditioning",
+            title: "Rowing Machine Conditioning",
+            subtitle: "Full-body erg intervals + steady aerobic finish",
+            minutes: 20,
+            difficulty: .intermediate,
+            categories: [.cardio, .fatLoss, .athletic, .fullBody, .home, .short],
+            equipment: [.rower],
+            exerciseIDs: ["rower-steady", "rower-intervals"],
+            symbol: "figure.rower"
+        ),
+        WorkoutTemplate(
             id: "full-body-bodyweight-foundation",
             title: "Full-Body Bodyweight Foundation",
             subtitle: "Balanced strength & core with zero equipment",

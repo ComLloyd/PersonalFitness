@@ -150,7 +150,7 @@ public struct NutritionView: View {
                     }
                     .buttonStyle(.plain)
 
-                    // Primary Action Strip: Log Food + Quick Calories + Barcode Scanner
+                    // Primary Action Strip: One prominent Log Food button + Barcode Scanner
                     HStack(spacing: 10) {
                         Button {
                             loggerPresentation = FoodLoggerRequest(meal: .suggested(at: logTime), autoScan: false)
@@ -165,17 +165,8 @@ public struct NutritionView: View {
                             .frame(maxWidth: .infinity)
                             .frame(height: 48)
                             .background(Capsule().fill(Theme.accentGradient))
-                            .shadow(color: Theme.mint.opacity(0.24), radius: 10, y: 4)
                         }
                         .buttonStyle(.plain)
-
-                        Button {
-                            showQuickAdd = true
-                        } label: {
-                            EditorialIconButton(symbol: "bolt.fill", size: 48)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Quick add calories and macros")
 
                         Button {
                             loggerPresentation = FoodLoggerRequest(meal: .suggested(at: logTime), autoScan: true)
@@ -193,9 +184,9 @@ public struct NutritionView: View {
 
                     EditorialHairline()
 
-                    // Open-Canvas Food Ledger (ONLY logged meals, or 1-tap Quick Staples when empty)
+                    // Open-Canvas Food Ledger (ONLY actual logged foods/meals — NO fake items)
                     if entries.isEmpty {
-                        quickStaplesSection
+                        openEmptyFuelLedger
                     } else {
                         openLoggedMealsSection(entries: entries)
                     }
@@ -278,59 +269,165 @@ public struct NutritionView: View {
         let baseTargets = AdaptiveNutritionTargets.compute(training: store.data.training, activity: store.data.activity)
         let targetCalories = store.data.preferences.customCalorieTarget ?? baseTargets.calories
         let targetProtein = store.data.preferences.customProteinTarget ?? baseTargets.proteinGrams
-        let targetLabel = (store.data.preferences.customCalorieTarget != nil || store.data.preferences.customProteinTarget != nil) ? "Custom Target" : baseTargets.label
         let loggedKcal = summary.nutrients.energyKcal ?? 0
-        let remainingKcal = max(0, targetCalories - Int(loggedKcal.rounded()))
         let calProgress = min(1.0, max(0.0, loggedKcal / Double(max(1, targetCalories))))
+        let displayKcal = "\(Int(loggedKcal.rounded()).formatted())"
 
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 14) {
-                RoundedRectangle(cornerRadius: 2)
-                    .fill(
-                        LinearGradient(
-                            colors: [Theme.mint.opacity(0.18), Theme.mint, Theme.mint.opacity(0.18)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
+        let bigNumber = Text(displayKcal)
+            .font(.system(size: 68, weight: .bold, design: .serif).monospacedDigit())
+
+        return VStack(spacing: 18) {
+            // Centered Calorie Text-Mask Fill (NO card, NO ring, NO separate progress bar)
+            VStack(spacing: 4) {
+                bigNumber
+                    .foregroundStyle(Theme.textSecondary.opacity(0.42))
+                    .overlay(
+                        GeometryReader { geo in
+                            VStack(spacing: 0) {
+                                Spacer(minLength: 0)
+                                Rectangle()
+                                    .fill(Theme.accentGradient)
+                                    .frame(height: geo.size.height * calProgress)
+                            }
+                        }
+                        .mask(bigNumber)
                     )
-                    .frame(width: 3, height: 76)
-                    .shadow(color: Theme.mint.opacity(0.45), radius: 6)
+                    .animation(.easeInOut(duration: 0.45), value: calProgress)
 
-                VStack(alignment: .leading, spacing: 4) {
-                    EditorialSectionKicker(title: targetLabel)
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text("\(remainingKcal.formatted())")
-                            .font(.system(size: 46, weight: .bold, design: .serif).monospacedDigit())
-                            .foregroundStyle(Theme.textPrimary)
-                        Text("kcal left")
-                            .font(.system(size: 16, weight: .regular, design: .serif).italic())
-                            .foregroundStyle(Theme.textSecondary)
-                    }
-                    Text("\(Int(loggedKcal.rounded()).formatted()) of \(targetCalories.formatted()) kcal logged")
-                        .font(.caption)
-                        .foregroundStyle(Theme.textSecondary)
-                }
-                Spacer(minLength: 0)
+                Text("/ \(targetCalories.formatted()) kcal")
+                    .font(.system(size: 16, weight: .regular, design: .serif).italic())
+                    .foregroundStyle(Theme.textSecondary)
             }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 8)
+            .padding(.bottom, 4)
 
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.subtleFill)
-                    Capsule()
-                        .fill(Theme.accentGradient)
-                        .frame(width: max(loggedKcal > 0 ? 6 : 0, geo.size.width * calProgress))
-                        .animation(.easeOut(duration: 0.3), value: calProgress)
-                }
+            // 3 Evenly Spaced Centered Macronutrients (NO cards, NO rings)
+            HStack(spacing: 0) {
+                centeredMacroColumn(
+                    label: "Protein",
+                    value: summary.nutrients.proteinGrams,
+                    target: targetProtein,
+                    accent: Theme.mint
+                )
+                Rectangle().fill(Theme.borderSubtle).frame(width: 1, height: 34)
+                centeredMacroColumn(
+                    label: "Carbs",
+                    value: summary.nutrients.carbohydrateGrams,
+                    target: baseTargets.carbsGrams,
+                    accent: Color(red: 0.44, green: 0.72, blue: 0.88)
+                )
+                Rectangle().fill(Theme.borderSubtle).frame(width: 1, height: 34)
+                centeredMacroColumn(
+                    label: "Fat",
+                    value: summary.nutrients.fatGrams,
+                    target: baseTargets.fatGrams,
+                    accent: Color(red: 0.90, green: 0.68, blue: 0.34)
+                )
             }
-            .frame(height: 5)
-
-            HStack(spacing: 14) {
-                macroStat(label: "Protein", value: summary.nutrients.proteinGrams, target: targetProtein, accent: Theme.mint)
-                macroStat(label: "Carbs", value: summary.nutrients.carbohydrateGrams, target: baseTargets.carbsGrams, accent: Color(red: 0.44, green: 0.72, blue: 0.88))
-                macroStat(label: "Fat", value: summary.nutrients.fatGrams, target: baseTargets.fatGrams, accent: Color(red: 0.90, green: 0.68, blue: 0.34))
-            }
-            .padding(.top, 2)
         }
+    }
+
+    private func centeredMacroColumn(label: String, value: Double?, target: Int, accent: Color) -> some View {
+        VStack(spacing: 4) {
+            Circle()
+                .fill(accent)
+                .frame(width: 6, height: 6)
+            Text(label)
+                .font(.system(size: 13, weight: .medium, design: .serif))
+                .foregroundStyle(Theme.textPrimary)
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                Text(value.map { "\($0.formatted(.number.precision(.fractionLength(0...1))))" } ?? "0")
+                    .font(.subheadline.weight(.bold).monospacedDigit())
+                    .foregroundStyle(Theme.textPrimary)
+                Text("/ \(target)g")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(Theme.textSecondary)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var openEmptyFuelLedger: some View {
+        let recentFoods = Array(state.recentFoods(limit: 5))
+        return VStack(alignment: .leading, spacing: 10) {
+            if !recentFoods.isEmpty {
+                HStack {
+                    EditorialSectionKicker(title: "Recent")
+                    Spacer()
+                    Button("Meal History") { showHistory = true }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.mint)
+                        .buttonStyle(.plain)
+                }
+
+                VStack(spacing: 0) {
+                    ForEach(Array(recentFoods.enumerated()), id: \.element.id) { idx, food in
+                        HStack(spacing: 14) {
+                            Image(systemName: Self.foodIcon(for: food.name))
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundStyle(Theme.mint)
+                                .frame(width: 28)
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(food.name)
+                                    .font(.system(size: 16, weight: .semibold, design: .serif))
+                                    .foregroundStyle(Theme.textPrimary)
+                                    .lineLimit(1)
+                                let kcal = food.facts.energyKcal.map { "\(Int($0.rounded())) kcal" } ?? "—"
+                                Text("\(NutritionFoodEditor.string(food.referenceAmount)) \(food.unit.rawValue)  •  \(kcal)")
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.textSecondary)
+                            }
+
+                            Spacer()
+
+                            Button {
+                                store.update { _ = $0.nutrition.log(food: food, amount: food.referenceAmount, meal: .suggested(at: logTime), at: logTime) }
+                                AppSoundEngine.shared.play(.foodLogged, prefs: store.data.preferences.audioCoach)
+                            } label: {
+                                Image(systemName: "plus")
+                                    .font(.system(size: 13, weight: .bold))
+                                    .foregroundStyle(Theme.mint)
+                                    .frame(width: 34, height: 34)
+                                    .background(Circle().fill(Theme.mintTint))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Log \(food.name)")
+                        }
+                        .padding(.vertical, 11)
+
+                        if idx < recentFoods.count - 1 {
+                            EditorialHairline()
+                        }
+                    }
+                }
+            } else {
+                HStack {
+                    Text("No foods logged yet for this day.")
+                        .font(.system(size: 14, weight: .regular, design: .serif).italic())
+                        .foregroundStyle(Theme.textSecondary)
+                    Spacer()
+                    Button("History") { showHistory = true }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.mint)
+                        .buttonStyle(.plain)
+                }
+                .padding(.vertical, 6)
+            }
+        }
+    }
+
+    static func foodIcon(for name: String) -> String {
+        let lower = name.lowercased()
+        if lower.contains("chicken") || lower.contains("turkey") || lower.contains("beef") || lower.contains("steak") || lower.contains("salmon") || lower.contains("tuna") {
+            return "fork.knife"
+        }
+        if lower.contains("egg") { return "oval.portrait" }
+        if lower.contains("oat") || lower.contains("bowl") || lower.contains("rice") || lower.contains("soup") { return "takeoutbag.and.cup.and.straw" }
+        if lower.contains("yogurt") || lower.contains("milk") || lower.contains("shake") || lower.contains("whey") || lower.contains("protein") { return "cup.and.saucer" }
+        if lower.contains("apple") || lower.contains("banana") || lower.contains("berry") || lower.contains("salad") || lower.contains("avocado") { return "leaf" }
+        return "fork.knife"
     }
 
     private func openHydrationRow(summary: NutritionDaySummary, drinks: [NutritionWater]) -> some View {
@@ -536,20 +633,16 @@ public struct NutritionView: View {
                 }
             }
 
-            // Compact 1-tap quick-add strip below logged meals
-            VStack(alignment: .leading, spacing: 8) {
-                EditorialHairline()
-                EditorialSectionKicker(title: "Quick Add")
-                    .padding(.top, 4)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        quickStapleChip("Shake · 160", name: "Protein Shake", kcal: 160, p: 30, c: 5, f: 2)
-                        quickStapleChip("Chicken & Rice · 520", name: "Chicken & Rice", kcal: 520, p: 45, c: 58, f: 10)
-                        quickStapleChip("Eggs & Oats · 380", name: "Eggs & Oats", kcal: 380, p: 24, c: 42, f: 13)
-                        quickStapleChip("Yogurt · 190", name: "Greek Yogurt Bowl", kcal: 190, p: 20, c: 18, f: 4)
-                    }
-                }
+            // Subtle Meal History access below logged meals
+            HStack {
+                Spacer()
+                Button("View Meal History") { showHistory = true }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.textSecondary)
+                    .buttonStyle(.plain)
+                Spacer()
             }
+            .padding(.top, 4)
         }
     }
 

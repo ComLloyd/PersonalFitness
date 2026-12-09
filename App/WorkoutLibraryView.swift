@@ -17,6 +17,10 @@ struct WorkoutLibraryView: View {
     @State private var pendingTemplate: WorkoutTemplate?
     @State private var confirmReplace = false
     @State private var showPrograms = false
+    @State private var showWeeklyPlan = false
+    @State private var showBodyMap = false
+    @State private var showCoach = false
+    @State private var showEquipment = false
     @State private var showIntervalTimer = false
     @State private var showHistory = false
 
@@ -71,12 +75,24 @@ struct WorkoutLibraryView: View {
                     }
                     .padding(.top, 8)
 
-                    // Quick Launch Hub (Freestyle, Programs, HIIT Timer, History)
+                    // Quick Launch Hub (Freestyle, Weekly Plan, Body Map, AI Coach, My Gear, Programs, HIIT, History)
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 10) {
                             quickToolPill(icon: "plus.circle.fill", title: "Empty Workout", accented: true) {
                                 store.update { _ = $0.training.startEmptyWorkout(title: "Freestyle Workout") }
                                 onStartLive()
+                            }
+                            quickToolPill(icon: "calendar", title: "Weekly Plan", accented: false) {
+                                showWeeklyPlan = true
+                            }
+                            quickToolPill(icon: "figure.stand", title: "Body Map", accented: false) {
+                                showBodyMap = true
+                            }
+                            quickToolPill(icon: "sparkles", title: "AI Coach", accented: false) {
+                                showCoach = true
+                            }
+                            quickToolPill(icon: "dumbbell", title: "My Gear", accented: false) {
+                                showEquipment = true
                             }
                             quickToolPill(icon: "flag.checkered", title: "Programs", accented: false) {
                                 showPrograms = true
@@ -229,6 +245,25 @@ struct WorkoutLibraryView: View {
         .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(item: $previewTemplate) { template in
             WorkoutTemplateDetailView(template: template, onStartLive: onStartLive)
+        }
+        .navigationDestination(isPresented: $showWeeklyPlan) {
+            TrainingView(onStartLive: onStartLive, onAskCoach: { showCoach = true })
+                .darkScreenBackground()
+                .navigationTitle("Weekly Plan")
+                .navigationBarTitleDisplayMode(.inline)
+        }
+        .navigationDestination(isPresented: $showBodyMap) {
+            BodyView(onStartLiveWorkout: onStartLive)
+        }
+        .navigationDestination(isPresented: $showCoach) {
+            CoachView(onStartLive: onStartLive)
+                .darkScreenBackground()
+                .navigationTitle("AI Coach")
+                .navigationBarTitleDisplayMode(.inline)
+        }
+        .sheet(isPresented: $showEquipment) {
+            EquipmentPickerSheet()
+                .tint(Theme.mint)
         }
         .navigationDestination(isPresented: $showPrograms) {
             ProgramsHubView()
