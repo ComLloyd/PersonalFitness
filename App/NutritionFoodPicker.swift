@@ -769,19 +769,16 @@ struct NutritionFoodPicker: View {
         searching = true
         requestTask = Task {
             do {
-                if isCode {
-                    if let found = try await NutritionLookup.barcode(value) {
-                        try Task.checkCancellation()
-                        store.update { $0.nutrition.cache([found]) }
-                        remote = [found]
-                    } else {
-                        message = "No product found for barcode \(value). Create it manually above."
-                    }
-                } else {
-                    let found = try await NutritionLookup.search(value)
-                    try Task.checkCancellation()
-                    remote = found
-                    if found.isEmpty { message = "No online results for \"\(value)\"." }
+                let found = try await NutritionLookup.shared.search(value, barcode: isCode)
+                try Task.checkCancellation()
+                if isCode && !found.isEmpty {
+                    store.update { $0.nutrition.cache(found) }
+                }
+                remote = found
+                if found.isEmpty {
+                    message = isCode
+                        ? "No product found for barcode \(value). Create it manually above."
+                        : "No online results for \"\(value)\"."
                 }
             } catch {
                 guard !Task.isCancelled else { return }
