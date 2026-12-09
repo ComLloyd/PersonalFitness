@@ -185,11 +185,16 @@ extension TrainingState {
     public func prescription(for e: TrainingExercise, goal: TrainingGoal, easy: Bool,
                       minutes: Int, now: Date) -> TrainingPrescription {
         let isPrimaryCompound = [.squat, .hinge, .push, .pull, .overhead].contains(e.movement)
+        let isBarbellCompound = isPrimaryCompound && e.equipment.contains(.barbell)
         let isLoadedCompound = isPrimaryCompound && e.tracking == .loadReps
-        let isCalfOrSmallIso = e.id.contains("calf") || e.id.contains("lateral") || e.id.contains("rear-delt") || e.id.contains("face-pull")
+        let isExplosive = e.id.contains("jump") || e.name.localizedCaseInsensitiveContains("jump")
+        let isRowerMachine = e.equipment.contains(.rower)
+        let isCalfOrSmallIso = e.id.contains("calf") || e.id.contains("lateral") || e.id.contains("rear-delt") || e.id.contains("face-pull") || e.id.contains("bridge")
 
         var sets: Int = {
             if easy { return 2 }
+            if isRowerMachine { return e.tracking == .distanceTime ? 1 : 4 }
+            if isBarbellCompound { return profile.experience == .beginner ? 3 : 4 }
             if goal == .strength && isLoadedCompound { return profile.experience == .beginner ? 3 : 4 }
             if goal == .muscle && isPrimaryCompound { return profile.experience == .advanced ? 4 : 3 }
             if e.movement == .isolation || e.movement == .core { return 3 }
@@ -197,21 +202,24 @@ extension TrainingState {
         }()
 
         var reps: Int = {
-            // Bodyweight rep exercises need realistic hypertrophy/endurance rep ranges (never 5 reps for push-ups!)
+            if isExplosive { return 6 }
             if e.tracking == .reps {
                 if e.id == "pullup" || e.id == "chinup" || e.id == "dips" {
                     return profile.experience == .beginner ? 6 : 10
                 }
                 if isCalfOrSmallIso { return 15 }
+                if e.movement == .lunge { return 10 }
                 return goal == .fatLoss ? 15 : 12
             }
             switch goal {
             case .strength:
-                if isLoadedCompound { return 5 }
-                if isCalfOrSmallIso { return 12 }
+                if isBarbellCompound { return 5 }
+                if isLoadedCompound { return 6 }
+                if isCalfOrSmallIso { return 15 }
                 return e.movement == .isolation ? 10 : 8
             case .muscle:
-                if isLoadedCompound { return 8 }
+                if isBarbellCompound { return 8 }
+                if isLoadedCompound { return 10 }
                 if isCalfOrSmallIso { return 15 }
                 return e.movement == .isolation ? 12 : 10
             case .fatLoss:
@@ -220,6 +228,7 @@ extension TrainingState {
             case .bodyweight:
                 return isCalfOrSmallIso ? 15 : 12
             default:
+                if isBarbellCompound { return 6 }
                 if isLoadedCompound { return 8 }
                 if isCalfOrSmallIso { return 15 }
                 return e.movement == .isolation ? 12 : 10
@@ -227,10 +236,13 @@ extension TrainingState {
         }()
 
         var rest: Int = {
-            if goal == .fatLoss { return isLoadedCompound ? 45 : 30 }
-            if goal == .strength && isLoadedCompound { return 120 }
+            if isRowerMachine { return e.tracking == .distanceTime ? 0 : 60 }
+            if isExplosive { return 90 }
+            if goal == .fatLoss { return isLoadedCompound ? 60 : 45 }
+            if isBarbellCompound { return goal == .strength ? 150 : 120 }
             if isLoadedCompound { return 90 }
-            if e.tracking == .reps { return 60 }
+            if e.movement == .lunge { return 75 }
+            if isCalfOrSmallIso { return 45 }
             if e.movement == .isolation || e.movement == .core { return 60 }
             return 60
         }()

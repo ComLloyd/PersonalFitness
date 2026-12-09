@@ -125,7 +125,8 @@ struct TrainingLiveView: View {
                 if workout.items.isEmpty || (!isUITest && hasStrengthLifts) {
                     displayMode = .log
                 }
-                let cues = machine.syncOrRestore(workout: workout, training: store.data.training)
+                let cues = machine.syncOrRestore(workout: workout, training: store.data.training, prepareSeconds: 3)
+                skipPrepareIfStrength()
                 syncControlsForCurrentExercise()
                 if displayMode == .guided {
                     audio.handle(cues: cues, paused: workout.pausedAt != nil)
@@ -182,7 +183,8 @@ struct TrainingLiveView: View {
                 motionAssist.stop()
             } else {
                 lastTick = Date()
-                _ = machine.syncOrRestore(workout: workout, training: store.data.training)
+                _ = machine.syncOrRestore(workout: workout, training: store.data.training, prepareSeconds: 3)
+                skipPrepareIfStrength()
                 syncControlsForCurrentExercise()
                 syncMotionAssistState()
             }
@@ -219,7 +221,8 @@ struct TrainingLiveView: View {
                     currentIndex: machine.exerciseIndex
                 ) { selectedIndex in
                     showExerciseQueue = false
-                    let cues = machine.jump(toExercise: selectedIndex, workout: workout, training: store.data.training)
+                    let cues = machine.jump(toExercise: selectedIndex, workout: workout, training: store.data.training, prepareSeconds: 3)
+                    skipPrepareIfStrength()
                     syncControlsForCurrentExercise()
                     audio.handle(cues: cues, paused: workout.pausedAt != nil)
                 }
@@ -974,6 +977,16 @@ struct TrainingLiveView: View {
         if currentID != syncedExerciseID {
             syncControlsForCurrentExercise()
         }
+    }
+
+    /// Strength/rep lifts should never force a fake 5-second "GET READY" countdown;
+    /// jump straight into the active lifting screen while keeping a crisp 3s countdown for timed intervals.
+    private func skipPrepareIfStrength() {
+        guard case .prepare = machine.phase,
+              let item = machine.currentItem(in: workout),
+              let ex = store.data.training.exercise(id: item.exerciseID),
+              ex.tracking != .time else { return }
+        _ = machine.startImmediately(workout: workout, training: store.data.training)
     }
 
     private func syncControlsForCurrentExercise() {

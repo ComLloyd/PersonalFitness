@@ -31,6 +31,9 @@ struct WorkoutLogModeView: View {
     @State private var draftWeight: [String: Double] = [:]
     @State private var setTypes: [String: SetKind] = [:]
     @State private var supersetLeaders: Set<String> = []
+    @State private var didAutoPairSupersets = false
+    @State private var showInlineDemo = true
+    @State private var scrollTargetID: String? = nil
     @State private var editingNoteExerciseID: String? = nil
     @State private var draftNoteText: String = ""
 
@@ -70,11 +73,70 @@ struct WorkoutLogModeView: View {
         let initialValue: Double
     }
 
+    /// Computes the exact active exercise & set index, respecting Superset A1 -> B1 -> A2 -> B2 alternation.
+    private var activePointer: (exerciseID: String, setIndex: Int)? {
+        var i = 0
+        while i < workout.items.count {
+            let item = workout.items[i]
+            let doneA = workout.sets.filter { $0.exerciseID == item.exerciseID }.count
+            let isLeader = supersetLeaders.contains(item.exerciseID) && i + 1 < workout.items.count
+            if isLeader {
+                let partner = workout.items[i + 1]
+                let doneB = workout.sets.filter { $0.exerciseID == partner.exerciseID }.count
+                let aRem = doneA < item.sets
+                let bRem = doneB < partner.sets
+                if aRem || bRem {
+                    if aRem && (!bRem || doneA <= doneB) {
+                        return (item.exerciseID, doneA)
+                    } else if bRem {
+                        return (partner.exerciseID, doneB)
+                    }
+                }
+                i += 2
+                continue
+            }
+            if doneA < item.sets {
+                return (item.exerciseID, doneA)
+            }
+            i += 1
+        }
+        return nil
+    }
+
+    /// Automatically pairs complementary trailing accessory exercises into a Superset
+    /// so workouts flow naturally instead of feeling like 5 flat 3x12 blocks in a row.
+    private func autoPairAccessoriesIfNeeded(state: TrainingState) {
+        guard !didAutoPairSupersets else { return }
+        didAutoPairSupersets = true
+        guard workout.items.count >= 4, supersetLeaders.isEmpty else { return }
+        let heavyCompoundIDs: Set<String> = [
+            "bar-squat", "bar-bench", "bar-incline-bench", "bar-rdl", "bar-ohp", "bar-row",
+            "treadmill-run", "treadmill-incline-walk", "rower-steady", "rower-intervals"
+        ]
+        var idx = 2
+        while idx + 1 < workout.items.count {
+            let a = workout.items[idx]
+            let b = workout.items[idx + 1]
+            if !heavyCompoundIDs.contains(a.exerciseID),
+               !heavyCompoundIDs.contains(b.exerciseID),
+               let exA = state.exercise(id: a.exerciseID),
+               let exB = state.exercise(id: b.exerciseID),
+               exA.primaryMuscles.isDisjoint(with: exB.primaryMuscles) {
+                supersetLeaders.insert(a.exerciseID)
+                idx += 2
+            } else {
+                idx += 1
+            }
+        }
+    }
+
     var body: some View {
         let state = store.data.training
+        let currentPointer = activePointer
         ZStack(alignment: .bottom) {
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 14) {
+            ScrollViewReader { scrollProxy in
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 14) {
                     if workout.pausedAt != nil {
                         HStack(spacing: 10) {
                             Image(systemName: "pause.circle.fill")
@@ -151,14 +213,23 @@ struct WorkoutLogModeView: View {
                         if let exercise = state.exercise(id: item.exerciseID) {
                             let isSupersetLeader = supersetLeaders.contains(item.exerciseID) && exIndex + 1 < workout.items.count
                             let isSupersetFollower = exIndex > 0 && supersetLeaders.contains(workout.items[exIndex - 1].exerciseID)
+                            let partnerID: String? = isSupersetLeader
+                                ? workout.items[exIndex + 1].exerciseID
+                                : (isSupersetFollower ? workout.items[exIndex - 1].exerciseID : nil)
+                            let isActiveExercise = currentPointer?.exerciseID == item.exerciseID
+                            let activeSetIndex = isActiveExercise ? currentPointer?.setIndex : nil
                             exerciseBlock(
                                 item: item,
                                 exercise: exercise,
                                 state: state,
                                 exIndex: exIndex,
                                 isSupersetLeader: isSupersetLeader,
-                                isSupersetFollower: isSupersetFollower
+                                isSupersetFollower: isSupersetFollower,
+                                partnerExerciseID: partnerID,
+                                isActiveExercise: isActiveExercise,
+                                activeSetIndex: activeSetIndex
                             )
+                            .id("ex-\(item.exerciseID)")
                         }
                     }
 
@@ -184,9 +255,17 @@ struct WorkoutLogModeView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 6)
-                .padding(.bottom, restRunning ? 108 : 32)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
+                    .padding(.bottom, restRunning ? 108 : 32)
+                }
+                .onChange(of: scrollTargetID) { _, target in
+                    guard let target else { return }
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.88)) {
+                        scrollProxy.scrollTo(target, anchor: .center)
+                    }
+                    scrollTargetID = nil
+                }
             }
 
             if restRunning && restRemaining > 0 {
@@ -197,6 +276,9 @@ struct WorkoutLogModeView: View {
             }
         }
         .animation(.spring(response: 0.3, dampingFraction: 0.85), value: restRunning)
+        .onAppear {
+            autoPairAccessoriesIfNeeded(state: store.data.training)
+        }
         .onReceive(restTicker) { now in
             syncWallClockRest(now: now)
         }
@@ -327,7 +409,10 @@ struct WorkoutLogModeView: View {
         state: TrainingState,
         exIndex: Int,
         isSupersetLeader: Bool,
-        isSupersetFollower: Bool
+        isSupersetFollower: Bool,
+        partnerExerciseID: String?,
+        isActiveExercise: Bool,
+        activeSetIndex: Int?
     ) -> some View {
         let loggedSets = workout.sets.filter { $0.exerciseID == item.exerciseID }
         let prevSets = state.history.reversed().first(where: { $0.sets.contains(where: { $0.exerciseID == item.exerciseID }) })?
@@ -352,7 +437,7 @@ struct WorkoutLogModeView: View {
                     HStack(spacing: 5) {
                         Image(systemName: "link")
                             .font(.system(size: 9.5, weight: .bold))
-                        Text(isSupersetLeader ? "SUPERSET A · NO REST BEFORE NEXT" : "SUPERSET B · REST AFTER PAIR")
+                        Text(isSupersetLeader ? "SUPERSET A · ALTERNATE WITH NEXT (NO REST)" : "SUPERSET B · REST AFTER PAIR")
                             .font(.system(size: 9.5, weight: .bold))
                             .tracking(0.8)
                     }
@@ -367,8 +452,65 @@ struct WorkoutLogModeView: View {
                     swaps: swaps,
                     exIndex: exIndex,
                     canLinkSuperset: exIndex + 1 < workout.items.count,
-                    isSupersetLeader: isSupersetLeader
+                    isSupersetLeader: isSupersetLeader,
+                    isActiveExercise: isActiveExercise
                 )
+
+                // Live 3D Human Athlete Demo embedded directly on the current active exercise
+                if isActiveExercise && showInlineDemo {
+                    ZStack(alignment: .topTrailing) {
+                        TrainingDemo(exercise: exercise, motion: .live, metric: metric)
+                            .frame(height: 162)
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                demoExercise = exercise
+                            }
+
+                        HStack(spacing: 6) {
+                            Button {
+                                demoExercise = exercise
+                            } label: {
+                                Text("Form & Cues")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(Theme.textSecondary)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(Capsule().fill(Theme.surfaceElevated.opacity(0.85)))
+                            }
+                            .buttonStyle(.plain)
+
+                            Button {
+                                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                                    showInlineDemo = false
+                                }
+                            } label: {
+                                Image(systemName: "chevron.up")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(Theme.textSecondary)
+                                    .frame(width: 24, height: 24)
+                                    .background(Circle().fill(Theme.surfaceElevated.opacity(0.85)))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Hide demo")
+                        }
+                        .padding(8)
+                    }
+                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
+                }
+
+                // Progressive overload coaching cue or personal exercise note
+                if let progCue = progressionCue(exercise: exercise, prevSets: prevSets) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.up.right")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(Theme.mint)
+                        Text(progCue)
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(Theme.textSecondary)
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 2)
+                }
 
                 let isGenericPrescriptionNote = item.note.hasPrefix("Control the lowering phase")
                     || item.note.hasPrefix("Focus on full range")
@@ -393,7 +535,7 @@ struct WorkoutLogModeView: View {
                         .padding(.horizontal, 2)
                     }
                     .buttonStyle(.plain)
-                } else if !exercise.mistake.isEmpty {
+                } else if !exercise.mistake.isEmpty && !isActiveExercise {
                     Text(exercise.mistake)
                         .font(.caption2)
                         .foregroundStyle(Theme.textSecondary)
@@ -424,7 +566,9 @@ struct WorkoutLogModeView: View {
                         loggedSets: loggedSets,
                         prevSet: prevSets.indices.contains(idx) ? prevSets[idx] : prevSets.last,
                         state: state,
-                        skipRestForSuperset: isSupersetLeader
+                        skipRestForSuperset: isSupersetLeader,
+                        partnerExerciseID: partnerExerciseID,
+                        isCurrentSet: activeSetIndex == idx
                     )
                 }
 
@@ -453,6 +597,22 @@ struct WorkoutLogModeView: View {
         .padding(.vertical, 4)
     }
 
+    private func progressionCue(exercise: TrainingExercise, prevSets: [TrainingSet]) -> String? {
+        guard let best = prevSets.max(by: { ($0.kg * Double(max(1, $0.reps))) < ($1.kg * Double(max(1, $1.reps))) }) else {
+            return nil
+        }
+        if exercise.tracking == .loadReps && best.kg > 0 {
+            let prevW = metric ? best.kg : ((best.kg / 0.45359237) / 2.5).rounded() * 2.5
+            let nextW = prevW + (metric ? 2.5 : 5.0)
+            let prevStr = prevW.formatted(.number.precision(.fractionLength(0...1)))
+            let nextStr = nextW.formatted(.number.precision(.fractionLength(0...1)))
+            return "Last best: \(prevStr) \(unit) × \(best.reps) · Beat with \(nextStr) \(unit) or \(best.reps + 1) reps"
+        } else if exercise.tracking == .reps && best.reps > 0 {
+            return "Last best: \(best.reps) reps · Aim for \(best.reps + 1)+ crisp reps"
+        }
+        return nil
+    }
+
     private func exerciseHeader(
         item: TrainingPrescription,
         exercise: TrainingExercise,
@@ -461,11 +621,18 @@ struct WorkoutLogModeView: View {
         swaps: [TrainingExercise],
         exIndex: Int,
         canLinkSuperset: Bool,
-        isSupersetLeader: Bool
+        isSupersetLeader: Bool,
+        isActiveExercise: Bool
     ) -> some View {
         HStack(spacing: 10) {
             Button {
-                demoExercise = exercise
+                if isActiveExercise && !showInlineDemo {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                        showInlineDemo = true
+                    }
+                } else {
+                    demoExercise = exercise
+                }
             } label: {
                 HStack(spacing: 10) {
                     ExercisePictogram(exercise: exercise, size: 32)
@@ -473,15 +640,36 @@ struct WorkoutLogModeView: View {
                         HStack(spacing: 6) {
                             Text(exercise.name)
                                 .font(.system(size: 19, weight: .bold, design: .serif))
-                                .foregroundStyle(Theme.mint)
+                                .foregroundStyle(isActiveExercise ? Theme.mint : Theme.textPrimary)
                                 .lineLimit(1)
-                            Image(systemName: "play.circle")
+                            Image(systemName: isActiveExercise && !showInlineDemo ? "figure.strengthtraining.traditional" : "play.circle")
                                 .font(.caption)
                                 .foregroundStyle(Theme.mint.opacity(0.8))
                         }
-                        Text("Rest \(item.rest)s · \(exercise.primaryMuscles.map { TrainingFormat.muscle($0) }.sorted().prefix(2).joined(separator: ", "))")
-                            .font(.caption2)
-                            .foregroundStyle(Theme.textSecondary)
+                        HStack(spacing: 6) {
+                            if item.rest > 0 {
+                                Button {
+                                    startRestTimer(seconds: item.rest, label: exercise.name)
+                                    fireLightHaptic()
+                                } label: {
+                                    HStack(spacing: 3) {
+                                        Image(systemName: "timer")
+                                            .font(.system(size: 9.5, weight: .semibold))
+                                        Text("\(item.rest)s")
+                                            .font(.caption2.weight(.semibold))
+                                    }
+                                    .foregroundStyle(Theme.mint)
+                                }
+                                .buttonStyle(.plain)
+                                Text("·")
+                                    .font(.caption2)
+                                    .foregroundStyle(Theme.textTertiary)
+                            }
+                            Text(exercise.primaryMuscles.map { TrainingFormat.muscle($0) }.sorted().prefix(2).joined(separator: ", "))
+                                .font(.caption2)
+                                .foregroundStyle(Theme.textSecondary)
+                                .lineLimit(1)
+                        }
                     }
                 }
             }
@@ -623,7 +811,9 @@ struct WorkoutLogModeView: View {
         loggedSets: [TrainingSet],
         prevSet: TrainingSet?,
         state: TrainingState,
-        skipRestForSuperset: Bool = false
+        skipRestForSuperset: Bool = false,
+        partnerExerciseID: String? = nil,
+        isCurrentSet: Bool = false
     ) -> some View {
         let isDone = idx < loggedSets.count
         let loggedSet = isDone ? loggedSets[idx] : nil
@@ -696,12 +886,21 @@ struct WorkoutLogModeView: View {
                         if !skipRestForSuperset && item.rest > 0 {
                             startRestTimer(seconds: kind == .warmup ? max(30, item.rest / 2) : item.rest, label: exercise.name)
                         }
+                        // Smoothly flow to Superset partner or next exercise when this block advances
+                        if let partnerID = partnerExerciseID {
+                            scrollTargetID = "ex-\(partnerID)"
+                        } else if loggedSets.count + 1 >= item.sets {
+                            if let curIdx = workout.items.firstIndex(where: { $0.exerciseID == item.exerciseID }),
+                               curIdx + 1 < workout.items.count {
+                                scrollTargetID = "ex-\(workout.items[curIdx + 1].exerciseID)"
+                            }
+                        }
                     }
                 }
             } label: {
                 Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(isDone ? Theme.mint : Theme.textTertiary)
+                    .foregroundStyle(isDone ? Theme.mint : (isCurrentSet ? Theme.mint.opacity(0.85) : Theme.textTertiary))
             }
             .buttonStyle(.plain)
             .frame(width: 38, alignment: .trailing)
@@ -711,7 +910,11 @@ struct WorkoutLogModeView: View {
         .padding(.horizontal, 6)
         .background(
             RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .fill(isDone ? Theme.mint.opacity(0.11) : Theme.subtleFill)
+                .fill(isDone ? Theme.mint.opacity(0.11) : (isCurrentSet ? Theme.mintTint.opacity(0.65) : Theme.subtleFill))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .strokeBorder(isCurrentSet && !isDone ? Theme.mint.opacity(0.45) : Color.clear, lineWidth: 1)
+                )
         )
     }
 
@@ -898,9 +1101,9 @@ struct WorkoutLogModeView: View {
         .padding(.vertical, 10)
         .background(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(Color(red: 0.06, green: 0.09, blue: 0.08).opacity(0.96))
+                .fill(Theme.surfaceElevated.opacity(0.97))
                 .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.mint.opacity(0.45), lineWidth: 1))
-                .shadow(color: Theme.onAccent.opacity(0.6), radius: 16, y: 8)
+                .shadow(color: Color.black.opacity(0.28), radius: 14, y: 6)
         )
     }
 
