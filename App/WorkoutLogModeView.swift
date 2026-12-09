@@ -459,12 +459,17 @@ struct WorkoutLogModeView: View {
                 // Live 3D Human Athlete Demo embedded directly on the current active exercise
                 if isActiveExercise && showInlineDemo {
                     ZStack(alignment: .topTrailing) {
-                        TrainingDemo(exercise: exercise, motion: .live, metric: metric)
-                            .frame(height: 162)
-                            .contentShape(Rectangle())
-                            .onTapGesture {
-                                demoExercise = exercise
-                            }
+                        TrainingDemo(
+                            exercise: exercise,
+                            showControls: false,
+                            forcedPaused: workout.pausedAt != nil,
+                            frameless: false,
+                            canvasHeight: 162
+                        )
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            demoExercise = exercise
+                        }
 
                         HStack(spacing: 6) {
                             Button {
